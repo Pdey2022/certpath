@@ -1523,3 +1523,78 @@ describe("protected learner practice Worker/D1 boundary", () => {
     ).toMatchObject({ count: 0 });
   });
 });
+
+it("activates Standard exactly once for a verified buyer through the Stripe test webhook", async () => {
+  const scope = await createContentScope(database);
+  await publishTimedMockQuestions(scope);
+  const { certificationId, examVersionId, domainId } = scope;
+  const base = "https://127.0.0.1:8787";
+  const bindings = {
+    DB: database, PUBLIC_SITE_ORIGIN: base, CSRF_HMAC_SECRET: secret,
+    LOCAL_LEARNER_AUTH_ENABLED: "true", LOCAL_TEST_MAIL_ENABLED: "true",
+    LOCAL_AUTH_RATE_LIMIT_HMAC_SECRET: crypto.randomUUID(),
+    COMMERCE_ENABLED: "true", PAYMENT_PROVIDER: "stripe-test",
+    STRIPE_TEST_KEY: "sk_test_" + "x".repeat(32),
+    COMMERCE_WEBHOOK_SECRET: "whsec_" + "y".repeat(32),
+  };
+  let cookie = "", csrfToken = "";
+  const call = (path: string, data?: unknown) => api.fetch(new Request(base + "/api/" + path, {
+    method: data ? "POST" : "GET",
+    headers: { Origin: base, Cookie: cookie, "Content-Type": "application/json", "X-CSRF-Token": csrfToken },
+    body: JSON.stringify(data),
+  }), bindings);
+  const email = crypto.randomUUID() + "@example.test";
+  const password = crypto.randomUUID() + "A!8";
+  expect((await call("auth/local/register", { email })).status).toBe(202);
+  const inbox = await (await call("auth/local/test-inbox?email=" + encodeURIComponent(email))).json() as { messages: { link: string }[] };
+  const token = new URLSearchParams(new URL(inbox.messages[0]!.link).hash.slice(1)).get("token");
+  expect((await call("auth/local/verify-email", { token, password })).status).toBe(200);
+  const login = await call("auth/local/sign-in", { email, password });
+  expect(login.status).toBe(200);
+  cookie = login.headers.get("set-cookie")!.split(";")[0]!;
+  csrfToken = (await (await call("practice/csrf")).json() as { csrfToken: string }).csrfToken;
+  const practice = () => call("practice/attempts", { certificationId, examVersionId, domainId, questionCount: 1, requestId: crypto.randomUUID() });
+  const mock = () => call("practice/mocks", { certificationId, examVersionId, requestId: crypto.randomUUID() });
+  const order = { certificationId, sku: "standard-3m", clientCheckoutKey: crypto.randomUUID() };
+  const session = { id: "cs_test_" + crypto.randomUUID().replaceAll("-", ""), object: "checkout.session",
+    livemode: false, mode: "payment", currency: "usd", amount_total: 5900,
+    client_reference_id: "", expires_at: 0, url: "https://checkout.stripe.com/c/pay/synthetic" };
+  const transport = vi.spyOn(globalThis, "fetch").mockImplementation(async (_url, init) => {
+    const form = new URLSearchParams(String(init?.body));
+    session.client_reference_id = form.get("client_reference_id")!;
+    session.expires_at = Number(form.get("expires_at"));
+    return Response.json(session);
+  });
+  try {
+    expect((await call("commerce/checkouts", order)).status).toBe(201);
+    expect((await call("commerce/checkouts", order)).status).toBe(200);
+    expect(transport).toHaveBeenCalledTimes(1);
+  } finally { transport.mockRestore(); }
+  const deliver = async (payment: string) => {
+    const timestamp = Math.floor(Date.now() / 1000);
+    const body = JSON.stringify({ id: "evt_" + payment, type: "checkout.session.completed",
+      created: timestamp, livemode: false, data: { object: { ...session, status: "complete", payment_status: payment } } });
+    const bytes = new TextEncoder();
+    const key = await crypto.subtle.importKey("raw", bytes.encode(bindings.COMMERCE_WEBHOOK_SECRET),
+      { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
+    const mac = await crypto.subtle.sign("HMAC", key, bytes.encode(timestamp + "." + body));
+    const hex = Array.from(new Uint8Array(mac), b => b.toString(16).padStart(2, "0")).join("");
+    return api.fetch(new Request(base + "/api/commerce/webhooks/stripe-test", {
+      method: "POST", headers: { "Content-Type": "application/json", "Stripe-Signature": "t=" + timestamp + ",v1=" + hex }, body,
+    }), bindings);
+  };
+  expect((await deliver("unpaid")).status).toBeGreaterThanOrEqual(400);
+  expect((await practice()).status).toBe(403);
+  expect((await mock()).status).toBe(403);
+  expect((await deliver("paid")).status).toBe(200);
+  expect(await (await deliver("paid")).json()).toMatchObject({ duplicate: true });
+  expect((await practice()).status).toBe(201);
+  expect((await mock()).status).toBe(201);
+  expect(await (await call("practice/dashboard")).json()).toMatchObject({ groups: [{ certificationId }] });
+  const other = await createTestIdentity(database);
+  const credentials = await createTestSessionCredentials(database, other.userId);
+  cookie = "certpath_session=" + credentials.rawToken;
+  csrfToken = (await (await call("practice/csrf")).json() as { csrfToken: string }).csrfToken;
+  expect((await practice()).status).toBe(403);
+  expect((await mock()).status).toBe(403);
+}, 30000);
