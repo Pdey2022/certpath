@@ -48,7 +48,7 @@ import {
   LambdaPasswordVerificationError,
   type LambdaPasswordVerifierBindings,
 } from "./security/lambda-password-verifier.ts";
-import { isStagingLocalTestOrigin } from "./security/staging-gate.ts";
+import { studentMobility, isStagingLocalTestOrigin } from "./security/staging-gate.ts";
 
 type LocalAuthBindings = {
   DB: SecurityDatabase;
@@ -165,7 +165,7 @@ function stagingAuthIsConfigured(bindings: LocalAuthBindings): boolean {
     bindings.STAGING_LEARNER_AUTH_ENABLED === "true" &&
     allowedOrigin &&
     learnerEmail.endsWith("@example.test") &&
-    Boolean(testerIps?.length) &&
+    (studentMobility(bindings) || Boolean(testerIps?.length)) &&
     Boolean(rateSecret && new TextEncoder().encode(rateSecret).byteLength >= 32) &&
     Boolean(csrfSecret && new TextEncoder().encode(csrfSecret).byteLength >= 32) &&
     localStubConfigured &&
