@@ -15,6 +15,7 @@
 		"STAFF_MFA_ALLOWED_METHODS": "totp",
 		"STAGING_LEARNER_AUTH_ENABLED": "true",
 		"STAGING_GENERATED_ACCOUNTS": "true",
+		"STAGING_STUDENT_MOBILITY": "true",
 		"STAGING_LEARNER_EMAIL": "learner@example.test",
 		"AWS_REGION": "eu-north-1",
 		"LEARNER_GOOGLE_OIDC_ENABLED": "false",

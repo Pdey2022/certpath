@@ -46,6 +46,8 @@ type ApiBindings = {
   ADMIN_TESTER_LOCAL?: string;
   STAGING_LEARNER_AUTH_ENABLED?: string;
   STAGING_TESTER_IPS?: string;
+  STAGING_STUDENT_MOBILITY?: string;
+  STAGING_GENERATED_ACCOUNTS?: string;
   STAGING_AUTH_RATE_LIMIT_HMAC_SECRET?: string;
   STAGING_LEARNER_EMAIL?: string;
   LEARNER_GOOGLE_OIDC_ENABLED?: string;
@@ -167,3 +169,18 @@ export {
   readStaffPageSession,
   type StaffPageSession,
 } from "./security/admin-access.ts";
+
+export { studentMobility } from "./security/staging-gate.ts";
+import { sessionCookieName, sessionCookieToken, sessionDigest, STAGING_SESSION_COOKIE } from "./security/http-session.ts";
+
+export async function activeStudentPage(db: ApiBindings["DB"], cookie: string | null) {
+  const token = sessionCookieToken(cookie);
+  if (!token || sessionCookieName(cookie) !== STAGING_SESSION_COOKIE) return false;
+  const row = await db.withSession("first-primary").prepare(
+    `SELECT 1 FROM app_sessions s JOIN users u ON u.id=s.user_id
+     WHERE s.token_digest=? AND s.revoked_at IS NULL AND s.expires_at>?
+       AND u.status='active' AND NOT EXISTS
+       (SELECT 1 FROM staff_roles WHERE user_id=u.id AND active=1)`
+  ).bind(await sessionDigest(token), Date.now()).first();
+  return Boolean(row);
+}

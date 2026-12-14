@@ -2,6 +2,10 @@ export const sandboxOrigin = "https://learner-auth-staging.certpath.workers.dev"
 
 export interface StagingGateBindings {
   PUBLIC_SITE_ORIGIN?: string;
+  STAGING_STUDENT_MOBILITY?: string;
+  // Request-local marker supplied by the staging Worker, never an HTTP header.
+  verifiedPilotAccess?: boolean;
+  STAGING_GENERATED_ACCOUNTS?: string;
   STAGING_LEARNER_AUTH_ENABLED?: string;
   COMMERCE_ENABLED?: string;
   PAYMENT_PROVIDER?: string;
@@ -24,10 +28,42 @@ export function isStagingLocalTestOrigin(
   }
 }
 
+export function studentMobility(env: StagingGateBindings): boolean {
+  return env.PUBLIC_SITE_ORIGIN === sandboxOrigin &&
+    env.STAGING_LEARNER_AUTH_ENABLED === "true" &&
+    env.STAGING_GENERATED_ACCOUNTS === "true" &&
+    env.STAGING_STUDENT_MOBILITY === "true";
+}
+
+// Exact student routes only. Admin, webhooks, development
+// tooling and unrecognised paths retain their independent restrictions.
+function studentRoute(url: URL, method: string | undefined): boolean {
+  if (url.origin !== sandboxOrigin) return false;
+  const p = url.pathname;
+  if (method === "GET" || method === "HEAD") {
+    if (/^\/(sign-in|app\/(home|practice\/live|mock\/live|practice))(\.data)?$/.test(p)) return true;
+    if (p === "/__manifest") return true;
+    if (["/api/auth/staging/preflight", "/api/auth/staging/csrf",
+      "/api/auth/google/preflight", "/api/auth/session/csrf"].includes(p)) return true;
+    if (/^\/api\/commerce\/(offers|receipts(\/[a-zA-Z0-9_-]+)?|checkouts\/[a-zA-Z0-9_-]+)$/.test(p)) return true;
+  } else if (method === "POST") {
+    if (["/api/auth/staging/register-pilot", "/api/auth/staging/sign-in", "/api/auth/session/logout", "/api/commerce/checkouts"].includes(p)) return true;
+    if (/^\/api\/commerce\/checkouts\/[a-zA-Z0-9_-]+\/refund$/.test(p)) return true;
+  } else return false;
+  return /^\/api\/practice\/[a-zA-Z0-9_/-]+$/.test(p);
+}
+
 export function stagingTesterGate(
   request: { headers: Headers; method?: string; url?: string },
   bindings: StagingGateBindings,
 ): Response | null {
+  if (studentMobility(bindings) && request.url &&
+    studentRoute(new URL(request.url), request.method)) {
+    if (bindings.verifiedPilotAccess === true) return null;
+    return new Response(null, { status: 403, headers: {
+      "Cache-Control": "no-store", "X-Robots-Tag": "noindex, nofollow",
+    } });
+  }
   const allowedIps = bindings.STAGING_TESTER_IPS?.split(",")
     .map((ip) => ip.trim())
     .filter(Boolean);
