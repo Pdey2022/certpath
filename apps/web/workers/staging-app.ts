@@ -1,5 +1,5 @@
 import { WorkerEntrypoint } from "cloudflare:workers";
-import { stagingTesterGate, activeStudentPage, studentMobility } from "@certpath/api";
+import { api, stagingTesterGate, activeStudentPage, studentMobility } from "@certpath/api";
 import app from "./app";
 import { schedulePilotEventRetention } from "./pilot-events-retention-schedule";
 
@@ -99,7 +99,9 @@ export default {
         status: 404,
       });
     }
-    return app.fetch(request, scoped, ctx);
+    if (webhook) return api.fetch(request, scoped, ctx);
+    const studentEnv = { ...env, verifiedPilotAccess: scoped.verifiedPilotAccess };
+    return app.fetch(request, studentEnv, ctx);
   },
   // The cron in `wrangler.staging.jsonc` is the only schedule this Worker has.
   // Every pilot flag is `"false"`, so today this handler's one job is a no-op:
