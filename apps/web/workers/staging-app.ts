@@ -1,5 +1,5 @@
 import { WorkerEntrypoint } from "cloudflare:workers";
-import { stagingTesterGate } from "@certpath/api";
+import { stagingTesterGate, activeStudentPage, studentMobility } from "@certpath/api";
 import app from "./app";
 import { schedulePilotEventRetention } from "./pilot-events-retention-schedule";
 
@@ -66,9 +66,19 @@ const unavailablePaths = new Set([
 
 export default {
   async fetch(request, env, ctx) {
-    const rejected = stagingTesterGate(request, env);
+    // Access authenticates the Worker invocation. Never trust identity headers
+    // sent by a browser or persist this decision on the shared environment.
+    const scoped = { ...env, verifiedPilotAccess: Boolean(ctx.access?.aud) };
+    const rejected = stagingTesterGate(request, scoped);
     if (rejected) return rejected;
     const pathname = new URL(request.url).pathname;
+    if (studentMobility(env) && pathname.startsWith("/app/") &&
+      !await activeStudentPage(env.DB, request.headers.get("Cookie"))) {
+      return new Response(null, { status: 302, headers: {
+        Location: "/sign-in", "Cache-Control": "private, no-store",
+        "X-Robots-Tag": "noindex, nofollow",
+      } });
+    }
     if (
       unavailablePaths.has(pathname) ||
       pathname === "/api/auth/local" ||
@@ -84,7 +94,7 @@ export default {
         status: 404,
       });
     }
-    return app.fetch(request, env, ctx);
+    return app.fetch(request, scoped, ctx);
   },
   // The cron in `wrangler.staging.jsonc` is the only schedule this Worker has.
   // Every pilot flag is `"false"`, so today this handler's one job is a no-op:
