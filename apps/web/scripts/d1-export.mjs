@@ -113,6 +113,8 @@ function runWrangler(args) {
   });
   return {
     status: result.status ?? 1,
+    // Keep bracketed stderr warnings out of Wrangler JSON.
+    stdout: redactSecrets(result.stdout ?? "", SECRET_VALUES),
     output: redactSecrets(
       `${result.stdout ?? ""}\n${result.stderr ?? ""}`,
       SECRET_VALUES,
@@ -318,7 +320,7 @@ async function main() {
       1,
     );
   }
-  const migrations = parseMigrationNames(migrationsQuery.output);
+  const migrations = parseMigrationNames(migrationsQuery.stdout);
 
   const manifest = buildManifest({
     target: target.target,

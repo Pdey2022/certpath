@@ -105,6 +105,8 @@ function runWrangler(args) {
   });
   return {
     status: result.status ?? 1,
+    // Keep bracketed stderr warnings out of Wrangler JSON.
+    stdout: redactSecrets(result.stdout ?? "", SECRET_VALUES),
     output: redactSecrets(
       `${result.stdout ?? ""}\n${result.stderr ?? ""}`,
       SECRET_VALUES,
@@ -187,7 +189,7 @@ function readLedger({ configPath, persistPath, databaseName }) {
       1,
     );
   }
-  return parseMigrationNames(result.output);
+  return parseMigrationNames(result.stdout);
 }
 
 function main() {
