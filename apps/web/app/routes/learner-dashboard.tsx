@@ -1,3 +1,6 @@
+import { useRef, useState } from "react";
+import { commerceOffersResponseSchema, commerceCheckoutResponseSchema, csrfResponseSchema } from "@certpath/contracts";
+import { cloudflareContext } from "../lib/cloudflare-context";
 import type { Route } from "./+types/learner-dashboard";
 import { LearnerDashboard } from "../components/learner-dashboard";
 import { WorkspaceShell } from "../components/workspace-shell";
@@ -23,7 +26,7 @@ const links = [
   { label: "Synthetic practice demo", to: "/app/practice" },
 ];
 
-export default function LearnerDashboardRoute() {
+export default function LearnerDashboardRoute({ loaderData }: Route.ComponentProps) {
   return (
     <WorkspaceShell
       title="Learner dashboard"
@@ -31,6 +34,67 @@ export default function LearnerDashboardRoute() {
       links={links}
     >
       <LearnerDashboard />
+      {loaderData.sandboxExam && <SandboxCheckout exam={loaderData.sandboxExam} />}
     </WorkspaceShell>
   );
+}
+
+export function loader({ request, context }: Route.LoaderArgs) {
+  const env: { PUBLIC_SITE_ORIGIN?: string; PAYMENT_PROVIDER?: string; COMMERCE_ENABLED?: string; LOCAL_SANDBOX_EXAM?: string } = context.get(cloudflareContext).env;
+  const origin = new URL(request.url).origin;
+  return { sandboxExam: origin === "https://127.0.0.1:8787" &&
+    env.PUBLIC_SITE_ORIGIN === origin && env.PAYMENT_PROVIDER === "stripe-test" &&
+    env.COMMERCE_ENABLED === "true" ? env.LOCAL_SANDBOX_EXAM ?? null : null };
+}
+
+function SandboxCheckout({ exam }: { exam: string }) {
+  const [catalogue, setCatalogue] = useState<ReturnType<typeof commerceOffersResponseSchema.parse>>();
+  const [busy, setBusy] = useState(false);
+  const attempts = useRef(new Map<string, string>());
+  const [message, setMessage] = useState("");
+  async function load(sku?: string) {
+    setBusy(true);
+    setMessage("");
+    try {
+      if (!sku) {
+        const res = await fetch("/api/commerce/offers?certificationId=" + encodeURIComponent(exam));
+        if (!res.ok) throw Error();
+        setCatalogue(commerceOffersResponseSchema.parse(await res.json()));
+        return;
+      }
+      const csrf = await fetch("/api/practice/csrf");
+      if (!csrf.ok) throw Error();
+      const { csrfToken } = csrfResponseSchema.parse(await csrf.json());
+      const clientCheckoutKey = attempts.current.get(sku) ?? crypto.randomUUID();
+      attempts.current.set(sku, clientCheckoutKey);
+      const res = await fetch("/api/commerce/checkouts", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "X-CSRF-Token": csrfToken },
+        body: JSON.stringify({ certificationId: exam, sku, clientCheckoutKey }),
+      });
+      if (!res.ok) throw Error();
+      const { redirectUrl } = commerceCheckoutResponseSchema.parse(await res.json());
+      attempts.current.delete(sku);
+      if (!redirectUrl?.startsWith("https://checkout.stripe.com/")) throw Error();
+      window.location.assign(redirectUrl);
+    } catch {
+      setMessage("Could not start checkout. Check your session, sandbox settings and pending orders.");
+    } finally {
+      setBusy(false);
+    }
+  }
+  return <section className="card setup-card">
+    <h2>Stripe sandbox</h2>
+    <p>Fixed-term Standard access for your synthetic exam. Use a test card only.
+      Access updates after the signed payment confirmation arrives.</p>
+    <button className="button-secondary" disabled={busy} onClick={() => load()}>Show test plans</button>
+    <div className="button-row">
+      {catalogue?.offers.filter(o => /^standard-(3|6|12)m$/.test(o.sku)).map(o =>
+        <button key={o.sku} className="button-primary" disabled={busy || !o.purchasable}
+          onClick={() => load(o.sku)}>
+          {o.label} · {catalogue.currency} {(o.amountMinor / 100).toFixed(2)}
+        </button>)}
+    </div>
+    <p role="status">{busy ? "Loading…" : message}</p>
+  </section>;
 }

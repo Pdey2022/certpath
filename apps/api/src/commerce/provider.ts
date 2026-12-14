@@ -1,3 +1,4 @@
+import { stripeTestProvider } from "./stripe-test.ts";
 import type { Sku } from "../pricing.ts";
 import { createFakeProvider } from "./providers/fake.ts";
 
@@ -88,6 +89,7 @@ export interface PaymentProvider {
 
 export type PaymentProviderBindings = {
   PAYMENT_PROVIDER?: string;
+  STRIPE_TEST_KEY?: string;
   COMMERCE_WEBHOOK_SECRET?: string;
   /** Base for the fake adapter's redirect URL. Never a secret. */
   PUBLIC_SITE_ORIGIN?: string;
@@ -108,6 +110,7 @@ export function resolvePaymentProvider(
   bindings: PaymentProviderBindings,
   now: () => number,
 ): PaymentProvider | null {
+  if (bindings.PAYMENT_PROVIDER === "stripe-test") return stripeTestProvider(bindings, now);
   if (bindings.PAYMENT_PROVIDER !== "fake") return null;
   const secret = bindings.COMMERCE_WEBHOOK_SECRET;
   if (secret === undefined) return null;

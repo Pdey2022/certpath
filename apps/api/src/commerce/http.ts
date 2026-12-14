@@ -80,6 +80,7 @@ type Bindings = {
   CSRF_HMAC_SECRET?: string;
   COMMERCE_ENABLED?: string;
   PAYMENT_PROVIDER?: string;
+  STRIPE_TEST_KEY?: string;
   COMMERCE_WEBHOOK_SECRET?: string;
   /**
    * The dev seam's switch. Absent means off: only the exact string "true" with
@@ -215,6 +216,7 @@ export function createCommerceApi(
       resolvePaymentProvider(
         {
           PAYMENT_PROVIDER: context.env.PAYMENT_PROVIDER,
+          STRIPE_TEST_KEY: context.env.STRIPE_TEST_KEY,
           COMMERCE_WEBHOOK_SECRET: context.env.COMMERCE_WEBHOOK_SECRET,
           PUBLIC_SITE_ORIGIN: configuration.origin,
         },
@@ -436,6 +438,7 @@ export function createCommerceApi(
   // settles. Nothing about the set, the amount or the window is read from the
   // request body beyond the learner's own reason text.
   api.post("/checkouts/:checkoutId/refund", async (context) => {
+    if (context.get("provider").name === "stripe-test") return response(context, 503, "provider_unavailable");
     const denied = await protectMutation(context);
     if (denied) return denied;
     const checkoutId = context.req.param("checkoutId");
@@ -638,6 +641,7 @@ export function createCommerceWebhookApi(
       resolvePaymentProvider(
         {
           PAYMENT_PROVIDER: context.env.PAYMENT_PROVIDER,
+          STRIPE_TEST_KEY: context.env.STRIPE_TEST_KEY,
           COMMERCE_WEBHOOK_SECRET: context.env.COMMERCE_WEBHOOK_SECRET,
           PUBLIC_SITE_ORIGIN: context.env.PUBLIC_SITE_ORIGIN,
         },

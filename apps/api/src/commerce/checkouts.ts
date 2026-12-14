@@ -667,7 +667,8 @@ export async function createCheckout(
 
     const lines = linesForSku(input.sku);
     const totalMinor = lines.reduce((sum, line) => sum + line.amountMinor, 0);
-    const expiresAt = input.now + checkoutSessionTtlMs;
+    // Stripe requires at least 30 minutes remaining on receipt.
+    const expiresAt = input.now + checkoutSessionTtlMs + (provider.name === "stripe-test" ? 300000 : 0);
     const checkoutId = mintCheckoutId();
     let results: D1Result[] = [];
     try {
