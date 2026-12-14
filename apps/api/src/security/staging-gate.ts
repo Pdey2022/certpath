@@ -1,4 +1,10 @@
+export const sandboxOrigin = "https://learner-auth-staging.certpath.workers.dev";
+
 export interface StagingGateBindings {
+  PUBLIC_SITE_ORIGIN?: string;
+  STAGING_LEARNER_AUTH_ENABLED?: string;
+  COMMERCE_ENABLED?: string;
+  PAYMENT_PROVIDER?: string;
   STAGING_TESTER_IPS?: string;
 }
 
@@ -19,7 +25,7 @@ export function isStagingLocalTestOrigin(
 }
 
 export function stagingTesterGate(
-  request: { headers: Headers },
+  request: { headers: Headers; method?: string; url?: string },
   bindings: StagingGateBindings,
 ): Response | null {
   const allowedIps = bindings.STAGING_TESTER_IPS?.split(",")
@@ -31,6 +37,16 @@ export function stagingTesterGate(
       status: 503,
     });
   }
+  // Only this exact external POST can reach Stripe signature verification.
+  if (
+    bindings.PUBLIC_SITE_ORIGIN === sandboxOrigin &&
+    bindings.STAGING_LEARNER_AUTH_ENABLED === "true" &&
+    bindings.COMMERCE_ENABLED === "true" &&
+    bindings.PAYMENT_PROVIDER === "stripe-test" &&
+    request.method === "POST" &&
+    request.url === sandboxOrigin + "/api/commerce/webhooks/stripe-test" &&
+    request.headers.has("stripe-signature")
+  ) return null;
   const clientIp = request.headers.get("cf-connecting-ip");
   if (!clientIp || !allowedIps.includes(clientIp)) {
     return new Response(null, {
