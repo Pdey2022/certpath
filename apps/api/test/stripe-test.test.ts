@@ -47,6 +47,10 @@ describe("localhost Stripe test provider", () => {
       const request = mock.mock.calls[0]![1]!;
       expect(new Headers(request.headers).get("Idempotency-Key")).toBe(input.checkoutId);
       const params = new URLSearchParams(String(request.body));
+      expect(new Headers(request.headers).get("Stripe-Version")).toBe("2026-11-18.endive");
+      expect(params.get("allowed_payment_method_types[0]")).toBe("card");
+      expect(params.get("managed_payments[enabled]")).toBe("false");
+      expect(params.has("payment_method_types[0]")).toBe(false);
       expect(params.get("line_items[0][price_data][unit_amount]")).toBe("2500");
       expect(params.toString()).not.toContain(input.accountRef);
       await expect(provider.createCheckout(input)).rejects.toThrow();
