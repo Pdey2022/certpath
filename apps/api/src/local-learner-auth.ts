@@ -61,6 +61,7 @@ type LocalAuthBindings = {
   STAGING_TESTER_IPS?: string;
   STAGING_AUTH_RATE_LIMIT_HMAC_SECRET?: string;
   STAGING_LEARNER_EMAIL?: string;
+  STAGING_GENERATED_ACCOUNTS?: string;
   STAGING_LOCAL_TEST?: string;
   STAGING_LAMBDA_TEST_STUB?: LambdaPasswordVerifierBindings["STAGING_LAMBDA_TEST_STUB"];
   AWS_ACCESS_KEY_ID?: string;
@@ -125,9 +126,29 @@ function localAuthIsConfigured(
   );
 }
 
+// Synthetic accounts only. A password is always 256 random bits generated
+// here, never a human-selected password or an existing scrypt credential.
+function generatedAccounts(env: LocalAuthBindings) {
+  return env.STAGING_GENERATED_ACCOUNTS === "true" &&
+    env.PUBLIC_SITE_ORIGIN === stagingLearnerAuthOrigin &&
+    env.STAGING_LOCAL_TEST !== "true";
+}
+
+function stagingRateKey(env: LocalAuthBindings) {
+  return generatedAccounts(env) && env.CSRF_HMAC_SECRET
+    ? "pilot-rate-v1:" + env.CSRF_HMAC_SECRET
+    : env.STAGING_AUTH_RATE_LIMIT_HMAC_SECRET;
+}
+
+async function pilotDigest(password: string) {
+  const data = new TextEncoder().encode("certpath-pilot-v1:" + password);
+  const bytes = new Uint8Array(await crypto.subtle.digest("SHA-256", data));
+  return "$pilot-random-v1$" + Array.from(bytes, b => b.toString(16).padStart(2, "0")).join("");
+}
+
 function stagingAuthIsConfigured(bindings: LocalAuthBindings): boolean {
   const csrfSecret = bindings.CSRF_HMAC_SECRET;
-  const rateSecret = bindings.STAGING_AUTH_RATE_LIMIT_HMAC_SECRET;
+  const rateSecret = stagingRateKey(bindings);
   const learnerEmail = normalizeEmail(bindings.STAGING_LEARNER_EMAIL ?? "");
   const testerIps = bindings.STAGING_TESTER_IPS
     ?.split(",")
@@ -148,13 +169,13 @@ function stagingAuthIsConfigured(bindings: LocalAuthBindings): boolean {
     Boolean(rateSecret && new TextEncoder().encode(rateSecret).byteLength >= 32) &&
     Boolean(csrfSecret && new TextEncoder().encode(csrfSecret).byteLength >= 32) &&
     localStubConfigured &&
-    Boolean(
+    (generatedAccounts(bindings) || Boolean(
       bindings.AWS_ACCESS_KEY_ID &&
         bindings.AWS_SECRET_ACCESS_KEY &&
         bindings.AWS_SESSION_TOKEN &&
         bindings.AWS_REGION === "eu-north-1" &&
         bindings.LAMBDA_FUNCTION_URL,
-    )
+    ))
   );
 }
 
@@ -209,7 +230,7 @@ function registerSignInRoute(
   router.post("/sign-in", async (context) => {
     const origin = context.env.PUBLIC_SITE_ORIGIN;
     const rateSecret = isStaging
-      ? context.env.STAGING_AUTH_RATE_LIMIT_HMAC_SECRET
+      ? stagingRateKey(context.env)
       : context.env.LOCAL_AUTH_RATE_LIMIT_HMAC_SECRET;
     const configured = isStaging
       ? stagingAuthIsConfigured(context.env)
@@ -248,7 +269,10 @@ function registerSignInRoute(
     const input = await readValidatedBody(context, learnerSignInRequestSchema);
     if (isResponse(input)) return input;
     const email = normalizeEmail(input.email);
-    const lookupEmail = isStaging
+    const generated = isStaging && generatedAccounts(context.env);
+    const lookupEmail = generated
+      ? /^pilot-[a-f0-9-]{36}@example[.]test$/.test(email) ? email : null
+      : isStaging
       ? normalizeEmail(context.env.STAGING_LEARNER_EMAIL ?? "")
       : isSyntheticEmail(email)
         ? email
@@ -296,13 +320,16 @@ function registerSignInRoute(
           }>()
       : null;
 
-    if (isStaging && (!row?.password_hash || !stagingVerifier)) {
+    if (isStaging && !generated && (!row?.password_hash || !stagingVerifier)) {
       return jsonResponseError(context, 503, "service_unavailable");
     }
 
     let passwordMatches = false;
     try {
-      if (isStaging) {
+      if (generated) {
+        const digest = await pilotDigest(input.password);
+        passwordMatches = constantTimeEqual(digest, row?.password_hash ?? "");
+      } else if (isStaging) {
         passwordMatches = await stagingVerifier!(
           input.password,
           row!.password_hash!,
@@ -970,6 +997,50 @@ export function createStagingLearnerAuthApi(
     );
     context.header("Set-Cookie", signInCsrfCookie(nonce));
     return context.json({ csrfToken });
+  });
+
+  router.post("/register-pilot", async (context) => {
+    const env = context.env;
+    const req = context.req.raw;
+    const secret = env.CSRF_HMAC_SECRET;
+    const rateKey = stagingRateKey(env);
+    if (!generatedAccounts(env) || !stagingAuthIsConfigured(env) || !secret || !rateKey) {
+      return jsonResponseError(context, 503, "service_unavailable");
+    }
+    if (!validRequestOrigin(req, stagingLearnerAuthOrigin, true)) {
+      return jsonResponseError(context, 403, "invalid_origin");
+    }
+    const nonce = opaqueCookieToken(req.headers.get("cookie"), stagingSignInCsrfCookie);
+    const token = req.headers.get("X-CSRF-Token");
+    if (!nonce || !token || !constantTimeEqual(token, await createCsrfToken(
+      stagingLearnerAuthOrigin, await sessionDigest(nonce), new TextEncoder().encode(secret),
+    ))) return jsonResponseError(context, 400, "invalid_csrf");
+
+    const timestamp = now();
+    const email = "pilot-" + crypto.randomUUID() + "@example.test";
+    if (!await consumeLocalRateLimit(env.DB, rateKey, "registration", req, email, timestamp)) {
+      return jsonResponseError(context, 429, "rate_limited");
+    }
+    const id = crypto.randomUUID();
+    const subject = crypto.randomUUID();
+    const password = createOpaqueToken();
+    // These reserved handles have no external mailbox or recovery channel.
+    await env.DB.batch([
+      env.DB.prepare("INSERT INTO users (id,status,created_at,updated_at) VALUES (?, 'active', ?, ?)")
+        .bind(id, timestamp, timestamp),
+      env.DB.prepare("INSERT INTO auth_identities (issuer,subject,user_id,created_at) VALUES (?,?,?,?)")
+        .bind(stagingPasswordIssuer, subject, id, timestamp),
+      env.DB.prepare(`INSERT INTO learner_password_credentials
+        (user_id,email,email_normalized,subject,password_hash,email_verified_at,created_at,updated_at)
+        VALUES (?,?,?,?,?,?,?,?)`).bind(id, email, email, subject, await pilotDigest(password),
+          timestamp, timestamp, timestamp),
+      env.DB.prepare(`INSERT INTO audit_events
+        (operation_id,actor_user_id,actor_ref,action,subject_type,subject_id,certification_id,reason,occurred_at)
+        VALUES (?,NULL,'learner-self-registration','learner_registered','user',?,NULL,'Private pilot registration',?)`)
+        .bind(crypto.randomUUID(), id, timestamp),
+    ]);
+    context.header("Set-Cookie", clearSignInCsrfCookie());
+    return context.json({ email, password }, 201);
   });
 
   registerSignInRoute(router, now, "staging", verifyPassword);
