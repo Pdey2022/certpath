@@ -1,4 +1,6 @@
-// Local Checkout sandbox only. No recurring prices, production credentials or refunds.
+import { sandboxOrigin } from "../security/staging-gate.ts";
+
+// Local and private staging Checkout sandbox only. No recurring prices, production credentials or refunds.
 import type { PaymentProvider, PaymentProviderBindings } from "./provider.ts";
 
 const encode = (value: string) => new TextEncoder().encode(value);
@@ -20,7 +22,7 @@ export function stripeTestProvider(
   const { STRIPE_TEST_KEY: apiKey, COMMERCE_WEBHOOK_SECRET: secret,
     PUBLIC_SITE_ORIGIN: origin } = bindings;
   if (bindings.PAYMENT_PROVIDER !== "stripe-test" ||
-      origin !== "https://127.0.0.1:8787" ||
+      (origin !== "https://127.0.0.1:8787" && origin !== sandboxOrigin) ||
       !apiKey || !/^sk_test_[a-zA-Z0-9]{16,}$/.test(apiKey) ||
       !secret || !/^whsec_[a-zA-Z0-9]{32,}$/.test(secret)) return null;
 

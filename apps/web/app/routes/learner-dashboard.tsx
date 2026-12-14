@@ -40,11 +40,16 @@ export default function LearnerDashboardRoute({ loaderData }: Route.ComponentPro
 }
 
 export function loader({ request, context }: Route.LoaderArgs) {
-  const env: { PUBLIC_SITE_ORIGIN?: string; PAYMENT_PROVIDER?: string; COMMERCE_ENABLED?: string; LOCAL_SANDBOX_EXAM?: string } = context.get(cloudflareContext).env;
+  const env: { PUBLIC_SITE_ORIGIN?: string; PAYMENT_PROVIDER?: string; COMMERCE_ENABLED?: string; LOCAL_SANDBOX_EXAM?: string; STAGING_SANDBOX_EXAM?: string; STAGING_LEARNER_AUTH_ENABLED?: string } = context.get(cloudflareContext).env;
   const origin = new URL(request.url).origin;
-  return { sandboxExam: origin === "https://127.0.0.1:8787" &&
-    env.PUBLIC_SITE_ORIGIN === origin && env.PAYMENT_PROVIDER === "stripe-test" &&
-    env.COMMERCE_ENABLED === "true" ? env.LOCAL_SANDBOX_EXAM ?? null : null };
+  const enabled = env.PUBLIC_SITE_ORIGIN === origin &&
+    env.PAYMENT_PROVIDER === "stripe-test" && env.COMMERCE_ENABLED === "true";
+  if (enabled && origin === "https://127.0.0.1:8787") {
+    return { sandboxExam: env.LOCAL_SANDBOX_EXAM ?? null };
+  }
+  const staging = enabled && origin === "https://learner-auth-staging.certpath.workers.dev" &&
+    env.STAGING_LEARNER_AUTH_ENABLED === "true";
+  return { sandboxExam: staging ? env.STAGING_SANDBOX_EXAM ?? null : null };
 }
 
 function SandboxCheckout({ exam }: { exam: string }) {
