@@ -40,7 +40,7 @@ export default function LearnerDashboardRoute({ loaderData }: Route.ComponentPro
 }
 
 export function loader({ request, context }: Route.LoaderArgs) {
-  const env = context.get(cloudflareContext).env as Env & { LOCAL_SANDBOX_EXAM?: string };
+  const env: { PUBLIC_SITE_ORIGIN?: string; PAYMENT_PROVIDER?: string; COMMERCE_ENABLED?: string; LOCAL_SANDBOX_EXAM?: string } = context.get(cloudflareContext).env;
   const origin = new URL(request.url).origin;
   return { sandboxExam: origin === "https://127.0.0.1:8787" &&
     env.PUBLIC_SITE_ORIGIN === origin && env.PAYMENT_PROVIDER === "stripe-test" &&
