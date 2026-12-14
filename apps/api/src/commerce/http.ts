@@ -1,3 +1,4 @@
+import { stripeTestProvider } from "./stripe-test.ts";
 import { Hono, type Context } from "hono";
 import {
   commerceCheckoutAlreadyOpenErrorSchema,
@@ -636,17 +637,13 @@ export function createCommerceWebhookApi(
     if (!context.env.PUBLIC_SITE_ORIGIN) {
       return webhookResponse(context, { ok: false, status: 503, code: "commerce_disabled" }, requestId);
     }
-    const provider =
-      injectedProvider ??
-      resolvePaymentProvider(
-        {
-          PAYMENT_PROVIDER: context.env.PAYMENT_PROVIDER,
-          STRIPE_TEST_KEY: context.env.STRIPE_TEST_KEY,
-          COMMERCE_WEBHOOK_SECRET: context.env.COMMERCE_WEBHOOK_SECRET,
-          PUBLIC_SITE_ORIGIN: context.env.PUBLIC_SITE_ORIGIN,
-        },
-        now,
-      );
+    // The staging receiver needs only its signing secret. Never pass an
+    // outbound Stripe API key into the webhook-only verifier.
+    const provider = injectedProvider ?? (
+      context.env.PAYMENT_PROVIDER === "stripe-test" && !context.env.STRIPE_TEST_KEY
+        ? stripeTestProvider(context.env, now, true)
+        : resolvePaymentProvider(context.env, now)
+    );
     if (!provider) {
       return webhookResponse(context, { ok: false, status: 503, code: "commerce_disabled" }, requestId);
     }
