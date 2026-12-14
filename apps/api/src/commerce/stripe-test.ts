@@ -36,7 +36,7 @@ export function stripeTestProvider(
       }
       const returnUrl = origin + "/app/home";
       const body = new URLSearchParams({
-        mode: "payment", "payment_method_types[0]": "card",
+        mode: "payment", "managed_payments[enabled]": "false", "allowed_payment_method_types[0]": "card",
         client_reference_id: input.checkoutId, expires_at: String(expiry),
         success_url: returnUrl, cancel_url: returnUrl,
       });
@@ -49,7 +49,7 @@ export function stripeTestProvider(
       });
       const response = await fetch("https://api.stripe.com/v1/checkout/sessions", {
         method: "POST", redirect: "error", signal: AbortSignal.timeout(12000),
-        headers: { Authorization: "Bearer " + apiKey, "Idempotency-Key": input.checkoutId },
+        headers: { "Stripe-Version": "2026-11-18.endive", Authorization: "Bearer " + apiKey, "Idempotency-Key": input.checkoutId },
         body,
       });
       if (!response.ok) throw new Error("Sandbox checkout unavailable");
