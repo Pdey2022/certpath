@@ -3,11 +3,16 @@
 const path = "/api/commerce/webhooks/stripe-test";
 const source = "https://certpath-stripe-sandbox.certpath.workers.dev" + path;
 const target = "https://learner-auth-staging.certpath.workers.dev" + path;
+/** @param {number} status */
 const empty = status => new Response(null, {
   status, headers: { "Cache-Control": "no-store", "X-Robots-Tag": "noindex, nofollow" },
 });
 
 export default {
+  /**
+   * @param {Request} request
+   * @param {{ STAGING: { fetch(url: string, init: RequestInit): Promise<Response> } }} env
+   */
   async fetch(request, env) {
     if (request.url !== source || request.method !== "POST") return empty(404);
     const signature = request.headers.get("Stripe-Signature");

@@ -10,7 +10,7 @@ const body = ' { "hello": "world" }\n';
 const options = { method: "POST", headers, body };
 test("only the exact signed JSON POST can reach staging", async () => {
   let calls = 0;
-  const env = { STAGING: { fetch() { calls++; } } };
+  const env = { STAGING: { async fetch() { calls++; return new Response(null, { status: 500 }); } } };
   for (const req of [new Request(url), new Request(url + "/", options), new Request(url + "?x", options),
     new Request(url.replace(path,"/admin"), options), new Request(url.replace("sandbox","other"), options),
     new Request(url, {...options, headers:{}}), new Request(url, {...options, headers:{...headers,"Content-Length":"16385"}}),
@@ -22,7 +22,7 @@ test("only the exact signed JSON POST can reach staging", async () => {
 test("fixed target, raw body, no browser credentials, no redirects or response leaks", async () => {
   for (const [upstream,expected] of [[200,200],[400,400],[401,401],[302,502],[503,503]]) {
     let forwarded;
-    const res = await worker.fetch(new Request(url, options), {STAGING:{async fetch(dest, init) {
+    const res = await worker.fetch(new Request(url, options), {STAGING:{async fetch(/** @type {string} */ dest, /** @type {RequestInit} */ init) {
       forwarded = {dest, ...init, body: await new Response(init.body).text()};
       return new Response("internal", {status:upstream, headers:{"Set-Cookie":"private=1"}});
     }}});
