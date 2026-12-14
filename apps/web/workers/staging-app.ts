@@ -68,7 +68,12 @@ export default {
   async fetch(request, env, ctx) {
     // Access authenticates the Worker invocation. Never trust identity headers
     // sent by a browser or persist this decision on the shared environment.
-    const scoped = { ...env, verifiedPilotAccess: Boolean(ctx.access?.aud) };
+    const webhook = request.method === "POST" &&
+      request.url === "https://learner-auth-staging.certpath.workers.dev/api/commerce/webhooks/stripe-test";
+    const scoped = {
+      ...env, verifiedPilotAccess: Boolean(ctx.access?.aud),
+      ...(webhook ? { COMMERCE_ENABLED: "true", PAYMENT_PROVIDER: "stripe-test", STRIPE_TEST_KEY: undefined } : {}),
+    };
     const rejected = stagingTesterGate(request, scoped);
     if (rejected) return rejected;
     const pathname = new URL(request.url).pathname;
