@@ -1,3 +1,5 @@
+import { stagingTesterGate, sandboxOrigin } from "../src/security/staging-gate.ts";
+import { api } from "../src/index.ts";
 import { describe, expect, it, vi } from "vitest";
 import { resolvePaymentProvider } from "../src/commerce/provider.ts";
 
@@ -26,7 +28,7 @@ async function sign(raw: string) {
 }
 
 describe("localhost Stripe test provider", () => {
-  it("requires loopback HTTPS and test credentials", () => {
+  it("requires an approved HTTPS origin and test credentials", () => {
     expect(provider.live).toBe(false);
     for (const change of [{ PUBLIC_SITE_ORIGIN: "https://public.example.test" },
       { STRIPE_TEST_KEY: "sk_live_" + "a".repeat(32) }, { COMMERCE_WEBHOOK_SECRET: "" }]) {
@@ -69,4 +71,26 @@ describe("localhost Stripe test provider", () => {
       expect((await provider.verifyEvent(bad, await sign(bad), now)).ok).toBe(false);
     }
   });
+});
+
+it("allows Stripe to reach only the staging verifier and rejects forged signatures", async () => {
+  const bindings = { ...env, PUBLIC_SITE_ORIGIN: sandboxOrigin,
+    STAGING_LEARNER_AUTH_ENABLED: "true", STAGING_TESTER_IPS: "192.0.2.1", COMMERCE_ENABLED: "true" };
+  expect(resolvePaymentProvider(bindings, Date.now)?.live).toBe(false);
+  const url = sandboxOrigin + "/api/commerce/webhooks/stripe-test";
+  const headers = new Headers({ "stripe-signature": "t=1,v1=invalid", "content-type": "application/json" });
+  const request = new Request(url, { method: "POST", headers, body: "{}" });
+  expect(stagingTesterGate(request, bindings)).toBeNull();
+  for (const other of [new Request(url), new Request(url, { headers }),
+    new Request(url, { method: "POST" }), ...[url + "/", url + "?a", sandboxOrigin + "/api/admin",
+      sandboxOrigin + "/api/commerce/checkouts", url.replace("learner-auth-staging", "certpath-site")]
+      .map(x => new Request(x, { method: "POST", headers }))]) {
+    expect(stagingTesterGate(other, bindings)?.status).toBe(403);
+  }
+  for (const change of [{ COMMERCE_ENABLED: "false" }, { PAYMENT_PROVIDER: "fake" },
+    { STAGING_LEARNER_AUTH_ENABLED: "false" }, { STAGING_TESTER_IPS: "" }]) {
+    expect(stagingTesterGate(request, { ...bindings, ...change })).toBeTruthy();
+  }
+  const result = await api.fetch(request, bindings);
+  expect([400, 401]).toContain(result.status);
 });
