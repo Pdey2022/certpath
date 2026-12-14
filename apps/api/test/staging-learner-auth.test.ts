@@ -1,6 +1,6 @@
 import { env } from "cloudflare:workers";
 import { describe, expect, it, vi } from "vitest";
-import { createApi } from "../src/index.ts";
+import { activeStudentPage, stagingTesterGate, createApi } from "../src/index.ts";
 import {
   stagingLearnerAuthOrigin,
   stagingPasswordIssuer,
@@ -362,6 +362,7 @@ it("creates isolated synthetic learners and verifies generated credentials in D1
   const bindings = {
     DB: database, PUBLIC_SITE_ORIGIN: stagingLearnerAuthOrigin,
     STAGING_LEARNER_AUTH_ENABLED: "true", STAGING_GENERATED_ACCOUNTS: "true",
+    STAGING_STUDENT_MOBILITY: "true", verifiedPilotAccess: false,
     STAGING_LEARNER_EMAIL: "learner@example.test", STAGING_TESTER_IPS: testerIp,
     CSRF_HMAC_SECRET: crypto.randomUUID(),
   };
@@ -378,6 +379,9 @@ it("creates isolated synthetic learners and verifies generated credentials in D1
   headers.delete("cf-connecting-ip");
   expect((await call("register-pilot", {})).status).toBe(403);
   headers.set("cf-connecting-ip", testerIp);
+  headers.set("Cf-Access-Authenticated-User-Email", "fake@example.test");
+  expect((await call("register-pilot", {})).status).toBe(403);
+  bindings.verifiedPilotAccess = true;
   expect((await call("register-pilot", {})).status).toBe(400);
   await csrf();
   bindings.STAGING_GENERATED_ACCOUNTS = "false";
@@ -392,13 +396,42 @@ it("creates isolated synthetic learners and verifies generated credentials in D1
   const row = await database.prepare("SELECT password_hash,user_id FROM learner_password_credentials WHERE email = ?")
     .bind(account.email).first<{password_hash:string;user_id:string}>();
   expect(row!.password_hash).not.toContain(account.password);
+  headers.set("cf-connecting-ip", "203.0.113.13");
+  bindings.STAGING_TESTER_IPS = "";
   await csrf();
   expect((await call("sign-in", {...account,password:"incorrect"})).status).toBe(401);
   const login = await call("sign-in", account);
   expect(login.status).toBe(200);
   expect(login.headers.get("set-cookie")).toContain("__Host-certpath_session=");
+  const cookie = login.headers.get("set-cookie")!.split(";")[0]!;
+  expect(await activeStudentPage(database, null)).toBe(false);
+  expect(await activeStudentPage(database, cookie)).toBe(true);
+  const dashboard = (ip: string) => app.fetch(new Request(stagingLearnerAuthOrigin + "/api/practice/dashboard", {
+    headers: { Cookie: cookie, "cf-connecting-ip": ip },
+  }), bindings);
+  expect((await dashboard("203.0.113.14")).status).toBe(200);
   await database.prepare("UPDATE users SET status='disabled', deactivation_operation_id=? WHERE id=?").bind(crypto.randomUUID(), row!.user_id).run();
+  expect(await activeStudentPage(database, cookie)).toBe(false);
+  expect((await dashboard("203.0.113.15")).status).toBe(401);
   await csrf();
   expect((await call("sign-in", account)).status).toBe(401);
   expect(verifier).not.toHaveBeenCalled();
+});
+
+it("opens only the student routes on the exact staging host", () => {
+  const env = { PUBLIC_SITE_ORIGIN: stagingLearnerAuthOrigin, STAGING_LEARNER_AUTH_ENABLED: "true",
+    STAGING_GENERATED_ACCOUNTS: "true", STAGING_STUDENT_MOBILITY: "true", verifiedPilotAccess: true, STAGING_TESTER_IPS: testerIp };
+  const req = (path: string, method = "GET") => new Request(stagingLearnerAuthOrigin + path, { method });
+  for (const r of [req("/sign-in"), req("/app/home.data?_routes=home"), req("/api/auth/staging/sign-in", "POST"),
+    req("/api/auth/staging/register-pilot", "POST"), req("/api/practice/dashboard"), req("/api/auth/session/logout", "POST")]) {
+    expect(stagingTesterGate(r, env)).toBeNull();
+    expect(stagingTesterGate(r, {...env, verifiedPilotAccess:false})?.status).toBe(403);
+    expect(stagingTesterGate(r, {...env, STAGING_STUDENT_MOBILITY:"false"})?.status).toBe(403);
+  }
+  for (const path of ["/admin/sign-in","/admin.data","/api/admin/auth/sign-in","/api/admin",
+    "/api/auth/local/test-inbox","/api/commerce/dev/fake-pay",
+    "/api/commerce/webhooks/stripe-test","/api/health","/api/practice-extra","/app/home/admin"]) {
+    for (const method of ["GET","POST"]) expect(stagingTesterGate(req(path, method), env)?.status).toBe(403);
+  }
+  expect(stagingTesterGate(new Request("https://other.example/sign-in"), env)?.status).toBe(403);
 });
