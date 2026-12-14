@@ -103,6 +103,9 @@ function LearnerSignInContent() {
   const [password, setPassword] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const [issued, setIssued] = useState(false);
+  const [visible, setVisible] = useState(false);
+  const pilot = isStaging && window.location.origin === "https://learner-auth-staging.certpath.workers.dev";
   const [message, setMessage] = useState("");
 
   const passwordEnabled = passwordAvailability === "enabled";
@@ -127,11 +130,40 @@ function LearnerSignInContent() {
     setMessage("");
   }
 
+  async function createPilotAccount() {
+    setBusy(true);
+    setError("");
+    try {
+      const csrf = await fetch("/api/auth/staging/csrf", { cache: "no-store" });
+      if (!csrf.ok) throw Error();
+      const { csrfToken } = await csrf.json() as { csrfToken: string };
+      const result = await fetch("/api/auth/staging/register-pilot", {
+        method: "POST", headers: { "X-CSRF-Token": csrfToken }, cache: "no-store",
+      });
+      if (result.status === 429) {
+        setError("Too many accounts created. Please try again later.");
+        return;
+      }
+      if (result.status !== 201) throw Error();
+      const account = await result.json() as { email: string; password: string };
+      setEmail(account.email);
+      setPassword(account.password);
+      setIssued(true);
+      setVisible(false);
+      setMessage("Account created. Save the email and password in your password manager before signing in. Pilot accounts have no email recovery.");
+    } catch {
+      setError("Could not create a pilot account. Please try again later.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setBusy(true);
     setError("");
     setMessage("");
+    setVisible(false);
     try {
       if (mode === "email_link") {
         const result = await requestLearnerSignInLink(email);
@@ -146,7 +178,7 @@ function LearnerSignInContent() {
     } catch (cause) {
       setError(messageForError(cause));
     } finally {
-      setPassword("");
+      if (!issued) setPassword("");
       setBusy(false);
     }
   }
@@ -183,10 +215,17 @@ function LearnerSignInContent() {
             <p className="intro">
               {mode === "email_link"
                 ? "This pilot is invite-only. Enter the address provisioned for your account and we will send a short-lived, single-use sign-in link. Only synthetic addresses ending in @example.test are accepted locally, and email is delivered only to the local test inbox."
-                : isStaging
+                : pilot
+                  ? "New to the private pilot? Create a test account to get a generated email and password. Returning learners can sign in below."
+                  : isStaging
                   ? "Sign in with the pre-provisioned synthetic staging learner. Passwords are verified by the isolated staging service."
                   : "This local proof accepts synthetic addresses ending in @example.test. Passwords are verified by CertPath in the local Worker; email is delivered only to the local test inbox. Choose a password when you verify your email."}
             </p>
+            {pilot && !issued && (
+              <button type="button" className="button-secondary" disabled={busy} onClick={createPilotAccount}>
+                Create pilot account
+              </button>
+            )}
             {!isStaging && (
               <div className="button-row" role="group" aria-label="Account action">
                 {emailLinkEnabled && (
@@ -232,14 +271,14 @@ function LearnerSignInContent() {
                 {message}
               </p>
             )}
-            <form className="editor-form" autoComplete="off" onSubmit={submit}>
+            <form className="editor-form" autoComplete={pilot ? "on" : "off"} onSubmit={submit}>
               <div className="form-grid">
                 <label>
                   Email address
                   <input
                     type="email"
                     name="email"
-                    autoComplete="off"
+                    autoComplete={pilot ? "username" : "off"}
                     required
                     maxLength={254}
                     value={email}
@@ -250,9 +289,9 @@ function LearnerSignInContent() {
                   <label>
                     Password
                     <input
-                      type="password"
+                      type={visible ? "text" : "password"}
                       name="password"
-                      autoComplete="off"
+                      autoComplete={pilot ? "current-password" : "off"}
                       required
                       minLength={1}
                       maxLength={1024}
@@ -263,6 +302,11 @@ function LearnerSignInContent() {
                 )}
               </div>
               <div className="button-row">
+                {pilot && (
+                  <button type="button" className="button-secondary" onClick={() => setVisible(!visible)}>
+                    {visible ? "Hide password" : "Show password"}
+                  </button>
+                )}
                 <button className="button-primary" type="submit" disabled={busy}>
                   {busy
                     ? "Please wait…"

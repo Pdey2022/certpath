@@ -127,3 +127,28 @@ test("explains a failed identity token check without leaking details", async () 
   assert.match(alert.textContent ?? "", /could not be verified/);
   assert.doesNotMatch(alert.textContent ?? "", /token|issuer|signature/i);
 });
+
+test("creates a pilot account with CSRF and keeps the generated password masked", async () => {
+  const { fireEvent } = await import("@testing-library/react");
+  const email = "pilot-" + crypto.randomUUID() + "@example.test";
+  const password = "p".repeat(43);
+  globalThis.fetch = async (input, init) => {
+    const path = new URL(String(input), browser.location.href).pathname;
+    if (path.endsWith("/csrf")) return Response.json({ csrfToken: "nonce" });
+    if (path.endsWith("/register-pilot")) {
+      assert.equal(init?.method, "POST");
+      assert.equal(new Headers(init?.headers).get("X-CSRF-Token"), "nonce");
+      return Response.json({ email, password }, { status: 201 });
+    }
+    return preflightResponse();
+  };
+  renderSignIn();
+  fireEvent.click(await screen.findByRole("button", { name: "Create pilot account" }));
+  await screen.findByText(/Account created/);
+  assert.equal((screen.getByLabelText("Email address") as HTMLInputElement).value, email);
+  const field = screen.getByLabelText("Password") as HTMLInputElement;
+  assert.equal(field.value, password);
+  assert.equal(field.type, "password");
+  fireEvent.click(screen.getByRole("button", { name: "Show password" }));
+  assert.equal(field.type, "text");
+});

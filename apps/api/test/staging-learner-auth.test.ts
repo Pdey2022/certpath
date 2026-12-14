@@ -355,3 +355,50 @@ describe("staging Lambda password verifier", () => {
     ).toBe(true);
   });
 });
+
+it("creates isolated synthetic learners and verifies generated credentials in D1 without Lambda", async () => {
+  const verifier = vi.fn(async () => false);
+  const app = createApi(fetch, Date.now, verifier);
+  const bindings = {
+    DB: database, PUBLIC_SITE_ORIGIN: stagingLearnerAuthOrigin,
+    STAGING_LEARNER_AUTH_ENABLED: "true", STAGING_GENERATED_ACCOUNTS: "true",
+    STAGING_LEARNER_EMAIL: "learner@example.test", STAGING_TESTER_IPS: testerIp,
+    CSRF_HMAC_SECRET: crypto.randomUUID(),
+  };
+  const headers = new Headers({ Origin: stagingLearnerAuthOrigin, "cf-connecting-ip": testerIp,
+    "Content-Type": "application/json" });
+  const call = (path: string, value?: unknown) => app.fetch(new Request(
+    stagingLearnerAuthOrigin + "/api/auth/staging/" + path,
+    { headers, method: value ? "POST" : "GET", body: JSON.stringify(value) }), bindings);
+  const csrf = async () => {
+    const res = await call("csrf");
+    headers.set("Cookie", res.headers.get("set-cookie")!.split(";")[0]!);
+    headers.set("X-CSRF-Token", (await res.json() as {csrfToken:string}).csrfToken);
+  };
+  headers.delete("cf-connecting-ip");
+  expect((await call("register-pilot", {})).status).toBe(403);
+  headers.set("cf-connecting-ip", testerIp);
+  expect((await call("register-pilot", {})).status).toBe(400);
+  await csrf();
+  bindings.STAGING_GENERATED_ACCOUNTS = "false";
+  expect((await call("register-pilot", {})).status).toBe(503);
+  bindings.STAGING_GENERATED_ACCOUNTS = "true";
+  const created = await call("register-pilot", {email:"admin@example.test",role:"admin"});
+  expect(created.status).toBe(201);
+  expect(created.headers.get("cache-control")).toContain("no-store");
+  const account = await created.json() as { email:string; password:string };
+  expect(account.email).toMatch(/^pilot-.*@example\.test$/);
+  expect(account.password).toHaveLength(43);
+  const row = await database.prepare("SELECT password_hash,user_id FROM learner_password_credentials WHERE email = ?")
+    .bind(account.email).first<{password_hash:string;user_id:string}>();
+  expect(row!.password_hash).not.toContain(account.password);
+  await csrf();
+  expect((await call("sign-in", {...account,password:"incorrect"})).status).toBe(401);
+  const login = await call("sign-in", account);
+  expect(login.status).toBe(200);
+  expect(login.headers.get("set-cookie")).toContain("__Host-certpath_session=");
+  await database.prepare("UPDATE users SET status='disabled', deactivation_operation_id=? WHERE id=?").bind(crypto.randomUUID(), row!.user_id).run();
+  await csrf();
+  expect((await call("sign-in", account)).status).toBe(401);
+  expect(verifier).not.toHaveBeenCalled();
+});
