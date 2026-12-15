@@ -353,6 +353,9 @@ export function createCommerceApi(
           409,
         );
       case "provider-unavailable":
+        if (failure.sandbox && context.env.PUBLIC_SITE_ORIGIN === sandboxOrigin) {
+          context.header("X-Sandbox-Checkout", failure.sandbox);
+        }
         return response(context, 503, "provider_unavailable");
       case "purchase-not-allowed":
         // The refusal carries the rule it hit and, for `standard_too_short`,
