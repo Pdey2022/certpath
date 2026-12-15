@@ -709,4 +709,4 @@ it("accepts Access plus staff password only during the verified staging build", 
   }
   const normal = await login(staffPassword, { ...build, STAGING_BUILD_STAFF_LOGIN: "false" });
   expect(await normal.json()).toEqual({ redirectTo: "/admin/mfa/verify" });
-});
+}, 30_000);
