@@ -1,3 +1,5 @@
+import {sandboxPrices} from "./admin-prices.ts";
+import {sandboxOrigin} from "../security/staging-gate.ts";
 import { SandboxCheckoutError } from "./stripe-test.ts";
 import type {
   CommerceCheckoutResponse,
@@ -302,14 +304,15 @@ export type OffersResult =
   | { ok: true; value: CommerceOffersResponse }
   | { ok: false; reason: "certification-not-found" };
 
-/** All seven SKUs, in price-list order, priced from `priceList` and nothing else. */
+/** Only private sandbox Standard offers can override the catalogue. */
 export async function projectOffers(
   database: SecurityDatabase,
-  input: { userId: string; certificationId: string; now: number },
+  input: { userId: string; certificationId: string; sandbox?: boolean; now: number },
 ): Promise<OffersResult> {
   const context = await purchaseContext(database, input);
   if (!context) return { ok: false, reason: "certification-not-found" };
 
+  const prices = input.sandbox ? await sandboxPrices(database,input.certificationId) : [];
   const offers: CommerceOffer[] = (Object.keys(priceList) as Sku[]).map(
     (sku) => {
       const entry = priceList[sku];
@@ -317,7 +320,7 @@ export async function projectOffers(
       return {
         sku,
         label: entry.label,
-        amountMinor: entry.amountMinor,
+        amountMinor: prices.find(p=>p.id===sku)?.amount ?? entry.amountMinor,
         purchasable: decision.purchasable,
         reason: decision.reason,
       };
@@ -667,6 +670,10 @@ export async function createCheckout(
     }
 
     const lines = linesForSku(input.sku);
+    if (input.origin === sandboxOrigin && provider.name === "stripe-test" && lines.length === 1) {
+      const price = (await sandboxPrices(database,input.certificationId)).find(p=>p.id===input.sku);
+      if (price) lines[0]!.amountMinor = price.amount;
+    }
     const totalMinor = lines.reduce((sum, line) => sum + line.amountMinor, 0);
     // Stripe requires at least 30 minutes remaining on receipt.
     const expiresAt = input.now + checkoutSessionTtlMs + (provider.name === "stripe-test" ? 300000 : 0);

@@ -389,6 +389,7 @@ export function createCommerceApi(
     const result = await projectOffers(context.env.DB, {
       userId: principal.userId,
       certificationId: entries[0]![1],
+      sandbox: context.env.PUBLIC_SITE_ORIGIN === sandboxOrigin && context.env.PAYMENT_PROVIDER === "stripe-test",
       now: now(),
     });
     if (!result.ok) return response(context, 404, "certification_not_found");
