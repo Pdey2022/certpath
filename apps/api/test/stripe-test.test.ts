@@ -94,3 +94,14 @@ it("allows Stripe to reach only the staging verifier and rejects forged signatur
   const result = await api.fetch(request, bindings);
   expect([400, 401]).toContain(result.status);
 });
+
+it("staging checks webhook signatures without any outbound Stripe key", async () => {
+  const bindings = { ...env, PUBLIC_SITE_ORIGIN: sandboxOrigin, STRIPE_TEST_KEY: undefined,
+    COMMERCE_ENABLED: "true" };
+  expect(resolvePaymentProvider(bindings, Date.now)).toBeNull();
+  const call = (secret?: string) => api.fetch(new Request(sandboxOrigin + "/api/commerce/webhooks/stripe-test", {
+    method: "POST", headers: {"Stripe-Signature":"t=1,v1=invalid","Content-Type":"application/json"}, body:"{}",
+  }), { ...bindings, COMMERCE_WEBHOOK_SECRET: secret });
+  expect((await call()).status).toBe(503);
+  expect([400,401]).toContain((await call(env.COMMERCE_WEBHOOK_SECRET)).status);
+});

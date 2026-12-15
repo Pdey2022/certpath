@@ -1,0 +1,9 @@
+{
+  "name": "certpath-stripe-sandbox",
+  "main": "./stripe-sandbox.mjs",
+  "compatibility_date": "2026-11-10",
+  "workers_dev": true,
+  "preview_urls": false,
+  "observability": { "enabled": false },
+  "services": [{ "binding": "STAGING", "service": "learner-auth-staging" }]
+}

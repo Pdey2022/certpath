@@ -1,5 +1,5 @@
 import { WorkerEntrypoint } from "cloudflare:workers";
-import { stagingTesterGate, activeStudentPage, studentMobility } from "@certpath/api";
+import { api, stagingTesterGate, activeStudentPage, studentMobility } from "@certpath/api";
 import app from "./app";
 import { schedulePilotEventRetention } from "./pilot-events-retention-schedule";
 
@@ -68,7 +68,12 @@ export default {
   async fetch(request, env, ctx) {
     // Access authenticates the Worker invocation. Never trust identity headers
     // sent by a browser or persist this decision on the shared environment.
-    const scoped = { ...env, verifiedPilotAccess: Boolean(ctx.access?.aud) };
+    const webhook = request.method === "POST" &&
+      request.url === "https://learner-auth-staging.certpath.workers.dev/api/commerce/webhooks/stripe-test";
+    const scoped = {
+      ...env, verifiedPilotAccess: Boolean(ctx.access?.aud),
+      ...(webhook ? { COMMERCE_ENABLED: "true", PAYMENT_PROVIDER: "stripe-test", STRIPE_TEST_KEY: undefined } : {}),
+    };
     const rejected = stagingTesterGate(request, scoped);
     if (rejected) return rejected;
     const pathname = new URL(request.url).pathname;
@@ -94,7 +99,9 @@ export default {
         status: 404,
       });
     }
-    return app.fetch(request, scoped, ctx);
+    if (webhook) return api.fetch(request, scoped, ctx);
+    const studentEnv = { ...env, verifiedPilotAccess: scoped.verifiedPilotAccess };
+    return app.fetch(request, studentEnv, ctx);
   },
   // The cron in `wrangler.staging.jsonc` is the only schedule this Worker has.
   // Every pilot flag is `"false"`, so today this handler's one job is a no-op:

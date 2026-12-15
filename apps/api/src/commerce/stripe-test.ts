@@ -18,18 +18,20 @@ async function authentic(secret: string, payload: string, signatures: string[]) 
 
 export function stripeTestProvider(
   bindings: PaymentProviderBindings, clock: () => number,
+  webhookOnly = false,
 ): PaymentProvider | null {
   const { STRIPE_TEST_KEY: apiKey, COMMERCE_WEBHOOK_SECRET: secret,
     PUBLIC_SITE_ORIGIN: origin } = bindings;
   if (bindings.PAYMENT_PROVIDER !== "stripe-test" ||
       (origin !== "https://127.0.0.1:8787" && origin !== sandboxOrigin) ||
-      !apiKey || !/^sk_test_[a-zA-Z0-9]{16,}$/.test(apiKey) ||
+      (webhookOnly ? origin !== sandboxOrigin : !apiKey || !/^sk_test_[a-zA-Z0-9]{16,}$/.test(apiKey)) ||
       !secret || !/^whsec_[a-zA-Z0-9]{32,}$/.test(secret)) return null;
 
   return {
     name: "stripe-test",
     live: false,
     async createCheckout(input) {
+      if (webhookOnly || !apiKey) throw new Error("Checkout disabled");
       const expiry = Math.floor(input.expiresAt / 1000);
       if (expiry * 1000 - clock() < 1800000 || input.currency !== "USD" ||
           !input.lines.length || input.lines.some(line => !Number.isSafeInteger(line.amountMinor) || line.amountMinor <= 0) ||
