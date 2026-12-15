@@ -1,13 +1,13 @@
 import { z } from "zod";
 
-// Contracts for the admin commerce surface that ships in this phase: the Pro
-// enablement read and the act that changes it.
-//
-// Nothing here carries a price, a learner, or a payment: an enablement act is
-// "Pro is (or is not) sold on this exam", with who and why. Learner-facing
-// commerce contracts arrive with checkout, webhooks, refunds and receipts.
+import { commerceCheckoutStatusSchema } from "./commerce";
 
-const id = z.string().min(1).max(128).regex(/^[a-zA-Z0-9:_-]+$/);
+// Commercial reporting exposes order references, never customer contact or payment credentials.
+const id = z
+  .string()
+  .min(1)
+  .max(128)
+  .regex(/^[a-zA-Z0-9:_-]+$/);
 const safeInteger = z.number().int().safe();
 const operationId = z
   .string()
@@ -55,3 +55,65 @@ export type ProEnablementRequest = z.infer<typeof proEnablementRequestSchema>;
 export type ProEnablementMutationResponse = z.infer<
   typeof proEnablementMutationResponseSchema
 >;
+
+const count = safeInteger.nonnegative();
+export const operationsQuerySchema = z
+  .object({
+    status: commerceCheckoutStatusSchema.optional(),
+    page: z
+      .string()
+      .regex(/^[1-9][0-9]{0,4}$/)
+      .transform(Number)
+      .optional(),
+  })
+  .strict();
+
+export const operationsSchema = z
+  .object({
+    asOf: safeInteger,
+    learners: count,
+    activeStudents: count,
+    coverage: z.array(
+      z
+        .object({
+          certificationId: id,
+          exam: z.string(),
+          feature: z.enum(["standard", "pro"]),
+          students: count,
+          expiring: count,
+        })
+        .strict(),
+    ),
+    totals: z.array(
+      z
+        .object({
+          provider: z.string(),
+          currency: z.string().regex(/^[A-Z]{3}$/),
+          status: commerceCheckoutStatusSchema,
+          orders: count,
+          amount: count,
+        })
+        .strict(),
+    ),
+    orders: z
+      .array(
+        z
+          .object({
+            id,
+            exam: z.string(),
+            sku: id,
+            provider: z.string(),
+            status: commerceCheckoutStatusSchema,
+            created: safeInteger,
+            paid: safeInteger.nullable(),
+            amount: count,
+            currency: z.string().regex(/^[A-Z]{3}$/),
+            linked: z.boolean(),
+          })
+          .strict(),
+      )
+      .max(20),
+    more: z.boolean(),
+  })
+  .strict();
+export type OperationsReport = z.infer<typeof operationsSchema>;
