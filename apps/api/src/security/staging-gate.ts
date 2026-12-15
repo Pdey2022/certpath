@@ -60,7 +60,7 @@ export function stagingTesterGate(
   if (studentMobility(bindings) && request.url &&
     studentRoute(new URL(request.url), request.method)) {
     if (bindings.verifiedPilotAccess === true) return null;
-    return new Response(null, { status: 403, headers: {
+    return new Response("CertPath could not verify the student pilot session. Please report CP-403-A to the pilot administrator.", { status: 403, headers: {
       "Cache-Control": "no-store", "X-Robots-Tag": "noindex, nofollow",
     } });
   }
