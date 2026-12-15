@@ -16,6 +16,12 @@ async function authentic(secret: string, payload: string, signatures: string[]) 
   return false;
 }
 
+export class SandboxCheckoutError extends Error {
+  constructor(readonly category: "expiry" | "credentials" | "permission" | "parameters" | "network" | "response" | "service") {
+    super("Sandbox checkout unavailable");
+  }
+}
+
 export function stripeTestProvider(
   bindings: PaymentProviderBindings, clock: () => number,
   webhookOnly = false,
@@ -33,7 +39,8 @@ export function stripeTestProvider(
     async createCheckout(input) {
       if (webhookOnly || !apiKey) throw new Error("Checkout disabled");
       const expiry = Math.floor(input.expiresAt / 1000);
-      if (expiry * 1000 - clock() < 1800000 || input.currency !== "USD" ||
+      if (expiry * 1000 - clock() < 1800000) throw new SandboxCheckoutError("expiry");
+      if (input.currency !== "USD" ||
           !input.lines.length || input.lines.some(line => !Number.isSafeInteger(line.amountMinor) || line.amountMinor <= 0) ||
           input.lines.reduce((n, line) => n + line.amountMinor, 0) !== input.totalMinor) {
         throw new Error("Invalid sandbox checkout");
@@ -55,15 +62,18 @@ export function stripeTestProvider(
         method: "POST", redirect: "error", signal: AbortSignal.timeout(12000),
         headers: { "Stripe-Version": "2026-11-18.endive", Authorization: "Bearer " + apiKey, "Idempotency-Key": input.checkoutId },
         body,
-      });
-      if (!response.ok) throw new Error("Sandbox checkout unavailable");
+      }).catch(() => { throw new SandboxCheckoutError("network"); });
+      if (!response.ok) {
+        throw new SandboxCheckoutError(response.status === 401 ? "credentials" :
+          response.status === 403 ? "permission" : response.status === 400 ? "parameters" : "service");
+      }
       const session = await response.json() as Record<string, unknown>;
       if (session.livemode !== false || typeof session.id !== "string" ||
           !/^cs_test_[a-zA-Z0-9]+$/.test(session.id) ||
           session.client_reference_id !== input.checkoutId || session.expires_at !== expiry ||
           session.amount_total !== input.totalMinor || session.currency !== "usd" ||
           typeof session.url !== "string" || !session.url.startsWith("https://checkout.stripe.com/")) {
-        throw new Error("Unexpected sandbox session");
+        throw new SandboxCheckoutError("response");
       }
       return { sessionRef: session.id, redirectUrl: session.url, expiresAt: expiry * 1000 };
     },

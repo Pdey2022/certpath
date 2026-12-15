@@ -1,3 +1,4 @@
+import { SandboxCheckoutError } from "./stripe-test.ts";
 import type {
   CommerceCheckoutResponse,
   CommerceOffer,
@@ -550,7 +551,7 @@ export type CheckoutFailure =
    * than opening a second provider session and risking a second charge.
    */
   | { code: "checkout-already-open"; checkoutId: string }
-  | { code: "provider-unavailable" }
+  | { code: "provider-unavailable"; sandbox?: SandboxCheckoutError["category"] }
   | { code: "checkout-not-found" };
 
 export type CheckoutResult =
@@ -780,7 +781,10 @@ export async function createCheckout(
         cancelUrl: `${input.origin}/commerce/checkout/cancelled?checkout=${encodeURIComponent(row.id)}`,
         expiresAt: row.expires_at,
       });
-    } catch {
+    } catch (error) {
+      if (error instanceof SandboxCheckoutError && provider.name === "stripe-test") {
+        return { ok: false, failure: { code: "provider-unavailable", sandbox: error.category } };
+      }
       // No error detail is logged or returned: the row stays pending with no
       // session, and the client retries with the same key.
       return { ok: false, failure: { code: "provider-unavailable" } };
