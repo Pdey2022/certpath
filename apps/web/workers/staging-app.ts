@@ -109,7 +109,7 @@ export default {
   },
   scheduled(_controller, env, ctx) {
     schedulePilotEventRetention(env, ctx);
-    if (env.COMMERCE_ENABLED === "true" && env.PAYMENT_PROVIDER === "stripe-test") {
+    if (String(env.COMMERCE_ENABLED) === "true" && String(env.PAYMENT_PROVIDER) === "stripe-test") {
       ctx.waitUntil(expireStaleCheckouts(env.DB, Date.now()));
     }
   },
