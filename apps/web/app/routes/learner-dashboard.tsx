@@ -34,13 +34,13 @@ export default function LearnerDashboardRoute({ loaderData }: Route.ComponentPro
       links={links}
     >
       <LearnerDashboard />
-      {loaderData.sandboxExam && <SandboxCheckout exam={loaderData.sandboxExam} />}
+      {loaderData.sandboxExam && <SandboxCheckout exam={loaderData.sandboxExam} staging={"staging" in loaderData && loaderData.staging === true} />}
     </WorkspaceShell>
   );
 }
 
 export function loader({ request, context }: Route.LoaderArgs) {
-  const env: { PUBLIC_SITE_ORIGIN?: string; PAYMENT_PROVIDER?: string; COMMERCE_ENABLED?: string; LOCAL_SANDBOX_EXAM?: string; STAGING_SANDBOX_EXAM?: string; STAGING_LEARNER_AUTH_ENABLED?: string } = context.get(cloudflareContext).env;
+  const env: { STRIPE_TEST_KEY?: string; COMMERCE_WEBHOOK_SECRET?: string; PUBLIC_SITE_ORIGIN?: string; PAYMENT_PROVIDER?: string; COMMERCE_ENABLED?: string; LOCAL_SANDBOX_EXAM?: string; STAGING_SANDBOX_EXAM?: string; STAGING_LEARNER_AUTH_ENABLED?: string } = context.get(cloudflareContext).env;
   const origin = new URL(request.url).origin;
   const enabled = env.PUBLIC_SITE_ORIGIN === origin &&
     env.PAYMENT_PROVIDER === "stripe-test" && env.COMMERCE_ENABLED === "true";
@@ -48,11 +48,13 @@ export function loader({ request, context }: Route.LoaderArgs) {
     return { sandboxExam: env.LOCAL_SANDBOX_EXAM ?? null };
   }
   const staging = enabled && origin === "https://learner-auth-staging.certpath.workers.dev" &&
-    env.STAGING_LEARNER_AUTH_ENABLED === "true";
-  return { sandboxExam: staging ? env.STAGING_SANDBOX_EXAM ?? null : null };
+    env.STAGING_LEARNER_AUTH_ENABLED === "true" &&
+    /^(?:sk|rk)_test_[a-zA-Z0-9]{16,}$/.test(env.STRIPE_TEST_KEY ?? "") &&
+    /^whsec_[a-zA-Z0-9]{32,}$/.test(env.COMMERCE_WEBHOOK_SECRET ?? "");
+  return { staging, sandboxExam: staging ? env.STAGING_SANDBOX_EXAM ?? null : null };
 }
 
-function SandboxCheckout({ exam }: { exam: string }) {
+function SandboxCheckout({ exam, staging }: { exam: string; staging: boolean }) {
   const [catalogue, setCatalogue] = useState<ReturnType<typeof commerceOffersResponseSchema.parse>>();
   const [busy, setBusy] = useState(false);
   const attempts = useRef(new Map<string, string>());
@@ -89,8 +91,8 @@ function SandboxCheckout({ exam }: { exam: string }) {
     }
   }
   return <section className="card setup-card">
-    <h2>Stripe sandbox</h2>
-    <p>Fixed-term Standard access for your synthetic exam. Use a test card only.
+    <h2>{staging ? "CISSP Standard" : "Standard access"} · Stripe sandbox</h2>
+    <p>Choose a fixed term for practice questions and timed mock exams. Use a Stripe test card only. No real charge or automatic renewal.
       Access updates after the signed payment confirmation arrives.</p>
     <button className="button-secondary" disabled={busy} onClick={() => load()}>Show test plans</button>
     <div className="button-row">
