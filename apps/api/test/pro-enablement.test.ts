@@ -776,3 +776,204 @@ it("restricts operations, omits contact and provider details and audits order lo
     revenue: [{ day: Math.floor(clock / 86400000), provider: "stripe-test", currency: "USD", amount: 5900 }],
   });
 });
+
+it("protects administration and atomically applies reviewed sandbox decisions", async () => {
+  const admin = await staffActor("global_admin"),
+    manager = await staffActor("manager");
+  const { certificationId: exam } = await createContentScope(database);
+  const user = await createTestLearnerUser(database);
+  const until = clock + 86400000;
+  await grantTestLearnerAccess(database, user, exam, {
+    startsAt: clock - 1000,
+    expiresAt: until,
+  });
+  const { readTools, writeTool } = await import("../src/admin-tools.ts");
+  const { projectOffers } = await import("../src/commerce/checkouts.ts");
+  const actor = {
+    userId: admin.userId,
+    tokenDigest: await digestFor(admin),
+    role: "global_admin" as const,
+  };
+  const write = (input: import("@certpath/contracts").ToolAction) =>
+    writeTool(database, input, clock, exam, actor, staffPolicy);
+  const read = (
+    view: import("@certpath/contracts").ToolQuery["view"],
+    search = "",
+  ) =>
+    readTools(
+      database,
+      { view, search, page: 1 },
+      clock,
+      exam,
+      actor,
+      staffPolicy,
+    );
+  const route = (who: StaffActor, change = false, csrf = who.token) =>
+    application.fetch(
+      new Request(
+        origin + "/api/admin/commerce/tools" + (change ? "/change" : ""),
+        {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            Cookie: "certpath_session=" + who.cookie,
+            Origin: origin,
+            "X-CSRF-Token": csrf,
+            "CF-Connecting-IP": testerIp,
+          },
+          body: JSON.stringify(
+            change
+              ? { target: user, reason: "support", action: "cancel" }
+              : { view: "Directory" },
+          ),
+        },
+      ),
+      bindings,
+    );
+  expect((await route(manager)).status).toBe(403);
+  expect((await route(manager, true)).status).toBe(403);
+  expect((await route(admin, false, "invalid")).status).toBe(400);
+  expect((await route(admin, true)).status).toBe(403);
+  expect((await route(admin)).status).toBe(200);
+  expect((await read("Directory", user)).rows.map((r) => r.id)).toEqual([user]);
+  expect((await read("Directory", manager.userId)).rows).toHaveLength(0);
+  expect((await read("Staff", manager.userId)).rows[0]?.status).toBe("manager");
+  expect((await read("Prices")).rows).toHaveLength(3);
+  const price = {
+    action: "price",
+    target: "standard-3m",
+    examId: exam,
+    cents: 6000,
+    discount: 10,
+    version: 0,
+    reason: "promotion",
+  } as const;
+  expect(await write(price)).toBe(true);
+  expect(await write(price)).toBe(false);
+  const offers = await projectOffers(database, {
+    userId: user,
+    certificationId: exam,
+    now: clock,
+    sandbox: true,
+  });
+  expect(offers.ok && offers.value.offers[0]?.amountMinor).toBe(5400);
+  const { createCheckout } = await import("../src/commerce/checkouts.ts");
+  const { sandboxOrigin } = await import("../src/security/staging-gate.ts");
+  let captured = 0;
+  const created = await createCheckout(
+    database,
+    {
+      name: "stripe-test",
+      live: false,
+      async createCheckout(input) {
+        captured = input.totalMinor;
+        return {
+          expiresAt: input.expiresAt,
+          sessionRef: crypto.randomUUID(),
+          redirectUrl: "https://checkout.stripe.com/test",
+        };
+      },
+      async refund() {
+        throw Error("unexpected refund");
+      },
+      async verifyEvent() {
+        throw Error("unexpected webhook");
+      },
+    },
+    {
+      userId: await createTestLearnerUser(database),
+      certificationId: exam,
+      origin: sandboxOrigin,
+      sku: "standard-3m",
+      now: clock,
+      clientCheckoutKey: crypto.randomUUID(),
+    },
+  );
+  expect(created.ok).toBe(true);
+  expect(captured).toBe(5400);
+  const target = (await read("Access", user)).rows[0]!.id;
+  const extend = {
+    action: "extend",
+    target,
+    reason: "support",
+    until,
+  } as const;
+  expect(await write(extend)).toBe(true);
+  expect(await write(extend)).toBe(false);
+  const extra = (await read("Access", user)).rows[0]!;
+  expect(extra.at).toBe(until + 30 * 86400000);
+  expect(
+    await write({ action: "cancel", target: extra.id, reason: "correction" }),
+  ).toBe(true);
+  expect(
+    await write({
+      action: "assign",
+      target: manager.userId,
+      examId: exam,
+      reason: "staffing",
+    }),
+  ).toBe(true);
+  expect(
+    await write({
+      action: "unassign",
+      target: manager.userId,
+      examId: exam,
+      reason: "staffing",
+    }),
+  ).toBe(true);
+  expect(
+    await write({ action: "logout", target: admin.userId, reason: "security" }),
+  ).toBe(false);
+  expect(
+    await write({
+      action: "logout",
+      target: manager.userId,
+      reason: "security",
+    }),
+  ).toBe(true);
+  expect((await read("Audit", "admin_price")).rows).toHaveLength(1);
+  const checkout = "chk_" + crypto.randomUUID();
+  await database
+    .prepare(
+      `INSERT INTO commerce_checkouts
+ (id,user_id,certification_id,sku,client_checkout_key,request_fingerprint,currency,total_minor,status,provider,created_at,updated_at,expires_at,paid_at)
+ VALUES (?,?,?,'standard-3m','support-example',?,'USD',5900,'paid','stripe-test',?,?,?,?)`,
+    )
+    .bind(
+      checkout,
+      user,
+      exam,
+      "b".repeat(64),
+      clock,
+      clock,
+      clock + 10000,
+      clock,
+    )
+    .run();
+  expect(
+    await write({
+      action: "review",
+      target: checkout,
+      reason: "support",
+      version: 0,
+    }),
+  ).toBe(true);
+  const review = (await read("Refunds", checkout)).rows[0]!;
+  expect(review.status).toBe("in review");
+  expect(
+    await write({
+      action: "close",
+      target: checkout,
+      reason: "correction",
+      version: review.version!,
+    }),
+  ).toBe(true);
+  expect(
+    (
+      await database
+        .prepare("SELECT status FROM commerce_checkouts WHERE id=?")
+        .bind(checkout)
+        .first<{ status: string }>()
+    )?.status,
+  ).toBe("paid");
+}, 30000);
