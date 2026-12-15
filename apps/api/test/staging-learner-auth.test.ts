@@ -427,8 +427,18 @@ it("creates isolated synthetic learners and verifies generated credentials in D1
       url:"https://checkout.stripe.com/c/pay/fixture" });
   });
   try {
-    expect((await student("commerce/checkouts", order)).status).toBe(201);
-    expect(transport).toHaveBeenCalledTimes(1);
+    transport.mockResolvedValueOnce(new Response("sensitive provider detail", { status: 403 }));
+    const denied = await student("commerce/checkouts", order);
+    expect(denied.status).toBe(503);
+    expect(denied.headers.get("X-Sandbox-Checkout")).toBe("permission");
+    expect(await denied.text()).not.toContain("sensitive provider detail");
+    expect((await student("commerce/checkouts", order)).status).toBe(200);
+    const duplicate = await student("commerce/checkouts", {...order, clientCheckoutKey: crypto.randomUUID()});
+    expect(duplicate.status).toBe(409);
+    const {error} = await duplicate.json() as {error:{checkoutId:string}};
+    const resume = await student("commerce/checkouts/" + error.checkoutId);
+    expect(await resume.json()).toMatchObject({status:"pending",redirectUrl:"https://checkout.stripe.com/c/pay/fixture"});
+    expect(transport).toHaveBeenCalledTimes(2);
   } finally { transport.mockRestore(); }
   const dashboard = (ip: string) => app.fetch(new Request(stagingLearnerAuthOrigin + "/api/practice/dashboard", {
     headers: { Cookie: cookie, "cf-connecting-ip": ip },
