@@ -1021,6 +1021,7 @@ test("payment lookup uses CSRF and only displays the masked record", async () =>
         asOf: 1000,
         learners: 1,
         activeStudents: 1,
+        activity: [], revenue: [],
         coverage: [],
         totals: [],
         more: false,
@@ -1079,4 +1080,29 @@ test("payment lookup uses CSRF and only displays the masked record", async () =>
   );
   fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
   assert.equal(screen.queryByText("Confirm deactivation"), null);
+});
+
+test("overview isolates revenue periods and providers and exposes navigation controls", async () => {
+  const now = 20000 * 86400000;
+  globalThis.fetch = async (url) => String(url).endsWith("/capabilities")
+    ? jsonResponse({role:"global_admin", capabilities:["commerce.read"]})
+    : jsonResponse({
+      asOf: now, learners: 2, activeStudents: 1, totals: [], orders: [], more:false,
+      coverage:[{certificationId:"cert1",exam:"CISSP",feature:"standard",students:1,expiring:0}],
+      activity:[{at:now,kind:"practice",exam:"CISSP"}],
+      revenue:[
+        {day:19990,provider:"stripe-test",currency:"USD",amount:1000},
+        {day:19999,provider:"other",currency:"GBP",amount:4500},
+        {day:20000,provider:"stripe-test",currency:"USD",amount:5900},
+      ],
+    });
+  workspace("/admin");
+  await screen.findByText("CISSP practice started");
+  assert.ok(screen.getByText("$59.00"));
+  fireEvent.change(screen.getByLabelText("Revenue period"), {target:{value:"30"}});
+  assert.ok(screen.getByText("$69.00"));
+  fireEvent.change(screen.getByLabelText("Payment provider and currency"), {target:{value:"1"}});
+  assert.ok(screen.getByText("£45.00"));
+  fireEvent.click(screen.getByLabelText("Collapse navigation"));
+  assert.equal(screen.getByLabelText("Expand navigation").getAttribute("aria-expanded"),"false");
 });

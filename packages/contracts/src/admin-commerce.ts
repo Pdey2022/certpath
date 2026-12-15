@@ -73,6 +73,17 @@ export const operationsSchema = z
     asOf: safeInteger,
     learners: count,
     activeStudents: count,
+    revenue: z.array(z.object({
+      day: safeInteger,
+      provider: z.string(),
+      currency: z.string().regex(/^[A-Z]{3}$/),
+      amount: count,
+    }).strict()),
+    activity: z.array(z.object({
+      kind: z.enum(["practice", "mock", "joined"]),
+      at: safeInteger,
+      exam: z.string().nullable(),
+    }).strict()).max(5),
     coverage: z.array(
       z
         .object({

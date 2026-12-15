@@ -11,7 +11,7 @@ import {
   type MaskedLearnerRecord,
   type OperationsReport,
 } from "@certpath/contracts";
-import { WorkspaceShell } from "../components/workspace-shell";
+import Overview, { Icon } from "./operations-overview";
 import { signOutStaff } from "../lib/staff-auth-api";
 
 const sections = [
@@ -317,33 +317,14 @@ function Commerce({
   }, [page, filter]);
   if (error) return <p role="alert">{error}</p>;
   if (!data) return <p role="status">Loading account and order data…</p>;
-  const overview = section === "Overview";
-  const count = (status: string) =>
-    data.totals
-      .filter((r) => r.status === status)
-      .reduce((sum, r) => sum + r.orders, 0);
+  if (section === "Overview") return <Overview data={data} open={open} />;
   return (
     <>
       <p>
         Updated {date(data.asOf)} UTC · All-time totals · Sandbox amounts are
         simulated.
       </p>
-      {overview && (
-        <div className="ops-stats">
-          {[
-            [data.learners, "Student accounts", "customers"],
-            [data.activeStudents, "Active Standard students", "subscriptions"],
-            [count("paid"), "Paid orders", "payments"],
-            [count("needs_support"), "Needs support", "reports"],
-          ].map(([value, title, link]) => (
-            <Link key={title} to={"/admin/" + link}>
-              <strong>{value}</strong>
-              {title}
-            </Link>
-          ))}
-        </div>
-      )}
-      {(overview || section === "Subscriptions") && (
+      {section === "Subscriptions" && (
         <section className="card section-block">
           <h2>Active subscriptions</h2>
           <p>
@@ -379,7 +360,7 @@ function Commerce({
           <Link to="/admin/customers">Check an individual membership</Link>
         </section>
       )}
-      {(overview || section === "Reports") && (
+      {section === "Reports" && (
         <section className="card section-block">
           <h2>Order totals</h2>
           <p>
@@ -486,6 +467,13 @@ function Commerce({
 
 export default function Operations() {
   const { pathname } = useLocation();
+  const [compact, setCompact] = useState(false);
+  const [mobile, setMobile] = useState(false);
+  useEffect(() => {
+    try {
+      setCompact(localStorage.getItem("certpath.staff.compact") === "true");
+    } catch {}
+  }, []);
   const [staff, setStaff] = useState<Staff>();
   const [problem, setProblem] = useState("");
   const [order, setOrder] = useState("");
@@ -518,29 +506,79 @@ export default function Operations() {
         ? "Students"
         : "Unavailable"));
   return (
-    <WorkspaceShell
-      title="Administration"
-      links={links}
-      mobileNavigation="admin"
+    <div
+      className={
+        "od-shell" +
+        (compact ? " od-compact" : "") +
+        (mobile ? " od-expanded" : "")
+      }
+      onKeyDown={(e) => {
+        if (e.key === "Escape") setMobile(false);
+      }}
     >
-      <div className="ops">
-        <div className="ops-tools">
-          <p className="eyebrow">
-            {staff ? label(staff.role) : "Staff access"}
-          </p>
+      <a className="skip-link" href="#od-main">
+        Skip to content
+      </a>
+      <aside className="od-side">
+        <div className="od-brand">
+          <Icon i={11} />
+          <span>CertPath</span>
+        </div>
+        <nav id="od-nav" aria-label="Administration">
+          {links.map((item) => (
+            <Link
+              key={item.to}
+              to={item.to}
+              title={item.label}
+              aria-label={item.label}
+              aria-current={item.label === section ? "page" : undefined}
+              onClick={() => setMobile(false)}
+            >
+              <Icon i={sections.indexOf(item)} />
+              <span>{item.label}</span>
+            </Link>
+          ))}
+        </nav>
+        <div className="od-sidefoot">
+          <Icon i={11} />
+          <span>Staff workspace</span>
+        </div>
+      </aside>
+      <div className="od-body">
+        <header className="od-top">
           <button
-            className="button-secondary"
+            className="od-desktop"
+            aria-label={compact ? "Expand navigation" : "Collapse navigation"}
+            aria-controls="od-nav"
+            aria-expanded={!compact}
             onClick={() => {
-              setStaff(undefined);
-              setProblem("");
-              setOrder("");
-              setVersion(version + 1);
+              setCompact(!compact);
+              try {
+                localStorage.setItem(
+                  "certpath.staff.compact",
+                  String(!compact),
+                );
+              } catch {}
             }}
           >
-            Refresh
+            <Icon i={6} />
           </button>
           <button
-            className="button-secondary"
+            className="od-mobile"
+            aria-label="Toggle navigation"
+            aria-controls="od-nav"
+            aria-expanded={mobile}
+            onClick={() => setMobile(!mobile)}
+          >
+            <Icon i={6} />
+          </button>
+          <strong>Administration</strong>
+          <span className="od-role">
+            {staff ? label(staff.role) : "Staff access"}
+          </span>
+          <button
+            className="od-exit"
+            aria-label="Sign out"
             onClick={async () => {
               try {
                 await signOutStaff();
@@ -553,35 +591,55 @@ export default function Operations() {
               }
             }}
           >
-            Sign out
+            <Icon i={8} />
+            <span>Sign out</span>
           </button>
-        </div>
-        {problem ? (
-          <p role="alert">
-            {problem} <a href="/admin/sign-in">Staff sign-in</a>
-          </p>
-        ) : !staff ? (
-          <p role="status">Checking staff access…</p>
-        ) : (
-          <>
-            <h1>{section}</h1>
-            {order && (
-              <button className="button-secondary" onClick={() => setOrder("")}>
-                Back to payments
-              </button>
-            )}
-            {section === "Students" ? (
-              <Students order={order} staff={staff} />
-            ) : section === "Unavailable" ? (
-              <p>
-                This section is unavailable. Choose a section from the menu.
-              </p>
-            ) : (
-              <Commerce section={section} open={setOrder} />
-            )}
-          </>
-        )}
+        </header>
+        <main className="ops" id="od-main">
+          <div className="od-line">
+            <h1>{staff ? section : "Administration"}</h1>
+            <button
+              className="od-refresh"
+              onClick={() => {
+                setStaff(undefined);
+                setProblem("");
+                setOrder("");
+                setVersion(version + 1);
+              }}
+            >
+              <Icon i={7} /> Refresh
+            </button>
+          </div>
+          {problem ? (
+            <p role="alert">
+              {problem} <a href="/admin/sign-in">Staff sign-in</a>
+            </p>
+          ) : !staff ? (
+            <p role="status">Checking staff access…</p>
+          ) : (
+            <>
+              {order && (
+                <button
+                  className="button-secondary"
+                  onClick={() => setOrder("")}
+                >
+                  Back to{" "}
+                  {pathname.includes("payments") ? "payments" : "overview"}
+                </button>
+              )}
+              {section === "Students" ? (
+                <Students order={order} staff={staff} />
+              ) : section === "Unavailable" ? (
+                <p>
+                  This section is unavailable. Choose a section from the menu.
+                </p>
+              ) : (
+                <Commerce section={section} open={setOrder} />
+              )}
+            </>
+          )}
+        </main>
       </div>
-    </WorkspaceShell>
+    </div>
   );
 }

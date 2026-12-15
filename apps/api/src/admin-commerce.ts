@@ -282,7 +282,7 @@ export function createAdminCommerceApi(now: () => number = Date.now) {
     const db = context.env.DB;
     // A single D1 batch keeps totals and the current page on the same snapshot.
     // Student identifiers stay out of the report. Opening a record requires audited lookup.
-    const [summary, coverage, totals, orders] = await db.batch([
+    const [summary, coverage, totals, orders, revenue, activity] = await db.batch([
       db.prepare(`SELECT COUNT(*) AS learners,
         COUNT(CASE WHEN u.status='active' AND EXISTS (
           SELECT 1 FROM learner_access_grants g WHERE g.user_id=u.id
@@ -316,10 +316,26 @@ export function createAdminCommerceApi(now: () => number = Date.now) {
         FROM commerce_checkouts o JOIN certifications c ON c.id=o.certification_id
         WHERE (? IS NULL OR o.status=?) ORDER BY o.created_at DESC,o.id DESC LIMIT 21 OFFSET ?`)
         .bind(status ?? null,status ?? null,(page-1)*20),
+      // UTC day buckets across all pages. Keep currencies and providers separate.
+      db.prepare(`SELECT CAST(paid_at / 86400000 AS INTEGER) AS day,provider,currency,
+          SUM(total_minor) AS amount FROM commerce_checkouts
+        WHERE status='paid' AND paid_at BETWEEN ? AND ?
+        GROUP BY day,provider,currency ORDER BY day,provider,currency`)
+        .bind((Math.floor(asOf / 86400000) - 29) * 86400000, asOf),
+      db.prepare(`WITH events AS (
+        SELECT user_id,certification_id,'practice' AS kind,created_at AS at FROM practice_attempts WHERE state!='creating'
+        UNION ALL SELECT user_id,certification_id,'mock',started_at FROM timed_mock_attempts WHERE state!='creating'
+        UNION ALL SELECT id,NULL,'joined',created_at FROM users
+      )
+      SELECT kind,at,c.display_name AS exam FROM events e
+      LEFT JOIN certifications c ON c.id=e.certification_id
+      WHERE at<=? AND NOT EXISTS (SELECT 1 FROM staff_roles s WHERE s.user_id=e.user_id)
+      ORDER BY at DESC,kind,exam LIMIT 5`).bind(asOf),
     ]);
     const rows = orders?.results as Array<Record<string, unknown>>;
     return context.json(operationsSchema.parse({
       asOf, ...(summary?.results?.[0] as object), coverage: coverage?.results, totals: totals?.results,
+      revenue: revenue?.results, activity: activity?.results,
       orders: rows.slice(0,20).map(row => ({...row, linked: row.linked === 1})), more: rows.length>20,
     }));
   });
