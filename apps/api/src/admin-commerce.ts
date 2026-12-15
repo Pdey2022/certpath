@@ -1,3 +1,6 @@
+import { toolReadSchema, toolWriteSchema } from "@certpath/contracts";
+import { readTools, writeTool } from "./admin-tools.ts";
+import { sandboxOrigin } from "./security/staging-gate.ts";
 import { Hono, type Context } from "hono";
 import {
   operationsQuerySchema, operationsSchema,
@@ -42,6 +45,7 @@ import {
 
 type ApiBindings = StaffSecurityBindings & {
   DB: SecurityDatabase;
+  STAGING_SANDBOX_EXAM?: string;
 };
 
 interface AdminCommerceVariables {
@@ -211,7 +215,7 @@ function requirementFailureResponse(
 
 async function requireAdmin(
   context: AdminCommerceContext,
-  capability: "commerce.read" | "access.grant",
+  capability: "commerce.read" | "access.grant" | "staff.manage" | "audit.read",
   nowMs: number,
 ): Promise<{ requester: StaffRequester } | { response: Response }> {
   const result = await requireCapability(
@@ -270,6 +274,42 @@ export function createAdminCommerceApi(now: () => number = Date.now) {
     }
     context.set("configuration", configuration);
     await next();
+  });
+
+  api.post("/tools", async (context) => {
+    const time=now();
+    const admin=await requireAdmin(context,"commerce.read",time);
+    if ("response" in admin) return admin.response;
+    const denied=await mutationProtection(context,admin.requester);
+    if(denied)return denied;
+    const parsed=await readJsonBody(context,toolReadSchema);
+    if("response" in parsed)return parsed.response;
+    const query=parsed.value;
+    if(query.view==="Audit"||query.view==="Staff"){
+      const auth=await requireAdmin(context,query.view==="Audit"?"audit.read":"staff.manage",time);
+      if("response" in auth)return auth.response;
+    }
+    return context.json(await readTools(context.env.DB,query,time,context.env.STAGING_SANDBOX_EXAM,admin.requester,context.get("configuration").policy));
+  });
+
+  api.post("/tools/change", async (context) => {
+    const time=now();
+    const admin=await requireAdmin(context,"access.grant",time);
+    if("response" in admin)return admin.response;
+    const denied=await mutationProtection(context,admin.requester);
+    if(denied)return denied;
+    const parsed=await readJsonBody(context,toolWriteSchema);
+    if("response" in parsed)return parsed.response;
+    const input=parsed.value;
+    if(["assign","unassign","logout"].includes(input.action)){
+      const auth=await requireAdmin(context,"staff.manage",time);
+      if("response" in auth)return auth.response;
+    }
+    if(context.env.PUBLIC_SITE_ORIGIN!==sandboxOrigin || context.env.PAYMENT_PROVIDER!=="stripe-test" ||
+       context.env.verifiedPilotAccess!==true || context.env.STAGING_ADMIN_ACCESS!=="true")
+      return errorResponse(context,403,"sandbox_only");
+    const applied=await writeTool(context.env.DB,input,time,context.env.STAGING_SANDBOX_EXAM,admin.requester,context.get("configuration").policy);
+    return applied?context.json({applied:true}):errorResponse(context,409,"conflict");
   });
 
   api.get("/operations", async (context) => {
