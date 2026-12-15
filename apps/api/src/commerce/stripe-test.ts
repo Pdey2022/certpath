@@ -59,7 +59,8 @@ export function stripeTestProvider(
         body.set(prefix + "[price_data][product_data][name]", line.label);
       });
       const response = await fetch("https://api.stripe.com/v1/checkout/sessions", {
-        method: "POST", redirect: "error", signal: AbortSignal.timeout(12000),
+        // Never forward credentials. The non-2xx check below rejects all redirects.
+        method: "POST", redirect: "manual", signal: AbortSignal.timeout(12000),
         headers: { "Stripe-Version": "2026-11-18.endive", Authorization: "Bearer " + apiKey, "Idempotency-Key": input.checkoutId },
         body,
       }).catch(() => { throw new SandboxCheckoutError("network"); });
