@@ -1106,3 +1106,66 @@ test("overview isolates revenue periods and providers and exposes navigation con
   fireEvent.click(screen.getByLabelText("Collapse navigation"));
   assert.equal(screen.getByLabelText("Expand navigation").getAttribute("aria-expanded"),"false");
 });
+
+test("pricing requires an explicit confirmation and sends the version and CSRF", async () => {
+  const sent: unknown[] = [];
+  const csrfToken = "v1." + "a".repeat(43);
+  globalThis.fetch = async (url, init) => {
+    const path = String(url);
+    if (path.endsWith("/capabilities"))
+      return jsonResponse({
+        role: "global_admin",
+        capabilities: ["commerce.read", "access.grant"],
+      });
+    if (path.endsWith("/csrf")) return jsonResponse({ csrfToken });
+    assert.equal(new Headers(init?.headers).get("X-CSRF-Token"), csrfToken);
+    if (path.endsWith("/tools/change")) {
+      sent.push(JSON.parse(String(init?.body)));
+      return jsonResponse({ applied: true });
+    }
+    return jsonResponse({
+      exams: [],
+      more: false,
+      rows: [
+        {
+          id: "standard-3m",
+          title: "Standard",
+          detail: "USD 59.00 at checkout",
+          status: "CISSP",
+          examId: "exam",
+          at: null,
+          version: 3,
+          cents: 5900,
+          discount: 0,
+        },
+      ],
+    });
+  };
+  workspace("/admin/prices");
+  fireEvent.click(await screen.findByText("Edit price"));
+  assert.equal(sent.length, 0);
+  fireEvent.change(screen.getByLabelText("Discount (%)"), {
+    target: { value: "20" },
+  });
+  await screen.findByText(/New checkout · USD 47.20/);
+  fireEvent.change(screen.getByLabelText("Reason"), {
+    target: { value: "promotion" },
+  });
+  assert.equal(
+    screen.getByText("Confirm edit price").hasAttribute("disabled"),
+    false,
+  );
+  fireEvent.submit(screen.getByText("Confirm edit price").closest("form")!);
+  await screen.findByText(/Saved to the audit log/);
+  assert.deepEqual(sent, [
+    {
+      action: "price",
+      target: "standard-3m",
+      cents: 5900,
+      discount: 20,
+      reason: "promotion",
+      examId: "exam",
+      version: 3,
+    },
+  ]);
+});

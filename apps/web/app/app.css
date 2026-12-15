@@ -1789,3 +1789,26 @@ td {
 }
 @media(max-width:380px){.od-top strong{display:none}.od-expanded nav{grid-template-columns:1fr}.od-note{font-size:11px}.od-metrics a{font-size:12px}}
 @media(max-width:1250px){.od-metrics a>span:nth-child(2){display:flex;flex-direction:column;align-self:stretch;justify-content:space-between}.od-metrics a{grid-template-rows:auto 1fr}}
+
+/* Administration lists and confirmations */
+.od-side a:last-child{margin-top:0}
+.od-side a:nth-child(6){margin-bottom:20px}
+.od-side a{padding-block:11px}
+.ot-panel{margin-top:20px}
+.ot-panel>p{color:var(--muted);max-width:80ch}
+.ot-panel [role=alert]{color:#9f2e27}
+.ot-panel [role=status]{color:#09654b}
+.ot-panel form.ops-tools{margin:16px 0}
+.ot-panel form.ops-tools label{flex:1 1 220px;max-width:460px}
+.ot-record{padding:16px 0;border-top:1px solid var(--line)}
+.ot-record:last-child{padding-bottom:0}
+.ot-summary{display:flex;align-items:center;justify-content:space-between;gap:14px;flex-wrap:wrap}
+.ot-summary>div{min-width:0}
+.ot-summary small{font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+.ot-panel .button-secondary,.ot-panel .button-primary{font-size:13px;padding:9px 12px;min-height:40px}
+.ot-confirm{padding:16px;display:grid;gap:14px;background:#f1f6fa;border:1px solid #cfdeeb;border-radius:12px;margin-top:14px}
+.ot-confirm p{margin:0}
+.ot-panel label{font-size:13px}
+.ot-panel .od-tag{display:inline-block;margin:3px}
+.ot-panel input,.ot-panel select{width:100%;min-height:42px}
+@media(max-width:900px){.od-side a:nth-child(6){margin-bottom:0}.ot-panel .ops-tools{gap:8px}}

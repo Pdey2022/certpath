@@ -73,17 +73,27 @@ export const operationsSchema = z
     asOf: safeInteger,
     learners: count,
     activeStudents: count,
-    revenue: z.array(z.object({
-      day: safeInteger,
-      provider: z.string(),
-      currency: z.string().regex(/^[A-Z]{3}$/),
-      amount: count,
-    }).strict()),
-    activity: z.array(z.object({
-      kind: z.enum(["practice", "mock", "joined"]),
-      at: safeInteger,
-      exam: z.string().nullable(),
-    }).strict()).max(5),
+    revenue: z.array(
+      z
+        .object({
+          day: safeInteger,
+          provider: z.string(),
+          currency: z.string().regex(/^[A-Z]{3}$/),
+          amount: count,
+        })
+        .strict(),
+    ),
+    activity: z
+      .array(
+        z
+          .object({
+            kind: z.enum(["practice", "mock", "joined"]),
+            at: safeInteger,
+            exam: z.string().nullable(),
+          })
+          .strict(),
+      )
+      .max(5),
     coverage: z.array(
       z
         .object({
@@ -128,3 +138,73 @@ export const operationsSchema = z
   })
   .strict();
 export type OperationsReport = z.infer<typeof operationsSchema>;
+
+export const toolReadSchema = z
+  .object({
+    view: z.enum([
+      "Directory",
+      "Access",
+      "Refunds",
+      "Prices",
+      "Staff",
+      "Audit",
+    ]),
+    search: z.string().trim().max(128).default(""),
+    page: z.number().int().min(1).max(100000).default(1),
+  })
+  .strict();
+export const toolWriteSchema = z.intersection(
+  z.object({
+    target: id,
+    reason: z.enum([
+      "support",
+      "correction",
+      "promotion",
+      "catalogue",
+      "staffing",
+      "security",
+    ]),
+  }),
+  z.discriminatedUnion("action", [
+    z.object({ action: z.literal("extend"), until: safeInteger }),
+    z.object({ action: z.literal("cancel") }),
+    z.object({
+      action: z.literal("price"),
+      examId: id,
+      cents: z.number().int().min(500).max(100000),
+      discount: z.number().int().min(0).max(90),
+      version: count,
+    }),
+    z.object({ action: z.enum(["review", "close"]), version: count }),
+    z.object({ action: z.enum(["assign", "unassign"]), examId: id }),
+    z.object({ action: z.literal("logout") }),
+  ]),
+);
+export const toolPageSchema = z
+  .object({
+    rows: z
+      .array(
+        z
+          .object({
+            id: z.string(),
+            title: z.string(),
+            status: z.string(),
+            detail: z.string(),
+            at: safeInteger.nullable(),
+            examId: z.string().optional(),
+            version: count.optional(),
+            cents: count.optional(),
+            discount: count.optional(),
+            assigned: z.array(z.string()).optional(),
+            editable: z.boolean().optional(),
+          })
+          .strict(),
+      )
+      .max(20),
+    exams: z.array(z.object({ id: z.string(), name: z.string() })),
+    more: z.boolean(),
+  })
+  .strict();
+export type ToolQuery = z.infer<typeof toolReadSchema>;
+export type ToolAction = z.infer<typeof toolWriteSchema>;
+export type ToolPage = z.infer<typeof toolPageSchema>;
