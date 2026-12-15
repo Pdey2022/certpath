@@ -1,3 +1,4 @@
+import { Tools } from "./operations-tools";
 import { useEffect, useState, type FormEvent } from "react";
 import { Link, useLocation } from "react-router";
 import {
@@ -21,6 +22,10 @@ const sections = [
   { label: "Payments", to: "/admin/payments" },
   { label: "Reports", to: "/admin/reports" },
   { label: "Question editor", to: "/admin/question-editor" },
+  { label: "Refunds", to: "/admin/refunds" },
+  { label: "Prices", to: "/admin/prices" },
+  { label: "Staff", to: "/admin/staff" },
+  { label: "Audit", to: "/admin/audit" },
 ];
 const date = (n: number | null) =>
   n == null
@@ -96,10 +101,13 @@ function Students({ order, staff }: { order: string; staff: Staff }) {
   }
   function lookup(e: FormEvent) {
     e.preventDefault();
+    find(kind, term.trim());
+  }
+  function find(field: string, value: string) {
     clear();
     void run(async () => {
       const { items } = learnerLookupResponseSchema.parse(
-        await request("/learners/lookup", { [kind]: term.trim() }),
+        await request("/learners/lookup", { [field]: value }),
       );
       if (!items.length) setNotice("No matching student found.");
       else {
@@ -154,8 +162,20 @@ function Students({ order, staff }: { order: string; staff: Staff }) {
         </div>
       </form>
       <p role="status">{busy ? "Checking…" : notice}</p>
+      {!student && !busy && !order && staff.role === "global_admin" && (
+        <Tools
+          view="Directory"
+          request={request}
+          open={(id) => find("userId", id)}
+        />
+      )}
       {student && (
         <section className="card">
+          {!order && (
+            <button className="button-secondary" onClick={clear}>
+              Return to search
+            </button>
+          )}
           <h2>{student.maskedContact ?? "Student record"}</h2>
           <p>
             {student.userId} · <strong>{student.accountStatus}</strong>
@@ -324,6 +344,7 @@ function Commerce({
         Updated {date(data.asOf)} UTC · All-time totals · Sandbox amounts are
         simulated.
       </p>
+      {section === "Subscriptions" && <Tools view="Access" request={request} />}
       {section === "Subscriptions" && (
         <section className="card section-block">
           <h2>Active subscriptions</h2>
@@ -534,7 +555,13 @@ export default function Operations() {
               aria-current={item.label === section ? "page" : undefined}
               onClick={() => setMobile(false)}
             >
-              <Icon i={sections.indexOf(item)} />
+              <Icon
+                i={
+                  sections.indexOf(item) < 6
+                    ? sections.indexOf(item)
+                    : sections.indexOf(item) + 8
+                }
+              />
               <span>{item.label}</span>
             </Link>
           ))}
@@ -629,6 +656,11 @@ export default function Operations() {
               )}
               {section === "Students" ? (
                 <Students order={order} staff={staff} />
+              ) : section === "Staff" ||
+                section === "Refunds" ||
+                section === "Prices" ||
+                section === "Audit" ? (
+                <Tools view={section} request={request} />
               ) : section === "Unavailable" ? (
                 <p>
                   This section is unavailable. Choose a section from the menu.
