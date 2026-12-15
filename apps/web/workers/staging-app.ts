@@ -1,3 +1,4 @@
+import { expireStaleCheckouts } from "@certpath/api/commerce/expire";
 import { verifyPilotAccess } from "./pilot-access";
 import { WorkerEntrypoint } from "cloudflare:workers";
 import { api, stagingTesterGate, activeStudentPage, studentMobility } from "@certpath/api";
@@ -5,6 +6,8 @@ import app from "./app";
 import { schedulePilotEventRetention } from "./pilot-events-retention-schedule";
 
 type StagingEnv = Env & {
+  COMMERCE_ENABLED?: string;
+  PAYMENT_PROVIDER?: string;
   STAGING_TESTER_IPS?: string;
   STAGING_LOCAL_TEST?: string;
   STAGING_LOCAL_TEST_PASSWORD?: string;
@@ -104,11 +107,10 @@ export default {
     const studentEnv = { ...env, verifiedPilotAccess: scoped.verifiedPilotAccess };
     return app.fetch(request, studentEnv, ctx);
   },
-  // The cron in `wrangler.staging.jsonc` is the only schedule this Worker has.
-  // Every pilot flag is `"false"`, so today this handler's one job is a no-op:
-  // the gate returns before `ctx.waitUntil`, so no statement is prepared and no
-  // row is read. The 0022 trigger, not this job, enforces the twelve-month floor.
   scheduled(_controller, env, ctx) {
     schedulePilotEventRetention(env, ctx);
+    if (env.COMMERCE_ENABLED === "true" && env.PAYMENT_PROVIDER === "stripe-test") {
+      ctx.waitUntil(expireStaleCheckouts(env.DB, Date.now()));
+    }
   },
 } satisfies ExportedHandler<StagingEnv>;
