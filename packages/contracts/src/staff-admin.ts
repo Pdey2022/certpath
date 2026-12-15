@@ -11,10 +11,9 @@ export const staffSignInRequestSchema = z
   })
   .strict();
 
-// Password sign-in no longer mints assurance: it mints a session with
-// `mfa_method = NULL` and sends the caller to the second-factor step.
+// Only the Access-verified staging build can redirect straight to the console.
 export const staffSignInResponseSchema = z
-  .object({ redirectTo: z.literal("/admin/mfa/verify") })
+  .object({ redirectTo: z.enum(["/admin/mfa/verify", "/admin"]) })
   .strict();
 
 export const staffSessionResponseSchema = z
