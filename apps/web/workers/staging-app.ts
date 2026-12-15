@@ -1,3 +1,4 @@
+import { verifyPilotAccess } from "./pilot-access";
 import { WorkerEntrypoint } from "cloudflare:workers";
 import { api, stagingTesterGate, activeStudentPage, studentMobility } from "@certpath/api";
 import app from "./app";
@@ -71,7 +72,7 @@ export default {
     const webhook = request.method === "POST" &&
       request.url === "https://learner-auth-staging.certpath.workers.dev/api/commerce/webhooks/stripe-test";
     const scoped = {
-      ...env, verifiedPilotAccess: Boolean(ctx.access?.aud),
+      ...env, verifiedPilotAccess: !webhook && await verifyPilotAccess(request, ctx.access?.aud),
       ...(webhook ? { COMMERCE_ENABLED: "true", PAYMENT_PROVIDER: "stripe-test", STRIPE_TEST_KEY: undefined } : {}),
     };
     const rejected = stagingTesterGate(request, scoped);
