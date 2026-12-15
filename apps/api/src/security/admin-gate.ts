@@ -1,4 +1,8 @@
 export interface AdminGateBindings {
+  PUBLIC_SITE_ORIGIN?: string;
+  STAGING_LEARNER_AUTH_ENABLED?: string;
+  STAGING_ADMIN_ACCESS?: string;
+  verifiedPilotAccess?: boolean;
   ADMIN_TESTER_IPS?: string;
   ADMIN_TESTER_LOCAL?: string;
 }
@@ -33,8 +37,22 @@ function gateResponse(status: 403 | 503): Response {
   });
 }
 
+// Both the staging perimeter and the staff router must reach the same
+// decision. The staging Worker sets verifiedPilotAccess per request after
+// checking the Access app audience or JWT. Never accept a browser header here.
+export function usesStagingAdminAccess(
+  url: URL,
+  bindings: AdminGateBindings,
+): boolean {
+  return url.origin === "https://learner-auth-staging.certpath.workers.dev" &&
+    bindings.PUBLIC_SITE_ORIGIN === url.origin &&
+    bindings.STAGING_LEARNER_AUTH_ENABLED === "true" &&
+    bindings.STAGING_ADMIN_ACCESS === "true" &&
+    isAdminSurfacePath(url.pathname);
+}
+
 /**
- * Deny-by-default tester gate for every admin page and API. An empty allowlist
+ * Outside Access-protected staging: deny-by-default tester gate for every admin page and API. An empty allowlist
  * closes the admin surface completely; only an explicit local-only opt-in lets
  * a loopback request through when the platform did not supply a client IP.
  */
@@ -42,6 +60,9 @@ export function adminTesterGate(
   request: Request,
   bindings: AdminGateBindings,
 ): Response | null {
+  if (usesStagingAdminAccess(new URL(request.url), bindings)) {
+    return bindings.verifiedPilotAccess === true ? null : gateResponse(403);
+  }
   const allowedIps = bindings.ADMIN_TESTER_IPS?.split(",")
     .map((ip) => ip.trim())
     .filter(Boolean);

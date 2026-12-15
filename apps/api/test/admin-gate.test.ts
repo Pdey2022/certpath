@@ -82,3 +82,38 @@ describe("admin tester gate", () => {
     expect(rejected?.headers.get("x-robots-tag")).toBe("noindex, nofollow");
   });
 });
+
+import { sandboxOrigin, stagingTesterGate } from "../src/security/staging-gate.ts";
+
+describe("Access-protected staff staging", () => {
+  const env = {
+    PUBLIC_SITE_ORIGIN: sandboxOrigin,
+    STAGING_LEARNER_AUTH_ENABLED: "true",
+    STAGING_ADMIN_ACCESS: "true",
+    verifiedPilotAccess: true,
+  };
+  for (const gate of [stagingTesterGate, adminTesterGate]) {
+    it(`${gate.name} requires Access even for previously allowed IPs`, () => {
+      for (const path of ["/admin", "/admin/sign-in", "/admin/mfa/enrol", "/api/admin/auth/sign-in", "/api/admin/commerce"]) {
+        const req = new Request(sandboxOrigin + path, {
+          method: path.endsWith("auth/sign-in") ? "POST" : "GET",
+          headers: { "cf-connecting-ip": "192.0.2.5", "Cf-Access-Jwt-Assertion": "unverified" },
+        });
+        expect(gate(req, env)).toBeNull();
+        for (const verifiedPilotAccess of [false, undefined]) {
+          expect(gate(req, { ...env, verifiedPilotAccess,
+            STAGING_TESTER_IPS: "192.0.2.5", ADMIN_TESTER_IPS: "192.0.2.5",
+          })?.status).toBe(403);
+        }
+        expect(gate(req, { ...env, STAGING_ADMIN_ACCESS: "false" })?.status).toBe(503);
+      }
+    });
+
+    it(`${gate.name} keeps other hosts and unrelated routes closed`, () => {
+      for (const url of ["https://other.example/admin", sandboxOrigin + "/admin-extra",
+        sandboxOrigin + "/api/adminish", sandboxOrigin + "/api/health"]) {
+        expect(gate(new Request(url), env)?.status).toBe(503);
+      }
+    });
+  }
+});
