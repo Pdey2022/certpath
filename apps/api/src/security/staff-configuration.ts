@@ -1,7 +1,13 @@
+import { sandboxOrigin } from "./staging-gate.ts";
 import type { StaffMfaPolicy } from "./mfa.ts";
 
 export interface StaffSecurityBindings {
   PUBLIC_SITE_ORIGIN?: string;
+  STAGING_BUILD_STAFF_LOGIN?: string;
+  STAGING_ADMIN_ACCESS?: string;
+  STAGING_LEARNER_AUTH_ENABLED?: string;
+  PAYMENT_PROVIDER?: string;
+  verifiedPilotAccess?: boolean;
   STAFF_MFA_MAX_AGE_MS?: string;
   STAFF_MFA_ALLOWED_METHODS?: string;
   CSRF_HMAC_SECRET?: string;
@@ -91,6 +97,15 @@ export function readStaffSecurityConfiguration(
 
   const csrfSecret = new TextEncoder().encode(secretValue);
   if (csrfSecret.byteLength < 32) return null;
+  // Re-evaluate every request. Removing the build flag immediately excludes
+  // existing Access-only sessions without changing any enrolled TOTP factors.
+  const buildLogin = originValue === sandboxOrigin &&
+    bindings.STAGING_BUILD_STAFF_LOGIN === "true" &&
+    bindings.STAGING_ADMIN_ACCESS === "true" &&
+    bindings.STAGING_LEARNER_AUTH_ENABLED === "true" &&
+    bindings.PAYMENT_PROVIDER === "stripe-test" &&
+    bindings.verifiedPilotAccess === true;
+  if (buildLogin) methodValues.push("cloudflare-access");
   return {
     origin: originValue,
     policy: {
