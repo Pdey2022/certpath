@@ -1,5 +1,6 @@
 import { Hono, type Context } from "hono";
 import {
+  operationsQuerySchema, operationsSchema,
   proEnablementMutationResponseSchema,
   proEnablementRequestSchema,
   proEnablementResponseSchema,
@@ -24,7 +25,7 @@ import {
   type ProEnablementWriteFailure,
 } from "./security/pro-enablement.ts";
 
-// The admin commerce surface for this phase: Pro enablement, read and write.
+// Global Admin reporting and Pro enablement.
 //
 // This is a **commercial** act, not a content one, so it is Global Admin only
 // and uses `globalAdminGuard` inside the write. `certificationGuard` is
@@ -269,6 +270,58 @@ export function createAdminCommerceApi(now: () => number = Date.now) {
     }
     context.set("configuration", configuration);
     await next();
+  });
+
+  api.get("/operations", async (context) => {
+    const asOf = now();
+    const admin = await requireAdmin(context, "commerce.read", asOf);
+    if ("response" in admin) return admin.response;
+    const filters = operationsQuerySchema.safeParse(context.req.query());
+    if (!filters.success) return errorResponse(context, 400, "validation_error");
+    const { status, page = 1 } = filters.data;
+    const db = context.env.DB;
+    // A single D1 batch keeps totals and the current page on the same snapshot.
+    // Student identifiers stay out of the report. Opening a record requires audited lookup.
+    const [summary, coverage, totals, orders] = await db.batch([
+      db.prepare(`SELECT COUNT(*) AS learners,
+        COUNT(CASE WHEN u.status='active' AND EXISTS (
+          SELECT 1 FROM learner_access_grants g WHERE g.user_id=u.id
+          AND g.feature='standard' AND g.revoked_at IS NULL
+          AND g.starts_at<=? AND g.expires_at>?) THEN 1 END) AS activeStudents
+        FROM users u WHERE NOT EXISTS (SELECT 1 FROM staff_roles s WHERE s.user_id=u.id)`).bind(asOf, asOf),
+      db.prepare(`WITH windows AS (
+        SELECT g.user_id,g.certification_id,g.feature,g.starts_at,g.expires_at,
+          MAX(g.expires_at) OVER (PARTITION BY g.user_id,g.certification_id,g.feature
+            ORDER BY g.starts_at,g.expires_at,g.id ROWS BETWEEN UNBOUNDED PRECEDING AND 1 PRECEDING) AS priorEnd
+        FROM learner_access_grants g JOIN users u ON u.id=g.user_id
+        WHERE g.revoked_at IS NULL AND g.expires_at>? AND u.status='active'
+          AND NOT EXISTS (SELECT 1 FROM staff_roles s WHERE s.user_id=u.id)
+      ), periods AS (
+        SELECT *, SUM(CASE WHEN starts_at>priorEnd THEN 1 ELSE 0 END)
+          OVER (PARTITION BY user_id,certification_id,feature ORDER BY starts_at,expires_at) AS gap
+        FROM windows
+      ), currentCoverage AS (
+        SELECT user_id,certification_id,feature,MAX(expires_at) AS ends
+        FROM periods WHERE gap=0 GROUP BY user_id,certification_id,feature HAVING MIN(starts_at)<=?
+      )
+      SELECT certification_id AS certificationId,c.display_name AS exam,feature,COUNT(*) AS students,
+        SUM(CASE WHEN ends<=? THEN 1 ELSE 0 END) AS expiring
+      FROM currentCoverage JOIN certifications c ON c.id=certification_id
+      GROUP BY certification_id,feature ORDER BY exam,feature`).bind(asOf,asOf,asOf+30*86400000),
+      db.prepare(`SELECT provider,currency,status,COUNT(*) AS orders,SUM(total_minor) AS amount
+        FROM commerce_checkouts GROUP BY provider,currency,status ORDER BY provider,currency,status`),
+      db.prepare(`SELECT o.id,c.display_name AS exam,o.sku,o.provider,o.status,
+        o.total_minor AS amount,o.currency,o.created_at AS created,o.paid_at AS paid,
+        o.provider_session_id IS NOT NULL AS linked
+        FROM commerce_checkouts o JOIN certifications c ON c.id=o.certification_id
+        WHERE (? IS NULL OR o.status=?) ORDER BY o.created_at DESC,o.id DESC LIMIT 21 OFFSET ?`)
+        .bind(status ?? null,status ?? null,(page-1)*20),
+    ]);
+    const rows = orders?.results as Array<Record<string, unknown>>;
+    return context.json(operationsSchema.parse({
+      asOf, ...(summary?.results?.[0] as object), coverage: coverage?.results, totals: totals?.results,
+      orders: rows.slice(0,20).map(row => ({...row, linked: row.linked === 1})), more: rows.length>20,
+    }));
   });
 
   api.get(
