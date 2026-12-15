@@ -1,3 +1,4 @@
+import { sandboxOrigin } from "../security/staging-gate.ts";
 import { stripeTestProvider } from "./stripe-test.ts";
 import { Hono, type Context } from "hono";
 import {
@@ -82,6 +83,7 @@ type Bindings = {
   COMMERCE_ENABLED?: string;
   PAYMENT_PROVIDER?: string;
   STRIPE_TEST_KEY?: string;
+  STAGING_SANDBOX_EXAM?: string;
   COMMERCE_WEBHOOK_SECRET?: string;
   /**
    * The dev seam's switch. Absent means off: only the exact string "true" with
@@ -374,6 +376,7 @@ export function createCommerceApi(
     const entries = [...new URL(context.req.url).searchParams.entries()];
     if (
       entries.length !== 1 ||
+      (context.env.PUBLIC_SITE_ORIGIN === sandboxOrigin && entries[0]![1] !== context.env.STAGING_SANDBOX_EXAM) ||
       entries[0]![0] !== "certificationId" ||
       !pathIdSchema.test(entries[0]![1])
     ) {
@@ -394,6 +397,12 @@ export function createCommerceApi(
     if (denied) return denied;
     const parsed = await readJson(context, commerceCheckoutRequestSchema);
     if ("response" in parsed) return parsed.response;
+    if (context.env.PUBLIC_SITE_ORIGIN === sandboxOrigin &&
+      (context.env.PAYMENT_PROVIDER !== "stripe-test" ||
+       parsed.value.certificationId !== context.env.STAGING_SANDBOX_EXAM ||
+       !/^standard-(3|6|12)m$/.test(parsed.value.sku))) {
+      return response(context, 400, "validation_error");
+    }
     if (!isSku(parsed.value.sku)) {
       return response(context, 400, "unknown_sku");
     }

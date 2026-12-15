@@ -24,7 +24,7 @@ export function stripeTestProvider(
     PUBLIC_SITE_ORIGIN: origin } = bindings;
   if (bindings.PAYMENT_PROVIDER !== "stripe-test" ||
       (origin !== "https://127.0.0.1:8787" && origin !== sandboxOrigin) ||
-      (webhookOnly ? origin !== sandboxOrigin : !apiKey || !/^sk_test_[a-zA-Z0-9]{16,}$/.test(apiKey)) ||
+      (webhookOnly ? origin !== sandboxOrigin : !apiKey || !/^(?:sk|rk)_test_[a-zA-Z0-9]{16,}$/.test(apiKey)) ||
       !secret || !/^whsec_[a-zA-Z0-9]{32,}$/.test(secret)) return null;
 
   return {
