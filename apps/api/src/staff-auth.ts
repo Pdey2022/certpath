@@ -243,9 +243,8 @@ export function createStaffAuthApi(
     );
   });
 
-  // Password sign-in mints a session and nothing else: `mfa_method` and
-  // `mfa_verified_at` are NULL, so every admin route answers
-  // `mfa-assurance-missing` until `POST /mfa/verify` upgrades this same row.
+  // Default sessions require TOTP. The staging build can instead record
+  // independently verified Cloudflare Access alongside the staff password.
   api.post("/sign-in", async (context) => {
     const configuration = readConfiguration(context.env);
     if (!configuration) return errorResponse(context, 503, "service_unavailable");
@@ -308,6 +307,7 @@ export function createStaffAuthApi(
 
     const rawSessionToken = createOpaqueToken();
     const sessionTokenDigest = await sessionDigest(rawSessionToken);
+    const buildLogin = configuration.policy.allowedMethods.includes("cloudflare-access");
     const operationId = `staff-sign-in:${crypto.randomUUID()}`;
     const expiresAt = timestamp + staffSessionLifetimeMs;
     const results = await context.env.DB.batch([
@@ -317,7 +317,7 @@ export function createStaffAuthApi(
            revocation_operation_id, revoked_by_user_id, mfa_method,
            mfa_verified_at
          )
-         SELECT ?, credentials.user_id, ?, ?, NULL, NULL, NULL, NULL, NULL
+         SELECT ?, credentials.user_id, ?, ?, NULL, NULL, NULL, ?, ?
          FROM staff_password_credentials AS credentials
          JOIN users AS account ON account.id = credentials.user_id
          JOIN staff_roles AS staff
@@ -330,6 +330,8 @@ export function createStaffAuthApi(
         sessionTokenDigest,
         timestamp,
         expiresAt,
+        buildLogin ? "cloudflare-access" : null,
+        buildLogin ? timestamp : null,
         row.user_id,
         row.password_hash,
       ),
@@ -339,11 +341,18 @@ export function createStaffAuthApi(
            subject_id, certification_id, reason, occurred_at
          )
          SELECT ?, user_id, NULL, 'staff_signed_in', 'user', user_id, NULL,
-                'Staff signed in with a password; second factor pending', ?
+                ?, ?
          FROM app_sessions
          WHERE token_digest = ?
          RETURNING operation_id`,
-      ).bind(operationId, timestamp, sessionTokenDigest),
+      ).bind(
+        operationId,
+        buildLogin
+          ? "Staging build sign-in with Cloudflare Access and staff password"
+          : "Staff signed in with a password; second factor pending",
+        timestamp,
+        sessionTokenDigest,
+      ),
     ]);
     if (!results.every((result) => result.meta.changes === 1)) {
       return errorResponse(context, 401, "invalid_credentials");
@@ -360,7 +369,7 @@ export function createStaffAuthApi(
       ),
     );
     return context.json(
-      staffSignInResponseSchema.parse({ redirectTo: "/admin/mfa/verify" }),
+      staffSignInResponseSchema.parse({ redirectTo: buildLogin ? "/admin" : "/admin/mfa/verify" }),
     );
   });
 

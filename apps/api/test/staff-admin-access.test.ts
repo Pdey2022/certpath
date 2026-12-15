@@ -667,3 +667,46 @@ describe("tester-only admin access", () => {
     });
   });
 }, 30_000);
+
+it("accepts Access plus staff password only during the verified staging build", async () => {
+  const host = "https://learner-auth-staging.certpath.workers.dev";
+  const build = {
+    ...bindings,
+    PUBLIC_SITE_ORIGIN: host,
+    STAGING_LEARNER_AUTH_ENABLED: "true",
+    STAGING_ADMIN_ACCESS: "true",
+    STAGING_BUILD_STAFF_LOGIN: "true",
+    PAYMENT_PROVIDER: "stripe-test",
+    verifiedPilotAccess: true,
+  };
+  const email = uniqueEmail("staff-build");
+  const userId = await provisionStaff("global_admin", email);
+  const login = (password: string, config = build) => application.fetch(
+    new Request(host + "/api/admin/auth/sign-in", {
+      method: "POST",
+      headers: { Origin: host, "Content-Type": "application/json", "CF-Connecting-IP": testerIp },
+      body: JSON.stringify({ email, password }),
+    }), config,
+  );
+  expect((await login(staffPassword, { ...build, verifiedPilotAccess: false })).status).toBe(403);
+  expect((await login("wrong")).status).toBe(401);
+  const response = await login(staffPassword);
+  expect(await response.json()).toEqual({ redirectTo: "/admin" });
+  const cookie = "__Host-certpath_session=" + sessionToken(response);
+  const session = (config = build) => application.fetch(
+    new Request(host + "/api/admin/auth/session", { headers: { Cookie: cookie } }), config,
+  );
+  expect(await (await session()).json()).toMatchObject({ userId, role: "global_admin" });
+  const { readStaffPageSession } = await import("../src/security/admin-access.ts");
+  expect((await readStaffPageSession(database, cookie, clock, build))?.status).toBe("authenticated");
+  expect((await session({ ...build, verifiedPilotAccess: false })).status).toBe(403);
+  for (const config of [
+    { ...build, STAGING_BUILD_STAFF_LOGIN: "false" },
+    { ...build, PAYMENT_PROVIDER: "disabled" },
+  ]) {
+    expect((await session(config)).status).toBe(403);
+    expect((await readStaffPageSession(database, cookie, clock, config))?.status).toBe("assurance-required");
+  }
+  const normal = await login(staffPassword, { ...build, STAGING_BUILD_STAFF_LOGIN: "false" });
+  expect(await normal.json()).toEqual({ redirectTo: "/admin/mfa/verify" });
+}, 30_000);
