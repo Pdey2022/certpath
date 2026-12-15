@@ -41,6 +41,7 @@ export const learnerLookupRequestSchema = z
   .object({
     email: z.string().trim().email().max(254).optional(),
     userId: id.optional(),
+    checkoutId: id.optional(),
   })
   .strict();
 

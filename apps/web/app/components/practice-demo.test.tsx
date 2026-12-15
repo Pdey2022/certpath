@@ -24,7 +24,7 @@ const { cleanup, fireEvent, render, screen, waitFor, within } =
 const { createMemoryRouter, RouterProvider } = await import("react-router");
 const { PracticeDemo } = await import("./practice-demo");
 const { WorkspaceShell } = await import("./workspace-shell");
-const { default: Admin } = await import("../routes/admin");
+const { PreviewAdmin: Admin } = await import("../routes/admin");
 const originalSetItem = browser.localStorage.setItem.bind(browser.localStorage);
 
 afterEach(() => {

@@ -1255,7 +1255,7 @@ export default function AdminQuestionEditor() {
       <a className="skip-link" href="#protected-editor-main">Skip to editor</a>
       <header className="protected-editor-header">
         <a className="brand" href="/">CertPath</a>
-        <span>Protected staff content</span>
+        <a href="/admin">Administration</a>
       </header>
       <div id="protected-editor-main" className="protected-editor-main">
         <p className="eyebrow">Staff question editor</p>
@@ -1265,7 +1265,7 @@ export default function AdminQuestionEditor() {
           Sign in with an approved tester staff account; provisioning is an owner-approved, off-panel step.
         </p>
         <p className="protected-demo-separation">
-          Separate from the synthetic admin preview. Preview role selectors and demo data do not grant access here.
+          Use Administration to open student support. Preview role selectors and demo data do not grant access here.
         </p>
 
         {loading ? (
@@ -1839,7 +1839,7 @@ export default function AdminQuestionEditor() {
         )}
         {status && <p className="protected-editor-status" role="status" aria-live="polite">{status}</p>}
         <footer className="protected-editor-footer">
-          <a href="/admin">Synthetic admin preview</a>
+          <a href="/admin">Administration</a>
           <span>Demo role controls do not apply to this protected route.</span>
         </footer>
       </div>

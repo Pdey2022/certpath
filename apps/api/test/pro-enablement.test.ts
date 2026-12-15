@@ -688,3 +688,82 @@ describe("dashboard pro prompt", () => {
     expect(await proPrompt(learner.userId, learner.tokenDigest)).toBe(false);
   });
 });
+
+it("restricts operations, omits contact and provider details and audits order lookups", async () => {
+  const admin = await staffActor("global_admin");
+  const manager = await staffActor("manager");
+  const report = (actor?: StaffActor, query = "") =>
+    application.fetch(
+      new Request(origin + "/api/admin/commerce/operations" + query, {
+        headers: {
+          "CF-Connecting-IP": testerIp,
+          Cookie: "certpath_session=" + (actor?.cookie ?? ""),
+        },
+      }),
+      bindings,
+    );
+  expect((await report()).status).toBe(401);
+  expect((await report(manager)).status).toBe(403);
+  expect((await report(admin, "?status=bad")).status).toBe(400);
+  const before = (await (await report(admin)).json()) as {
+    activeStudents: number;
+  };
+  const { certificationId } = await createContentScope(database);
+  const user = await createTestLearnerUser(database);
+  await grantTestLearnerAccess(database, user, certificationId, {
+    startsAt: clock - 1000,
+    expiresAt: clock + 86400000,
+  });
+  const checkoutId = "chk_" + crypto.randomUUID();
+  await database
+    .prepare(
+      `INSERT INTO commerce_checkouts
+    (id,user_id,certification_id,sku,client_checkout_key,request_fingerprint,currency,total_minor,status,provider,created_at,updated_at,expires_at)
+    VALUES (?,?,?,'standard-3m','private-client-key',?,'USD',5900,'pending','stripe-test',?,?,?)`,
+    )
+    .bind(
+      checkoutId,
+      user,
+      certificationId,
+      "a".repeat(64),
+      clock,
+      clock,
+      clock + 100000,
+    )
+    .run();
+  const result = await report(admin);
+  expect(result.headers.get("Cache-Control")).toContain("no-store");
+  const data = await result.json();
+  expect(data).toMatchObject({
+    activeStudents: before.activeStudents + 1,
+    coverage: expect.arrayContaining([
+      expect.objectContaining({ certificationId, students: 1, expiring: 1 }),
+    ]),
+    orders: [{ id: checkoutId, amount: 5900, linked: false }],
+    totals: [{ orders: 1, amount: 5900, status: "pending" }],
+  });
+  expect(JSON.stringify(data)).not.toContain(user);
+  expect(JSON.stringify(data)).not.toContain("private-client-key");
+  expect(await (await report(admin, "?status=paid")).json()).toMatchObject({
+    orders: [],
+  });
+  const lookup = (actor: StaffActor) =>
+    application.fetch(
+      new Request(origin + "/api/admin/learners/lookup", {
+        method: "POST",
+        headers: {
+          Origin: origin,
+          "Content-Type": "application/json",
+          "CF-Connecting-IP": testerIp,
+          "X-CSRF-Token": actor.token,
+          Cookie: "certpath_session=" + actor.cookie,
+        },
+        body: JSON.stringify({ checkoutId }),
+      }),
+      bindings,
+    );
+  expect((await lookup(manager)).status).toBe(403);
+  expect(await (await lookup(admin)).json()).toMatchObject({
+    items: [{ userId: user }],
+  });
+});

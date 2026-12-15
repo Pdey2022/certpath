@@ -1,3 +1,4 @@
+import Operations from "./operations";
 import { useState, type FormEvent } from "react";
 import { Link, useLocation, useNavigate } from "react-router";
 import type { Route } from "./+types/admin";
@@ -63,7 +64,7 @@ export function headers() {
 
 export function meta(_: Route.MetaArgs) {
   return [
-    { title: "Admin workspace preview | CertPath" },
+    { title: isUiPreview ? "Admin workspace preview | CertPath" : "Administration | CertPath" },
     { name: "robots", content: "noindex,nofollow" },
   ];
 }
@@ -479,6 +480,11 @@ function EmptyPreview({ title, description }: { title: string; description: stri
 }
 
 export default function Admin() {
+  const location = useLocation();
+  return isUiPreview ? <PreviewAdmin /> : <Operations key={location.key} />;
+}
+
+export function PreviewAdmin() {
   const { pathname, search } = useLocation();
   const navigate = useNavigate();
   const query = new URLSearchParams(search);

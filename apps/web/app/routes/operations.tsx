@@ -1,0 +1,587 @@
+import { useEffect, useState, type FormEvent } from "react";
+import { Link, useLocation } from "react-router";
+import {
+  adminCapabilitiesResponseSchema,
+  commerceCheckoutStatusSchema,
+  csrfResponseSchema,
+  learnerDeactivateResponseSchema,
+  learnerLookupResponseSchema,
+  learnerSupportHistoryResponseSchema,
+  operationsSchema,
+  type MaskedLearnerRecord,
+  type OperationsReport,
+} from "@certpath/contracts";
+import { WorkspaceShell } from "../components/workspace-shell";
+import { signOutStaff } from "../lib/staff-auth-api";
+
+const sections = [
+  { label: "Overview", to: "/admin" },
+  { label: "Students", to: "/admin/customers" },
+  { label: "Subscriptions", to: "/admin/subscriptions" },
+  { label: "Payments", to: "/admin/payments" },
+  { label: "Reports", to: "/admin/reports" },
+  { label: "Question editor", to: "/admin/question-editor" },
+];
+const date = (n: number | null) =>
+  n == null
+    ? "—"
+    : new Date(n).toLocaleString("en-GB", {
+        dateStyle: "medium",
+        timeStyle: "short",
+        timeZone: "UTC",
+      });
+const money = (n: number, currency: string) =>
+  currency + " " + (n / 100).toFixed(2);
+const label = (s: string) => s.replaceAll("_", " ");
+type Staff = ReturnType<typeof adminCapabilitiesResponseSchema.parse>;
+type History = ReturnType<typeof learnerSupportHistoryResponseSchema.parse>;
+
+async function request(path: string, body?: object) {
+  const headers = new Headers({ Accept: "application/json" });
+  if (body) {
+    const csrf = csrfResponseSchema.parse(await request("/csrf"));
+    headers.set("X-CSRF-Token", csrf.csrfToken);
+    headers.set("Content-Type", "application/json");
+  }
+  const response = await fetch("/api/admin" + path, {
+    method: body ? "POST" : "GET",
+    credentials: "same-origin",
+    cache: "no-store",
+    headers,
+    body: body ? JSON.stringify(body) : undefined,
+  });
+  if (!response.ok || response.redirected)
+    throw new Error(String(response.status));
+  return (await response.json()) as unknown;
+}
+function failure(error: unknown) {
+  if (error instanceof Error) {
+    if (["401", "403"].includes(error.message))
+      return "Staff access unavailable. Check your permissions and sign in again with MFA.";
+    if (error.message === "400")
+      return "Check the details and refresh your session before retrying.";
+    if (error.message === "409")
+      return "The record changed. Look up the student again.";
+  }
+  return "The service could not confirm this request. Refresh before retrying.";
+}
+
+function Students({ order, staff }: { order: string; staff: Staff }) {
+  const [term, setTerm] = useState(order);
+  const [kind, setKind] = useState(order ? "checkoutId" : "email");
+  const [student, setStudent] = useState<MaskedLearnerRecord>();
+  const [history, setHistory] = useState<History>();
+  const [busy, setBusy] = useState(false);
+  const [notice, setNotice] = useState("");
+  const [confirm, setConfirm] = useState(false);
+  const [reason, setReason] = useState("");
+  function clear() {
+    setStudent(undefined);
+    setHistory(undefined);
+    setConfirm(false);
+    setReason("");
+    setNotice("");
+  }
+  async function run(action: () => Promise<void>) {
+    setBusy(true);
+    setNotice("");
+    try {
+      await action();
+    } catch (error) {
+      clear();
+      setNotice(failure(error));
+    } finally {
+      setBusy(false);
+    }
+  }
+  function lookup(e: FormEvent) {
+    e.preventDefault();
+    clear();
+    void run(async () => {
+      const { items } = learnerLookupResponseSchema.parse(
+        await request("/learners/lookup", { [kind]: term.trim() }),
+      );
+      if (!items.length) setNotice("No matching student found.");
+      else {
+        setStudent(items[0]);
+        setTerm("");
+      }
+    });
+  }
+  const path = "/learners/" + encodeURIComponent(student?.userId ?? "");
+  return (
+    <>
+      <form onSubmit={lookup} className="card">
+        <h2>Find a student</h2>
+        <p>Exact matches only. Opening a student record is audited.</p>
+        <div className="ops-tools">
+          <label>
+            Search by
+            <select
+              value={kind}
+              disabled={busy}
+              onChange={(e) => {
+                clear();
+                setTerm("");
+                setKind(e.target.value);
+              }}
+            >
+              <option value="email">Email</option>
+              <option value="userId">Student ID</option>
+              {staff.capabilities.includes("commerce.read") && (
+                <option value="checkoutId">Order ID</option>
+              )}
+            </select>
+          </label>
+          <label style={{ flex: "1 1 13rem" }}>
+            Exact value
+            <input
+              autoComplete="off"
+              type={kind === "email" ? "email" : "text"}
+              required
+              maxLength={kind === "email" ? 254 : 128}
+              value={term}
+              disabled={busy}
+              onChange={(e) => {
+                clear();
+                setTerm(e.target.value);
+              }}
+            />
+          </label>
+          <button className="button-primary" disabled={busy || !term.trim()}>
+            Find student
+          </button>
+        </div>
+      </form>
+      <p role="status">{busy ? "Checking…" : notice}</p>
+      {student && (
+        <section className="card">
+          <h2>{student.maskedContact ?? "Student record"}</h2>
+          <p>
+            {student.userId} · <strong>{student.accountStatus}</strong>
+          </p>
+          <p>
+            Joined {date(student.createdAt)} UTC · Last activity{" "}
+            {date(student.lastActivityAt)} UTC
+          </p>
+          <p>
+            {student.attemptCounts.practice} practice attempts ·{" "}
+            {student.attemptCounts.mock} mock attempts
+          </p>
+          <h3>Exam access</h3>
+          {!student.memberships.length && <p>No memberships recorded.</p>}
+          {student.memberships.map((m) => (
+            <p key={m.certificationId + m.feature}>
+              {m.certificationId} · {m.feature} · {m.state} · Ends{" "}
+              {date(m.endsAt)} UTC
+            </p>
+          ))}
+          {student.membershipsTruncated && (
+            <p>Showing the first 20 memberships.</p>
+          )}
+          <div className="button-row">
+            <button
+              className="button-secondary"
+              disabled={busy}
+              onClick={() =>
+                void run(async () => {
+                  setHistory(
+                    learnerSupportHistoryResponseSchema.parse(
+                      await request(path + "/support-history"),
+                    ),
+                  );
+                })
+              }
+            >
+              Support history
+            </button>
+            <button
+              className="button-secondary"
+              disabled={busy}
+              onClick={clear}
+            >
+              Close record
+            </button>
+          </div>
+          {history && (
+            <section>
+              <h3>Recent support events</h3>
+              {!history.items.length && <p>No events recorded.</p>}
+              {history.items.map((h) => (
+                <p key={h.operationId}>
+                  {date(h.occurredAt)} UTC · {label(h.action)} ·{" "}
+                  {label(h.actor)}
+                </p>
+              ))}
+              {history.nextCursor && <p>Showing the latest 50 events.</p>}
+            </section>
+          )}
+          {student.accountStatus === "active" &&
+            staff.capabilities.includes("learner.deactivate") &&
+            (confirm ? (
+              <form
+                className="section-block"
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  void run(async () => {
+                    const result = learnerDeactivateResponseSchema.parse(
+                      await request(path + "/deactivate", {
+                        reason: reason.trim(),
+                      }),
+                    );
+                    if (result.userId !== student.userId) throw Error();
+                    clear();
+                    setNotice("Account deactivated. The action was recorded.");
+                  });
+                }}
+              >
+                <h3>Deactivate this account permanently?</h3>
+                <p>
+                  This ends sign-in access and cannot be undone here. No refund
+                  will be issued.
+                </p>
+                <label>
+                  Reason for the audit log (no personal information)
+                  <input
+                    required
+                    maxLength={200}
+                    value={reason}
+                    disabled={busy}
+                    onChange={(e) => setReason(e.target.value)}
+                  />
+                </label>
+                <div className="button-row">
+                  <button
+                    disabled={busy || !reason.trim() || reason.includes("@")}
+                    className="button-primary"
+                  >
+                    Confirm deactivation
+                  </button>
+                  <button
+                    type="button"
+                    disabled={busy}
+                    className="button-secondary"
+                    onClick={() => {
+                      setConfirm(false);
+                      setReason("");
+                    }}
+                  >
+                    Cancel
+                  </button>
+                </div>
+              </form>
+            ) : (
+              <p>
+                <button
+                  className="button-secondary"
+                  disabled={busy}
+                  onClick={() => setConfirm(true)}
+                >
+                  Deactivate account…
+                </button>
+              </p>
+            ))}
+        </section>
+      )}
+    </>
+  );
+}
+
+function Commerce({
+  section,
+  open,
+}: {
+  section: string;
+  open: (id: string) => void;
+}) {
+  const [filter, setFilter] = useState("");
+  const [page, setPage] = useState(1);
+  const [data, setData] = useState<OperationsReport>();
+  const [error, setError] = useState("");
+  useEffect(() => {
+    let current = true;
+    setData(undefined);
+    setError("");
+    request(
+      "/commerce/operations?page=" + page + (filter ? "&status=" + filter : ""),
+    )
+      .then((x) => {
+        if (current) setData(operationsSchema.parse(x));
+      })
+      .catch((e) => {
+        if (current) setError(failure(e));
+      });
+    return () => {
+      current = false;
+    };
+  }, [page, filter]);
+  if (error) return <p role="alert">{error}</p>;
+  if (!data) return <p role="status">Loading account and order data…</p>;
+  const overview = section === "Overview";
+  const count = (status: string) =>
+    data.totals
+      .filter((r) => r.status === status)
+      .reduce((sum, r) => sum + r.orders, 0);
+  return (
+    <>
+      <p>
+        Updated {date(data.asOf)} UTC · All-time totals · Sandbox amounts are
+        simulated.
+      </p>
+      {overview && (
+        <div className="ops-stats">
+          {[
+            [data.learners, "Student accounts", "customers"],
+            [data.activeStudents, "Active Standard students", "subscriptions"],
+            [count("paid"), "Paid orders", "payments"],
+            [count("needs_support"), "Needs support", "reports"],
+          ].map(([value, title, link]) => (
+            <Link key={title} to={"/admin/" + link}>
+              <strong>{value}</strong>
+              {title}
+            </Link>
+          ))}
+        </div>
+      )}
+      {(overview || section === "Subscriptions") && (
+        <section className="card section-block">
+          <h2>Active subscriptions</h2>
+          <p>
+            Distinct students per exam and plan. Expiry includes continuous
+            extensions.
+          </p>
+          {!data.coverage.length ? (
+            <p>No active access.</p>
+          ) : (
+            <div className="ops-table" tabIndex={0}>
+              <table>
+                <thead>
+                  <tr>
+                    <th>Exam</th>
+                    <th>Plan</th>
+                    <th>Active</th>
+                    <th>Ends within 30 days</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {data.coverage.map((c) => (
+                    <tr key={c.certificationId + c.feature}>
+                      <th scope="row">{c.exam}</th>
+                      <td>{c.feature === "pro" ? "Pro" : "Standard"}</td>
+                      <td>{c.students}</td>
+                      <td>{c.expiring}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+          <Link to="/admin/customers">Check an individual membership</Link>
+        </section>
+      )}
+      {(overview || section === "Reports") && (
+        <section className="card section-block">
+          <h2>Order totals</h2>
+          <p>
+            Grouped by provider, currency and current status. Pending and
+            expired amounts are unpaid.
+          </p>
+          {!data.totals.length ? (
+            <p>No orders recorded.</p>
+          ) : (
+            <div className="ops-table" tabIndex={0}>
+              <table>
+                <thead>
+                  <tr>
+                    <th>Provider</th>
+                    <th>Status</th>
+                    <th>Orders</th>
+                    <th>Order value</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {data.totals.map((r) => (
+                    <tr key={r.provider + r.currency + r.status}>
+                      <th scope="row">{r.provider}</th>
+                      <td>{label(r.status)}</td>
+                      <td>{r.orders}</td>
+                      <td>{money(r.amount, r.currency)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+          <Link to="/admin/payments">Review payments</Link>
+        </section>
+      )}
+      {section === "Payments" && (
+        <>
+          <label>
+            Order status
+            <select
+              value={filter}
+              onChange={(e) => {
+                setFilter(e.target.value);
+                setPage(1);
+              }}
+            >
+              <option value="">All statuses</option>
+              {commerceCheckoutStatusSchema.options.map((x) => (
+                <option key={x} value={x}>
+                  {label(x)}
+                </option>
+              ))}
+            </select>
+          </label>
+          {!data.orders.length && <p>No matching orders.</p>}
+          {data.orders.map((o) => (
+            <article key={o.id} className="ops-order">
+              <div>
+                <strong>
+                  {o.exam} · {o.sku}
+                </strong>
+                <p>{o.id}</p>
+                <small>
+                  {o.provider} · Created {date(o.created)} UTC
+                </small>
+                {o.paid != null && <p>Paid {date(o.paid)} UTC</p>}
+              </div>
+              <div>
+                <strong>{money(o.amount, o.currency)}</strong>
+                <p>
+                  {label(o.status)}
+                  {o.status === "pending" && !o.linked
+                    ? " · no payment link"
+                    : ""}
+                </p>
+                <button className="button-secondary" onClick={() => open(o.id)}>
+                  Find student
+                </button>
+              </div>
+            </article>
+          ))}
+          <div className="ops-tools">
+            <button
+              className="button-secondary"
+              disabled={page === 1}
+              onClick={() => setPage(page - 1)}
+            >
+              Previous
+            </button>
+            <span>Page {page}</span>
+            <button
+              className="button-secondary"
+              disabled={!data.more}
+              onClick={() => setPage(page + 1)}
+            >
+              Next
+            </button>
+          </div>
+        </>
+      )}
+    </>
+  );
+}
+
+export default function Operations() {
+  const { pathname } = useLocation();
+  const [staff, setStaff] = useState<Staff>();
+  const [problem, setProblem] = useState("");
+  const [order, setOrder] = useState("");
+  const [version, setVersion] = useState(0);
+  useEffect(() => {
+    let current = true;
+    request("/capabilities")
+      .then((x) => {
+        if (current) setStaff(adminCapabilitiesResponseSchema.parse(x));
+      })
+      .catch((e) => {
+        if (current) setProblem(failure(e));
+      });
+    return () => {
+      current = false;
+    };
+  }, [version]);
+  const commercial =
+    staff?.role === "global_admin" &&
+    staff.capabilities.includes("commerce.read");
+  const links = staff
+    ? sections.filter(
+        (x) => commercial || ["Students", "Question editor"].includes(x.label),
+      )
+    : [];
+  const section = order
+    ? "Students"
+    : (links.find((x) => x.to === pathname.replace(/\/$/, ""))?.label ??
+      (!commercial && pathname.replace(/\/$/, "") === "/admin"
+        ? "Students"
+        : "Unavailable"));
+  return (
+    <WorkspaceShell
+      title="Administration"
+      links={links}
+      mobileNavigation="admin"
+    >
+      <div className="ops">
+        <div className="ops-tools">
+          <p className="eyebrow">
+            {staff ? label(staff.role) : "Staff access"}
+          </p>
+          <button
+            className="button-secondary"
+            onClick={() => {
+              setStaff(undefined);
+              setProblem("");
+              setOrder("");
+              setVersion(version + 1);
+            }}
+          >
+            Refresh
+          </button>
+          <button
+            className="button-secondary"
+            onClick={async () => {
+              try {
+                await signOutStaff();
+                window.location.replace("/admin/sign-in");
+              } catch {
+                setStaff(undefined);
+                setProblem(
+                  "Sign-out could not be confirmed. Please try again.",
+                );
+              }
+            }}
+          >
+            Sign out
+          </button>
+        </div>
+        {problem ? (
+          <p role="alert">
+            {problem} <a href="/admin/sign-in">Staff sign-in</a>
+          </p>
+        ) : !staff ? (
+          <p role="status">Checking staff access…</p>
+        ) : (
+          <>
+            <h1>{section}</h1>
+            {order && (
+              <button className="button-secondary" onClick={() => setOrder("")}>
+                Back to payments
+              </button>
+            )}
+            {section === "Students" ? (
+              <Students order={order} staff={staff} />
+            ) : section === "Unavailable" ? (
+              <p>
+                This section is unavailable. Choose a section from the menu.
+              </p>
+            ) : (
+              <Commerce section={section} open={setOrder} />
+            )}
+          </>
+        )}
+      </div>
+    </WorkspaceShell>
+  );
+}

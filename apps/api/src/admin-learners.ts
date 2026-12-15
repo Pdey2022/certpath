@@ -440,13 +440,20 @@ adminLearnersApi.post("/learners/lookup", async (context) => {
   if ("response" in body) return body.response;
   const hasEmail = body.value.email !== undefined;
   const hasUserId = body.value.userId !== undefined;
-  if (hasEmail === hasUserId) {
+  if ([hasEmail, hasUserId, body.value.checkoutId !== undefined].filter(Boolean).length !== 1) {
     return errorResponse(context, 400, "validation_error");
   }
 
   const now = Date.now();
   let learnerUserId: string | null = null;
-  if (body.value.email !== undefined) {
+  if (body.value.checkoutId !== undefined) {
+    const commercial = await requireStaff(context, "commerce.read", { kind: "platform" });
+    if ("response" in commercial) return commercial.response;
+    const row = await context.env.DB.withSession("first-primary")
+      .prepare("SELECT user_id FROM commerce_checkouts WHERE id=?")
+      .bind(body.value.checkoutId).first<{user_id:string}>();
+    if (row && await learnerSubjectExists(context.env.DB, row.user_id)) learnerUserId = row.user_id;
+  } else if (body.value.email !== undefined) {
     learnerUserId = await findLearnerUserIdByEmail(
       context.env.DB,
       normalizeEmail(body.value.email),

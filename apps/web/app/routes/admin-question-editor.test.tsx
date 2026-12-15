@@ -984,3 +984,99 @@ test("a late review submission cannot change another selected question", async (
   });
   assert.ok(screen.getByRole("heading", { name: /Edit SYNTHETIC-SECOND/ }));
 });
+
+const { MemoryRouter } = await import("react-router");
+const { default: AdminWorkspace } = await import("./admin");
+function workspace(path: string) {
+  return render(
+    createElement(
+      MemoryRouter,
+      { initialEntries: [path] },
+      createElement(AdminWorkspace),
+    ),
+  );
+}
+test("manager cannot display payments using the preview role query", async () => {
+  const paths: string[] = [];
+  globalThis.fetch = async (url) => {
+    paths.push(String(url));
+    return jsonResponse({ role: "manager", capabilities: ["learner.lookup"] });
+  };
+  workspace("/admin/payments?demoRole=global-admin");
+  await screen.findByText(/This section is unavailable/);
+  assert.deepEqual(paths, ["/api/admin/capabilities"]);
+  assert.equal(screen.queryByText("Payments"), null);
+});
+test("payment lookup uses CSRF and only displays the masked record", async () => {
+  const sent: string[] = [];
+  globalThis.fetch = async (url, init) => {
+    const path = String(url);
+    if (path.endsWith("/capabilities"))
+      return jsonResponse({
+        role: "global_admin",
+        capabilities: ["commerce.read", "learner.lookup", "learner.deactivate"],
+      });
+    if (path.includes("/operations?"))
+      return jsonResponse({
+        asOf: 1000,
+        learners: 1,
+        activeStudents: 1,
+        coverage: [],
+        totals: [],
+        more: false,
+        orders: [
+          {
+            id: "chk_sample",
+            exam: "CISSP",
+            sku: "standard-3m",
+            provider: "stripe-test",
+            status: "paid",
+            created: 1000,
+            paid: 2000,
+            amount: 5900,
+            currency: "USD",
+            linked: true,
+          },
+        ],
+      });
+    const csrfToken = "v1." + "a".repeat(43);
+    if (path.endsWith("/csrf")) return jsonResponse({ csrfToken });
+    if (path.endsWith("/learners/lookup")) {
+      assert.equal(init?.method, "POST");
+      assert.equal(new Headers(init.headers).get("X-CSRF-Token"), csrfToken);
+      sent.push(String(init.body));
+      return jsonResponse({
+        items: [
+          {
+            userId: "example",
+            accountStatus: "active",
+            maskedContact: "t***@example.test",
+            contactKind: null,
+            emailVerified: null,
+            memberships: [],
+            membershipsTruncated: false,
+            attemptCounts: { practice: 1, mock: 0 },
+            lastActivityAt: null,
+            createdAt: 1000,
+          },
+        ],
+      });
+    }
+    throw Error("Unexpected operation");
+  };
+  workspace("/admin/payments");
+  await screen.findByText("USD 59.00");
+  fireEvent.click(screen.getByRole("button", { name: "Find student" }));
+  assert.equal(sent.length, 0);
+  fireEvent.click(screen.getByRole("button", { name: "Find student" }));
+  await screen.findByText("t***@example.test");
+  assert.deepEqual(sent, [JSON.stringify({ checkoutId: "chk_sample" })]);
+  fireEvent.click(screen.getByRole("button", { name: "Deactivate account…" }));
+  assert.ok(
+    screen
+      .getByRole("button", { name: "Confirm deactivation" })
+      .hasAttribute("disabled"),
+  );
+  fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+  assert.equal(screen.queryByText("Confirm deactivation"), null);
+});
