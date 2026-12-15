@@ -51,6 +51,8 @@ describe("localhost Stripe test provider", () => {
     try {
       expect((await provider.createCheckout(input)).sessionRef).toBe(session.id);
       const request = mock.mock.calls[0]![1]!;
+      const outbound = new Request("https://api.stripe.com/v1/checkout/sessions", request);
+      expect(outbound.redirect).toBe("manual");
       expect(new Headers(request.headers).get("Idempotency-Key")).toBe(input.checkoutId);
       const params = new URLSearchParams(String(request.body));
       expect(new Headers(request.headers).get("Stripe-Version")).toBe("2026-11-18.endive");
@@ -60,6 +62,9 @@ describe("localhost Stripe test provider", () => {
       expect(params.get("line_items[0][price_data][unit_amount]")).toBe("2500");
       expect(params.toString()).not.toContain(input.accountRef);
       await expect(provider.createCheckout(input)).rejects.toThrow();
+      mock.mockResolvedValueOnce(Response.redirect("https://other.example.test/", 307));
+      await expect(provider.createCheckout(input)).rejects.toMatchObject({category: "service"});
+      expect(mock).toHaveBeenCalledTimes(3);
     } finally { mock.mockRestore(); }
   });
   it("accepts signed paid test events and rejects altered, stale, unpaid and live events", async () => {
