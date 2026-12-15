@@ -30,6 +30,10 @@ async function sign(raw: string) {
 describe("localhost Stripe test provider", () => {
   it("requires an approved HTTPS origin and test credentials", () => {
     expect(provider.live).toBe(false);
+    expect(resolvePaymentProvider({ ...env, PUBLIC_SITE_ORIGIN: sandboxOrigin,
+      STRIPE_TEST_KEY: "rk_test_" + "a".repeat(32) }, Date.now)?.live).toBe(false);
+    expect(resolvePaymentProvider({ ...env, PUBLIC_SITE_ORIGIN: sandboxOrigin,
+      STRIPE_TEST_KEY: "rk_live_" + "a".repeat(32) }, Date.now)).toBeNull();
     for (const change of [{ PUBLIC_SITE_ORIGIN: "https://public.example.test" },
       { STRIPE_TEST_KEY: "sk_live_" + "a".repeat(32) }, { COMMERCE_WEBHOOK_SECRET: "" }]) {
       expect(resolvePaymentProvider({ ...env, ...change }, () => now)).toBeNull();

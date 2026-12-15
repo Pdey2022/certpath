@@ -406,6 +406,30 @@ it("creates isolated synthetic learners and verifies generated credentials in D1
   const cookie = login.headers.get("set-cookie")!.split(";")[0]!;
   expect(await activeStudentPage(database, null)).toBe(false);
   expect(await activeStudentPage(database, cookie)).toBe(true);
+  const { certificationId } = await createContentScope(database);
+  const pilot = { ...bindings, STAGING_SANDBOX_EXAM: certificationId, COMMERCE_ENABLED: "true",
+    PAYMENT_PROVIDER: "stripe-test", STRIPE_TEST_KEY: "rk_test_" + "x".repeat(32),
+    COMMERCE_WEBHOOK_SECRET: "whsec_" + "y".repeat(32) };
+  const studentHeaders = new Headers({ Origin: stagingLearnerAuthOrigin, Cookie: cookie, "Content-Type": "application/json" });
+  const student = (path: string, input?: unknown) => app.fetch(new Request(stagingLearnerAuthOrigin + "/api/" + path,
+    { headers: studentHeaders, method: input ? "POST" : "GET", body: JSON.stringify(input) }), pilot);
+  expect((await student("commerce/offers?certificationId=" + certificationId)).status).toBe(200);
+  expect((await student("commerce/offers?certificationId=" + crypto.randomUUID())).status).toBe(400);
+  const csrfResult = await student("practice/csrf");
+  studentHeaders.set("X-CSRF-Token", (await csrfResult.json() as {csrfToken:string}).csrfToken);
+  const order = { certificationId, sku: "standard-3m", clientCheckoutKey: crypto.randomUUID() };
+  expect((await student("commerce/checkouts", {...order, sku:"bundle-standard-3m-pro"})).status).toBe(400);
+  expect((await student("commerce/checkouts", {...order, certificationId:crypto.randomUUID()})).status).toBe(400);
+  const transport = vi.spyOn(globalThis, "fetch").mockImplementation(async (_, init) => {
+    const params = new URLSearchParams(String(init?.body));
+    return Response.json({ id:"cs_test_sandbox", livemode:false, amount_total:5900, currency:"usd",
+      client_reference_id:params.get("client_reference_id"), expires_at:Number(params.get("expires_at")),
+      url:"https://checkout.stripe.com/c/pay/fixture" });
+  });
+  try {
+    expect((await student("commerce/checkouts", order)).status).toBe(201);
+    expect(transport).toHaveBeenCalledTimes(1);
+  } finally { transport.mockRestore(); }
   const dashboard = (ip: string) => app.fetch(new Request(stagingLearnerAuthOrigin + "/api/practice/dashboard", {
     headers: { Cookie: cookie, "cf-connecting-ip": ip },
   }), bindings);
