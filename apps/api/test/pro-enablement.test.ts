@@ -736,6 +736,8 @@ it("restricts operations, omits contact and provider details and audits order lo
   const data = await result.json();
   expect(data).toMatchObject({
     activeStudents: before.activeStudents + 1,
+    revenue: [],
+    activity: expect.any(Array),
     coverage: expect.arrayContaining([
       expect.objectContaining({ certificationId, students: 1, expiring: 1 }),
     ]),
@@ -765,5 +767,12 @@ it("restricts operations, omits contact and provider details and audits order lo
   expect((await lookup(manager)).status).toBe(403);
   expect(await (await lookup(admin)).json()).toMatchObject({
     items: [{ userId: user }],
+  });
+  await database.prepare(
+    "UPDATE commerce_checkouts SET status='paid',paid_at=? WHERE id=?",
+  ).bind(clock, checkoutId).run();
+  expect(await (await report(admin, "?status=expired")).json()).toMatchObject({
+    orders: [],
+    revenue: [{ day: Math.floor(clock / 86400000), provider: "stripe-test", currency: "USD", amount: 5900 }],
   });
 });
