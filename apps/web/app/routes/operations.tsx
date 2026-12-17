@@ -1,3 +1,4 @@
+import { Learning } from "./operations-learning";
 import { Tools } from "./operations-tools";
 import { useEffect, useState, type FormEvent } from "react";
 import { Link, useLocation } from "react-router";
@@ -26,6 +27,7 @@ const sections = [
   { label: "Prices", to: "/admin/prices" },
   { label: "Staff", to: "/admin/staff" },
   { label: "Audit", to: "/admin/audit" },
+  { label: "Learning", to: "/admin/learning" },
 ];
 const date = (n: number | null) =>
   n == null
@@ -517,7 +519,7 @@ export default function Operations() {
     staff.capabilities.includes("commerce.read");
   const links = staff
     ? sections.filter(
-        (x) => commercial || ["Students", "Question editor"].includes(x.label),
+        (x) => commercial || ["Students", "Question editor", "Learning"].includes(x.label),
       )
     : [];
   const section = order
@@ -557,7 +559,7 @@ export default function Operations() {
             >
               <Icon
                 i={
-                  sections.indexOf(item) < 6
+                  item.label === "Learning" ? 12 : sections.indexOf(item) < 6
                     ? sections.indexOf(item)
                     : sections.indexOf(item) + 8
                 }
@@ -654,7 +656,7 @@ export default function Operations() {
                   {pathname.includes("payments") ? "payments" : "overview"}
                 </button>
               )}
-              {section === "Students" ? (
+              {section === "Learning" ? <Learning request={request} /> : section === "Students" ? (
                 <Students order={order} staff={staff} />
               ) : section === "Staff" ||
                 section === "Refunds" ||
