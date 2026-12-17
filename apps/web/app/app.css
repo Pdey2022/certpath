@@ -1837,3 +1837,33 @@ td {
 .study-track { display:flex;align-items:end;height:4rem;width:65%;background:#dce7ef;border-radius:.3rem;overflow:hidden; }
 .study-track span { background:#06786d;width:100%; }
 .study-stat + .study-stat .study-track span { background:#365cbc; }
+
+/* Shared console navigation and learning surfaces */
+.cp-workspace .od-side svg{flex:none}
+.cp-workspace .od-side a.od-sidefoot{margin-top:auto}
+.cp-workspace .cp-content,.cat-focus{width:100%;max-width:1280px;min-width:0;margin:auto;padding:26px clamp(14px,2.5vw,44px) 48px;overflow-wrap:anywhere;font-size:1rem}
+.cp-workspace .card,.cp-workspace .learner-dashboard-group,.protected-editor-main .card,.public-main .setup-card{border:1px solid #dfe6ee;background:white;border-radius:15px;box-shadow:0 2px 5px #17324d05}
+.cp-workspace .od-side a span{overflow-wrap:anywhere}
+.cp-workspace .od-top strong{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.cp-workspace .od-top button{flex:none}
+.cp-workspace .od-role{white-space:nowrap}
+.protected-editor-header{background:#102840;color:white}
+.protected-editor-header a,.protected-editor-header>span{color:#98eee1}
+.protected-editor-page,.cat-focus{background:#f4f7fb;color:#142943}
+.cat-focus{max-width:860px;min-height:100dvh}
+.cat-panel{display:grid;grid-template-columns:minmax(0,1fr);gap:18px;overflow-wrap:anywhere}
+.cat-panel .od-box{display:grid;gap:16px;grid-template-columns:minmax(0,1fr)}
+.cat-panel :is(p,h1,h2,h3){margin:0}
+.cat-panel select{display:block;width:100%;padding:12px;margin-top:6px;border-radius:9px;background:white;font:inherit;color:inherit;border:1px solid #8297ae}
+.cat-panel progress{width:100%;accent-color:#08776c}
+.cat-panel fieldset{border:0;min-width:0;margin:0;padding:0}
+.cat-panel legend{font-size:1.15rem;font-weight:650;margin:8px 0 14px}
+.cat-panel fieldset label{display:flex;gap:14px;align-items:center;padding:16px;border:1px solid #ccd7df;border-radius:10px;margin-bottom:10px;cursor:pointer}
+.cat-panel fieldset label:has(:checked){border-color:#08776c;background:#e4f6f3}
+.cat-panel input{accent-color:#08776c;flex:none}
+.cat-panel details{padding:14px 0;border-top:1px solid #dfe6ee}
+.cat-panel summary{cursor:pointer;font-weight:650}
+.cat-panel details p{margin-top:12px}
+.cat-domain{display:grid;gap:5px}
+.cat-panel button:disabled{opacity:.65;cursor:wait}
+@media(max-width:600px){.cp-workspace .cp-content,.cat-focus{padding:16px 12px}.cp-workspace .od-top strong{display:block}.cp-workspace .card{padding:14px}.cat-panel .od-line{align-items:start}}
