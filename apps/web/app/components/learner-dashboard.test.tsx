@@ -314,3 +314,36 @@ test("signs out through the CSRF-protected session revocation endpoint", async (
     `v1.${"a".repeat(43)}`,
   );
 });
+
+test("adaptive workspace uses the console menu and hides keys until report review", async () => {
+  const {default: Adaptive} = await import("../routes/learner-adaptive");
+  const requests: string[] = [];
+  globalThis.fetch = async (input,init) => {
+    if (String(input).endsWith("/scopes")) return jsonResponse({items:[{
+      certificationId:"c", certificationName:"Test course", examVersionId:"v",
+      versionKey:"v1", examVersionTitle:"Test version", domains:[],
+    }]});
+    if (String(input).endsWith("/csrf")) return jsonResponse({csrfToken:"v1."+"A".repeat(43)});
+    const cmd = JSON.parse(String(init?.body));
+    requests.push(cmd.action);
+    if (cmd.action==="list") return jsonResponse({state:"list",runs:[]});
+    if (cmd.action==="start") return jsonResponse({state:"active",id:cmd.runId,
+      remaining:900000,position:0,stem:"Synthetic prompt",options:[{key:"A",text:"First choice"}]});
+    return jsonResponse({state:"complete",id:cmd.runId,timedOut:true,items:[{
+      domain:"Test domain",difficulty:"medium",stem:"Synthetic prompt",chosen:"A",correct:"A",
+      options:[{key:"A",text:"First choice",explanation:"Synthetic reason"}],
+    }]});
+  };
+  const router = createMemoryRouter([{path:"*",element:createElement(Adaptive)}],{initialEntries:["/app/adaptive/live"]});
+  render(createElement(RouterProvider,{router}));
+  const picker=await screen.findByRole("combobox");
+  fireEvent.click(screen.getByLabelText("Toggle navigation"));
+  assert.equal(screen.getByLabelText("Toggle navigation").getAttribute("aria-expanded"),"true");
+  fireEvent.change(picker,{target:{value:"v"}});
+  fireEvent.click(await screen.findByText("Start timed simulation"));
+  fireEvent.click(await screen.findByLabelText("First choice"));
+  assert.equal(screen.queryByText(/Synthetic reason/),null);
+  fireEvent.click(screen.getByText("Save and continue"));
+  await screen.findByText(/Synthetic reason/);
+  assert.deepEqual(requests,["list","start","answer"]);
+});

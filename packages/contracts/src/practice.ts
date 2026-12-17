@@ -331,3 +331,22 @@ export type TimedMockAttemptResponse = z.infer<
 export type LearnerDashboardResponse = z.infer<
   typeof learnerDashboardResponseSchema
 >;
+
+const adaptiveScope = z.object({ certificationId: id, examVersionId: id });
+export const adaptiveCommandSchema = z.discriminatedUnion("action", [
+  adaptiveScope.extend({action:z.literal("list")}).strict(),
+  adaptiveScope.extend({action:z.literal("start"), runId:uuid}).strict(),
+  adaptiveScope.extend({action:z.literal("view"), runId:uuid}).strict(),
+  adaptiveScope.extend({action:z.literal("answer"), runId:uuid, position:safeInteger.min(0).max(9), key:z.string().min(1).max(128)}).strict(),
+]);
+const adaptiveOption = z.object({key:z.string(),text:z.string()}).strict();
+export const adaptiveResponseSchema = z.discriminatedUnion("state", [
+  z.object({state:z.literal("list"),runs:z.array(z.object({id:uuid,started:safeInteger,complete:z.boolean(),answered:safeInteger}))}),
+  z.object({state:z.literal("active"),id:uuid,remaining:safeInteger,position:safeInteger,stem:z.string(),options:z.array(adaptiveOption)}).strict(),
+  z.object({state:z.literal("complete"),id:uuid,timedOut:z.boolean(),items:z.array(z.object({
+    domain:z.string(),difficulty:z.string(),stem:z.string(),chosen:z.string(),correct:z.string(),
+    options:z.array(adaptiveOption.extend({explanation:z.string()}))
+  }))}),
+]);
+export type AdaptiveCommand = z.infer<typeof adaptiveCommandSchema>;
+export type AdaptiveResponse = z.infer<typeof adaptiveResponseSchema>;

@@ -1,3 +1,4 @@
+import {adaptiveCommandSchema, adaptiveResponseSchema,type AdaptiveCommand} from "@certpath/contracts";
 import {
   csrfResponseSchema,
   learnerDashboardResponseSchema,
@@ -249,4 +250,8 @@ export function submitTimedMock(
     timedMockSubmitRequestSchema,
     timedMockAttemptResponseSchema,
   );
+}
+
+export function adaptiveRequest(command: AdaptiveCommand) {
+  return postJson("/adaptive", command, adaptiveCommandSchema, adaptiveResponseSchema);
 }

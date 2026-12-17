@@ -1,3 +1,5 @@
+import { adaptive } from "./adaptive.ts";
+import { adaptiveCommandSchema, adaptiveResponseSchema } from "@certpath/contracts";
 import { Hono, type Context } from "hono";
 import {
   practiceAnswerRequestSchema,
@@ -246,6 +248,17 @@ api.get("/csrf", async (context) => {
       principal.csrfSecret,
     ),
   });
+});
+
+api.post("/adaptive", async (context) => {
+  const denied = await protectMutation(context);
+  if (denied) return denied;
+  const parsed = await readJson(context, adaptiveCommandSchema);
+  if ("response" in parsed) return parsed.response;
+  const {userId,tokenDigest} = context.get("principal");
+  const result = await adaptive(context.env.DB,userId,tokenDigest,parsed.value);
+  if (typeof result === "string") return operationFailure(context,result);
+  return context.json(adaptiveResponseSchema.parse(result));
 });
 
 api.get("/scopes", async (context) => {
