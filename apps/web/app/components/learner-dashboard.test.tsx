@@ -107,6 +107,10 @@ test("shows acknowledged progress and opens the selected timed-out mock result",
 
   await screen.findByText("1 of 2 answered");
   await screen.findByText("7 / 10 correct");
+  assert.ok(screen.getByText("70%", {selector:"strong"}));
+  fireEvent.change(screen.getByLabelText("Show results"), {target:{value:"practice"}});
+  assert.ok(screen.getByText("No recent results for this mode."));
+  fireEvent.change(screen.getByLabelText("Show results"), {target:{value:"all"}});
   assert.equal(screen.queryByText(/question text|answer key|explanation/i), null);
   fireEvent.click(
     screen.getByRole("link", {
@@ -161,6 +165,8 @@ test("shows readiness with its basis and next action, and no Pro prompt", async 
   await screen.findByText("Building up");
   assert.ok(screen.getByText(/2 mocks, 40 questions, blueprint-weighted/));
   assert.ok(screen.getByText(/Asset Security/));
+  assert.equal(screen.getByText("Practise recommended domain").getAttribute("href"),
+    "/app/practice/live?exam=cert-1&version=version-1&domain=domain-2");
   assert.equal(screen.queryByText(/Pro is available/i), null);
 });
 
@@ -245,6 +251,7 @@ test("shows the grace countdown and asks for a fresh mock instead of a stale ban
   await screen.findByText(/Read-only for 4 days/);
   await screen.findByText(/more than 14 days old/);
   assert.equal(screen.queryByText("In form"), null);
+  assert.equal(screen.queryByText("Set up timed mock"), null);
   assert.equal(screen.queryByText(/Pro is available/i), null);
 });
 
