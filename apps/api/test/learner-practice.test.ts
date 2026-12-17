@@ -1,3 +1,4 @@
+import { selectAdaptive } from "../src/adaptive.ts";
 import { env } from "cloudflare:workers";
 import { describe, expect, it, vi } from "vitest";
 import { api } from "../src/index.ts";
@@ -73,6 +74,7 @@ async function createLearner(
 async function publishQuestion(
   scope: Awaited<ReturnType<typeof createContentScope>>,
   questionKey: string,
+  difficulty: "easy" | "medium" | "hard" = "medium",
 ) {
   const draft = await createDraftQuestion(
     database,
@@ -83,7 +85,7 @@ async function publishQuestion(
       domainId: scope.domainId,
       topicId: scope.topicId,
       questionKey,
-      content: validQuestionContent,
+      content: {...validQuestionContent, difficulty},
     },
     contentOperation("learner-practice-draft"),
     contentMfaPolicy,
@@ -1598,3 +1600,48 @@ it("activates Standard exactly once for a verified buyer through the Stripe test
   expect((await practice()).status).toBe(403);
   expect((await mock()).status).toBe(403);
 }, 30000);
+
+it("requires both grants and locks adaptive answers, deadlines and reports", async () => {
+  const scope = await createContentScope(database);
+  const learner = await createLearner(scope.certificationId);
+  const runId = crypto.randomUUID();
+  const base = { certificationId:scope.certificationId, examVersionId:scope.examVersionId, runId };
+  const send = (action:string, extra:object={}) => request(learner,"/adaptive",{method:"POST",body:{...base,action,...extra}});
+  expect((await send("start")).status).toBe(403);
+  const grant = crypto.randomUUID();
+  const now = Date.now();
+  await database.prepare("INSERT INTO learner_access_grants(id,user_id,certification_id,feature,starts_at,expires_at,created_at) VALUES(?,?,?,'pro',?,?,?)").bind(grant,learner.userId,scope.certificationId,now-100,now+3000000,now).run();
+  expect((await send("start")).status).toBe(409);
+  for(let i=0;i<10;i++) await publishQuestion(scope,"adaptive-"+i,i%3===0?"medium":i%3===1?"hard":"easy");
+  const start = await send("start");
+  expect(start.status).toBe(200);
+  const first = await start.json();
+  expect(first).toMatchObject({state:"active",position:0});
+  expect(JSON.stringify(first)).not.toMatch(/explanation|correct|right|difficulty/);
+  expect((await send("start",{runId:crypto.randomUUID()})).status).toBe(409);
+  expect((await send("answer",{position:0,key:"wrong-key"})).status).toBe(400);
+  const answer=(position:number,key="A")=>send("answer",{position,key});
+  expect(await (await answer(0)).json()).toMatchObject({position:1});
+  expect(await (await answer(0)).json()).toMatchObject({position:1});
+  expect((await answer(0,"B")).status).toBe(409);
+  for(let i=1;i<10;i++)expect((await answer(i,i===1?"B":"A")).status).toBe(200);
+  const result=await (await send("view")).json() as {items:{difficulty:string}[]};
+  expect(result.items.map(x=>x.difficulty).slice(0,3)).toEqual(["medium","hard","medium"]);
+  expect(result.items).toHaveLength(10);
+  const saved=await database.prepare("SELECT answers FROM adaptive_runs WHERE id=?").bind(runId).first<{answers:string}>();
+  expect(new Set(JSON.parse(saved!.answers).map((a:{revision:string})=>a.revision)).size).toBe(10);
+  const second=crypto.randomUUID();
+  expect((await send("start",{runId:second})).status).toBe(200);
+  await database.prepare("UPDATE adaptive_runs SET started=1,deadline=2 WHERE id=?").bind(second).run();
+  expect(await (await send("answer",{runId:second,position:0,key:"A"})).json()).toMatchObject({state:"complete",timedOut:true,items:[]});
+},30000);
+
+it("rotates domains and prefers less exposed questions at equal difficulty", () => {
+  const pool = ["a","b","b","a"].map((domain,i) => ({
+    domain, title:domain, question:String(i), revision:String(i),
+    difficulty:domain==="a"?"medium":"hard", exposures:i===1?1:0,
+  }));
+  const first = {revision:"0",key:"A",right:true};
+  expect(selectAdaptive(pool,[first])?.revision).toBe("2");
+  expect(selectAdaptive(pool,[first,{...first,revision:"2",right:false}])?.revision).toBe("3");
+});
