@@ -1267,3 +1267,33 @@ test("a global admin can edit an exam profile without publishing or changing its
   assert.deepEqual(writes,[{certificationId:"cert-1",versionId:null,title:entry.title,revision:0,
     provider:"Example Institute",description:"",stage:"draft"}]);
 });
+
+test("blueprint allocation preserves the target with decimal weights",async()=>{
+  const {allocateQuestions}=await import("../components/exam-blueprint");
+  assert.deepEqual(allocateQuestions([3333,3333,3334],10),[3,3,4]);
+  assert.deepEqual(allocateQuestions([5000,5000],3),[2,1]);
+});
+
+test("an empty blueprint topic scopes the bank and new draft to authorised selections",async()=>{
+  const {default:Bank}=await import("./admin-question-editor");
+  installEditorFetch({questions:()=>[],revisions:()=>[],detail:()=>null});
+  const original=globalThis.fetch;
+  let filters="";
+  globalThis.fetch=async(input,init)=>{
+    const url=new URL(String(input),browser.location.href);
+    if(url.pathname.endsWith("/capabilities"))return jsonResponse({role:"global_admin",capabilities:["commerce.read"]});
+    if(url.pathname.endsWith("/bank")){
+      filters=url.search;
+      return jsonResponse({items:[],groups:[],nextCursor:null});
+    }
+    return original(input,init);
+  };
+  const query="?certificationId=cert-1&examVersionId=version-1&domainId=domain-1&topicId=topic-1";
+  render(createElement(MemoryRouter,{initialEntries:["/admin/question-editor"+query]},createElement(Bank)));
+  await screen.findByText(/No matching questions/);
+  assert.equal(filters,query);
+  fireEvent.click(screen.getByRole("button",{name:"Create question"}));
+  await screen.findByLabelText("Question stem");
+  assert.equal((screen.getByLabelText("Topic") as unknown as HTMLSelectElement).value,"topic-1");
+  assert.equal((screen.getByLabelText("Exam version") as unknown as HTMLSelectElement).value,"version-1");
+});

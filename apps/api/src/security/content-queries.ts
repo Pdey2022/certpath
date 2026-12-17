@@ -163,8 +163,8 @@ export async function listDomains(
   const result = await database
     .withSession("first-primary")
     .prepare(
-      `SELECT row.id, row.domain_key AS domainKey, row.title,
-              row.display_order AS "order"
+      `SELECT row.id, row.domain_key AS domainKey, COALESCE((SELECT json_extract(b.payload,'$.title') FROM exam_blueprint_revisions b WHERE b.version_id=row.exam_version_id AND b.kind='domain' AND b.item_id=row.id ORDER BY b.revision DESC LIMIT 1),row.title) AS title,
+              COALESCE((SELECT json_extract(b.payload,'$.order') FROM exam_blueprint_revisions b WHERE b.version_id=row.exam_version_id AND b.kind='domain' AND b.item_id=row.id ORDER BY b.revision DESC LIMIT 1),row.display_order) AS "order"
        FROM domains AS row
        WHERE row.certification_id = ? AND row.exam_version_id = ?
          AND ${guard.sql}
@@ -198,8 +198,8 @@ export async function listTopics(
   const result = await database
     .withSession("first-primary")
     .prepare(
-      `SELECT row.id, row.topic_key AS topicKey, row.title,
-              row.display_order AS "order"
+      `SELECT row.id, row.topic_key AS topicKey, COALESCE((SELECT json_extract(b.payload,'$.title') FROM exam_blueprint_revisions b WHERE b.version_id=row.exam_version_id AND b.kind='topic' AND b.item_id=row.id ORDER BY b.revision DESC LIMIT 1),row.title) AS title,
+              COALESCE((SELECT json_extract(b.payload,'$.order') FROM exam_blueprint_revisions b WHERE b.version_id=row.exam_version_id AND b.kind='topic' AND b.item_id=row.id ORDER BY b.revision DESC LIMIT 1),row.display_order) AS "order"
        FROM topics AS row
        WHERE row.certification_id = ?
          AND row.exam_version_id = ? AND row.domain_id = ?
@@ -474,8 +474,8 @@ export async function listBank(
     SELECT q.id, q.question_key AS questionKey, q.lock_version AS lockVersion,
       r.id AS currentRevisionId, r.revision_number AS revisionNumber, r.stem, r.difficulty,
       certification.id AS certificationId, COALESCE((SELECT ep.title FROM exam_profile_revisions ep WHERE ep.certification_id=certification.id AND ep.scope_key='' ORDER BY ep.revision DESC LIMIT 1),certification.display_name) AS certification,
-      v.id AS examVersionId, COALESCE((SELECT ep.title FROM exam_profile_revisions ep WHERE ep.certification_id=certification.id AND ep.scope_key=v.id ORDER BY ep.revision DESC LIMIT 1),v.title) AS version, d.id AS domainId, d.title AS domain,
-      t.id AS topicId, t.title AS topic,
+      v.id AS examVersionId, COALESCE((SELECT ep.title FROM exam_profile_revisions ep WHERE ep.certification_id=certification.id AND ep.scope_key=v.id ORDER BY ep.revision DESC LIMIT 1),v.title) AS version, d.id AS domainId, COALESCE((SELECT json_extract(b.payload,'$.title') FROM exam_blueprint_revisions b WHERE b.version_id=d.exam_version_id AND b.kind='domain' AND b.item_id=d.id ORDER BY b.revision DESC LIMIT 1),d.title) AS domain,
+      t.id AS topicId, COALESCE((SELECT json_extract(b.payload,'$.title') FROM exam_blueprint_revisions b WHERE b.version_id=t.exam_version_id AND b.kind='topic' AND b.item_id=t.id ORDER BY b.revision DESC LIMIT 1),t.title) AS topic,
       COALESCE((SELECT event_type FROM question_revision_events WHERE question_revision_id = r.id
         ORDER BY sequence_number DESC LIMIT 1), 'draft') AS workflowState
     FROM questions q
