@@ -1892,3 +1892,21 @@ td {
   .qb .qb-results button{width:100%}
 }
 .od-shell .ops .qb-scroll td{white-space:normal;overflow-wrap:anywhere}
+
+/* Exam profiles use the administration layout and colour tokens. */
+.em .od-box,.em-form{overflow-wrap:anywhere}
+.em .qb-metric{margin:0;font-size:13px;color:var(--muted)}
+.em .od-box+.od-box:not(.qb-metric){margin-top:18px}
+.em .od-line,.em-entry{display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:14px}
+.em-entry{padding:18px 0;border-top:1px solid var(--line)}
+.em-entry>div{flex:1 1 270px;min-width:0}
+.em-entry p{margin:6px 0}
+.em-entry small,.em-form small{color:var(--muted)}
+.em-form fieldset{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;border:0;margin:20px 0;padding:0;min-width:0}
+.em-wide{grid-column:1/-1}
+.em-form textarea{width:100%;font:inherit;border:1px solid #8495a9;border-radius:8px;padding:12px;resize:vertical}
+.em-form input:read-only{background:#eef3f7}
+@media(max-width:640px){.em-form fieldset{grid-template-columns:minmax(0,1fr)}.em-entry button,.em .od-line button{width:100%}}
+.em .qb-nav input[type="search"]{flex:1 1 250px;min-width:0}
+.em .qb-nav select{flex:0 1 180px}
+.em,.em-form{margin-top:16px}

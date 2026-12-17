@@ -100,7 +100,7 @@ export async function listAuthorizedCertifications(
     .prepare(
       `SELECT certification.id,
              certification.slug,
-             certification.display_name AS displayName
+             COALESCE((SELECT ep.title FROM exam_profile_revisions ep WHERE ep.certification_id=certification.id AND ep.scope_key='' ORDER BY ep.revision DESC LIMIT 1),certification.display_name) AS displayName
        FROM certifications AS certification
        WHERE ${authorizedCertification(methods)}
          ${pageClause(page.cursor, "certification.id")}
@@ -135,7 +135,7 @@ export async function listExamVersions(
   const result = await database
     .withSession("first-primary")
     .prepare(
-      `SELECT row.id, row.version_key AS versionKey, row.title
+      `SELECT row.id, row.version_key AS versionKey, COALESCE((SELECT ep.title FROM exam_profile_revisions ep WHERE ep.certification_id=row.certification_id AND ep.scope_key=row.id ORDER BY ep.revision DESC LIMIT 1),row.title) AS title
        FROM exam_versions AS row
        WHERE row.certification_id = ?
          AND ${guard.sql}
@@ -473,8 +473,8 @@ export async function listBank(
   const source = `WITH bank AS (
     SELECT q.id, q.question_key AS questionKey, q.lock_version AS lockVersion,
       r.id AS currentRevisionId, r.revision_number AS revisionNumber, r.stem, r.difficulty,
-      certification.id AS certificationId, certification.display_name AS certification,
-      v.id AS examVersionId, v.title AS version, d.id AS domainId, d.title AS domain,
+      certification.id AS certificationId, COALESCE((SELECT ep.title FROM exam_profile_revisions ep WHERE ep.certification_id=certification.id AND ep.scope_key='' ORDER BY ep.revision DESC LIMIT 1),certification.display_name) AS certification,
+      v.id AS examVersionId, COALESCE((SELECT ep.title FROM exam_profile_revisions ep WHERE ep.certification_id=certification.id AND ep.scope_key=v.id ORDER BY ep.revision DESC LIMIT 1),v.title) AS version, d.id AS domainId, d.title AS domain,
       t.id AS topicId, t.title AS topic,
       COALESCE((SELECT event_type FROM question_revision_events WHERE question_revision_id = r.id
         ORDER BY sequence_number DESC LIMIT 1), 'draft') AS workflowState

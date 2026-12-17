@@ -351,3 +351,26 @@ export interface ProtectedContentApiError {
     summary?: z.infer<typeof importPreviewSummarySchema>;
   };
 }
+
+export const examProfileSchema = z.object({
+  certificationId: id,
+  versionId: id.nullable(),
+  revision: safeInteger.nonnegative(),
+  title: boundedText(1,160),
+  provider: boundedText(0,120),
+  description: boundedText(0,2000),
+  stage: z.enum(["draft","ready","archived"]),
+}).strict();
+
+export const examCatalogueSchema = z.object({
+  entries: z.array(examProfileSchema.extend({
+    code: z.string(),
+    reference: z.string(),
+    effectiveFrom: safeInteger.nullable(),
+    effectiveUntil: safeInteger.nullable(),
+    domains: safeInteger.nonnegative(),
+    questions: safeInteger.nonnegative(),
+    published: safeInteger.nonnegative(),
+    updated: safeInteger,
+  })),
+}).strict();

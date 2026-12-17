@@ -1228,3 +1228,42 @@ test("bank opens the exact review revision without a topic selection", async () 
   await waitFor(()=>assert.equal((screen.getByLabelText("Question stem") as HTMLTextAreaElement).value,"Synthetic review stem"));
   assert.ok(screen.getByText("Student preview"));
 });
+
+test("exam management keeps unassigned managers out of the global catalogue", async()=>{
+  const requests:string[]=[];
+  globalThis.fetch=async input=>{
+    requests.push(String(input));
+    return jsonResponse({role:"manager",capabilities:[]});
+  };
+  workspace("/admin/exams");
+  await screen.findByRole("heading",{name:"Unavailable"});
+  assert.equal(screen.queryByText("Add certification"),null);
+  assert.deepEqual(requests,["/api/admin/capabilities"]);
+});
+
+test("a global admin can edit an exam profile without publishing or changing its code", async()=>{
+  const entry={certificationId:"cert-1",versionId:null,code:"demo",title:"Example certification",
+    description:"",provider:"",stage:"draft",updated:100,reference:"",revision:0,domains:0,
+    published:0,questions:0,effectiveFrom:null,effectiveUntil:null};
+  const writes:unknown[]=[];
+  globalThis.fetch=async(input,init)=>{
+    const path=String(input);
+    if(path.endsWith("/capabilities"))return jsonResponse({role:"global_admin",capabilities:["commerce.read"]});
+    if(path.endsWith("/csrf"))return jsonResponse({csrfToken:"v1."+"A".repeat(43)});
+    assert.equal(path,"/api/admin/content/exam-management");
+    if(init?.method==="POST"){
+      const body=JSON.parse(String(init.body));writes.push(body);
+      Object.assign(entry,body,{revision:1});
+      return jsonResponse({...body,revision:1});
+    }
+    return jsonResponse({entries:[entry]});
+  };
+  workspace("/admin/exams");
+  fireEvent.click(await screen.findByRole("button",{name:"Manage demo"}));
+  fireEvent.click(screen.getByText("Edit certification"));
+  fireEvent.change(screen.getByLabelText("Certification provider"),{target:{value:"Example Institute"}});
+  fireEvent.click(screen.getByRole("button",{name:"Save revision"}));
+  await screen.findByText(/Profile saved/);
+  assert.deepEqual(writes,[{certificationId:"cert-1",versionId:null,title:entry.title,revision:0,
+    provider:"Example Institute",description:"",stage:"draft"}]);
+});

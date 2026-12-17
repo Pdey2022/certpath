@@ -1,3 +1,4 @@
+import ExamManagement from "./exam-management";
 import { Learning } from "./operations-learning";
 import { Tools } from "./operations-tools";
 import { useEffect, useState, type FormEvent } from "react";
@@ -17,17 +18,18 @@ import Overview, { Icon } from "./operations-overview";
 import { signOutStaff } from "../lib/staff-auth-api";
 
 const sections = [
-  { label: "Overview", to: "/admin" },
-  { label: "Students", to: "/admin/customers" },
-  { label: "Subscriptions", to: "/admin/subscriptions" },
-  { label: "Payments", to: "/admin/payments" },
-  { label: "Reports", to: "/admin/reports" },
-  { label: "Question bank", to: "/admin/question-editor" },
-  { label: "Refunds", to: "/admin/refunds" },
-  { label: "Prices", to: "/admin/prices" },
-  { label: "Staff", to: "/admin/staff" },
-  { label: "Audit", to: "/admin/audit" },
-  { label: "Learning", to: "/admin/learning" },
+  { label: "Overview", to: "/admin", icon: 0 },
+  { label: "Students", to: "/admin/customers", icon: 1 },
+  { label: "Subscriptions", to: "/admin/subscriptions", icon: 2 },
+  { label: "Payments", to: "/admin/payments", icon: 3 },
+  { label: "Reports", to: "/admin/reports", icon: 4 },
+  { label: "Exam management", to: "/admin/exams", icon: 12 },
+  { label: "Question bank", to: "/admin/question-editor", icon: 5 },
+  { label: "Refunds", to: "/admin/refunds", icon: 14 },
+  { label: "Prices", to: "/admin/prices", icon: 15 },
+  { label: "Staff", to: "/admin/staff", icon: 16 },
+  { label: "Audit", to: "/admin/audit", icon: 17 },
+  { label: "Learning", to: "/admin/learning", icon: 4 },
 ];
 const date = (n: number | null) =>
   n == null
@@ -519,7 +521,7 @@ export default function Operations({ children }: { children?: React.ReactNode } 
     staff.capabilities.includes("commerce.read");
   const links = staff
     ? sections.filter(
-        (x) => commercial || ["Students", "Question bank", "Learning"].includes(x.label),
+        (x) => x.label === "Exam management" ? staff.role === "global_admin" : commercial || ["Students", "Question bank", "Learning"].includes(x.label),
       )
     : [];
   const section = order
@@ -557,13 +559,7 @@ export default function Operations({ children }: { children?: React.ReactNode } 
               aria-current={item.label === section ? "page" : undefined}
               onClick={() => setMobile(false)}
             >
-              <Icon
-                i={
-                  item.label === "Learning" ? 12 : sections.indexOf(item) < 6
-                    ? sections.indexOf(item)
-                    : sections.indexOf(item) + 8
-                }
-              />
+              <Icon i={item.icon} />
               <span>{item.label}</span>
             </Link>
           ))}
@@ -656,7 +652,7 @@ export default function Operations({ children }: { children?: React.ReactNode } 
                   {pathname.includes("payments") ? "payments" : "overview"}
                 </button>
               )}
-              {section === "Question bank" ? children : section === "Learning" ? <Learning request={request} /> : section === "Students" ? (
+              {section === "Exam management" ? <ExamManagement /> : section === "Question bank" ? children : section === "Learning" ? <Learning request={request} /> : section === "Students" ? (
                 <Students order={order} staff={staff} />
               ) : section === "Staff" ||
                 section === "Refunds" ||
