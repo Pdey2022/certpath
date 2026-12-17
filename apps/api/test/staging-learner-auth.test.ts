@@ -457,14 +457,17 @@ it("opens only the student routes on the exact staging host", () => {
     STAGING_GENERATED_ACCOUNTS: "true", STAGING_STUDENT_MOBILITY: "true", verifiedPilotAccess: true, STAGING_TESTER_IPS: testerIp };
   const req = (path: string, method = "GET") => new Request(stagingLearnerAuthOrigin + path, { method });
   for (const r of [req("/sign-in"), req("/app/home.data?_routes=home"), req("/api/auth/staging/sign-in", "POST"),
+    req("/app/adaptive/live"), req("/app/adaptive/live.data?_routes=adaptive"),
+    req("/app/adaptive/live", "HEAD"), req("/api/practice/adaptive", "POST"),
     req("/api/auth/staging/register-pilot", "POST"), req("/api/practice/dashboard"), req("/api/auth/session/logout", "POST")]) {
     expect(stagingTesterGate(r, env)).toBeNull();
     expect(stagingTesterGate(r, {...env, verifiedPilotAccess:false})?.status).toBe(403);
     expect(stagingTesterGate(r, {...env, STAGING_STUDENT_MOBILITY:"false"})?.status).toBe(403);
   }
+  expect(stagingTesterGate(req("/app/adaptive/live", "POST"), env)?.status).toBe(403);
   for (const path of ["/admin/sign-in","/admin.data","/api/admin/auth/sign-in","/api/admin",
     "/api/auth/local/test-inbox","/api/commerce/dev/fake-pay",
-    "/api/commerce/webhooks/stripe-test","/api/health","/api/practice-extra","/app/home/admin"]) {
+    "/api/commerce/webhooks/stripe-test","/api/health","/api/practice-extra","/app/home/admin","/app/adaptive/live/admin","/app/adaptive/live-extra"]) {
     for (const method of ["GET","POST"]) expect(stagingTesterGate(req(path, method), env)?.status).toBe(403);
   }
   expect(stagingTesterGate(new Request("https://other.example/sign-in"), env)?.status).toBe(403);
