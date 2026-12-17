@@ -48,9 +48,19 @@ export function WorkspaceShell({
         Skip to workspace
       </a>
       <aside className="od-side" aria-label={title + " navigation"}>
-        <div className="od-brand">
+        <div
+          className="od-brand workspace-header"
+          style={{
+            background: "transparent",
+            padding: "0 12px",
+            border: 0,
+            justifyContent: "flex-start",
+          }}
+        >
           <Icon i={11} />
-          <span>CertPath</span>
+          <span className="brand" style={{ color: "inherit" }}>
+            CertPath
+          </span>
         </div>
         <nav id="cp-menu" aria-label={title + " sections"}>
           {menu.map((link, i) => (
