@@ -23,6 +23,7 @@ import {
   questionRevisionResponseSchema,
   questionPublicationResponseSchema,
   questionListResponseSchema,
+  bankQuerySchema, bankResponseSchema,
   questionPageQuerySchema,
   questionRevisionListResponseSchema,
   questionReviewRequestSchema,
@@ -61,7 +62,7 @@ import {
 } from "./security/question-imports.ts";
 
 import {
-  listAuthorizedCertifications,
+  listBank, listAuthorizedCertifications,
   listDomains,
   listExamVersions,
   listQuestionRevisions,
@@ -579,6 +580,17 @@ protectedApi.get(
   },
 );
 
+protectedApi.get("/bank", async (context) => {
+  const { tokenDigest, configuration: { policy } } = context.get("principal");
+  const now = Date.now();
+  const auth = await authorizeStaffSession(context.env.DB, tokenDigest, now, policy);
+  if (!auth.allowed) return contentError(context, auth.reason);
+  const parsed = parseQuery(context, bankQuerySchema);
+  if ("response" in parsed) return parsed.response;
+  const bank = await listBank(context.env.DB, tokenDigest, now, policy, parsed.value);
+  return context.json(bankResponseSchema.parse(bank));
+});
+
 protectedApi.get("/certifications", async (context) => {
   const principal = context.get("principal");
   const policy = principal.configuration.policy;
@@ -712,6 +724,7 @@ protectedApi.get(
       examVersionId,
       domainId: parsed.value.domainId,
       topicId: parsed.value.topicId,
+      search: parsed.value.search,
       questionId: parsed.value.questionId,
       tokenDigest: principal.tokenDigest,
       now: Date.now(),

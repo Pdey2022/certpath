@@ -1867,3 +1867,27 @@ td {
 .cat-domain{display:grid;gap:5px}
 .cat-panel button:disabled{opacity:.65;cursor:wait}
 @media(max-width:600px){.cp-workspace .cp-content,.cat-focus{padding:16px 12px}.cp-workspace .od-top strong{display:block}.cp-workspace .card{padding:14px}.cat-panel .od-line{align-items:start}}
+
+/* Question bank shares the operations shell and card styles. */
+.qb .protected-editor-main {width:100%;max-width:none;margin:0;padding:0}
+.qb .protected-editor-page {min-height:0;background:transparent}
+.qb-nav,.qb-metric {display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:0 0 18px}
+.qb .qb-metric {margin:0;color:var(--muted);font-size:13px;font-weight:550;padding:18px}
+.qb .qb-nav input {flex:1 1 260px;min-width:0}
+.qb .qb-nav button {font-size:14px;padding:10px 16px;min-height:42px}
+.qb-filters {display:grid;gap:12px;grid-template-columns:repeat(auto-fit,minmax(min(100%,155px),1fr));font-size:13px}
+.qb-filters select {width:100%}
+.qb-scroll {overflow:auto;margin:12px 0}
+.qb-scroll td:first-child {min-width:220px;overflow-wrap:anywhere}
+.qb-state {display:inline-block;border-radius:14px;background:#e2f4f0;color:#095a53;padding:4px 10px;white-space:nowrap;font-size:13px}
+.qb summary {cursor:pointer;font-weight:650;color:#075f59;padding:10px 0}
+.qb-preview {background:#f3f8fa;border-radius:12px;margin:16px 0;padding:8px 18px;overflow-wrap:anywhere;white-space:pre-wrap}
+@media(max-width:640px){.qb .od-box{padding:14px}.qb-nav button{flex:1 1 125px}.qb .protected-editor-selectors{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:760px){
+  .qb .qb-results thead{position:absolute;width:1px;height:1px;clip-path:inset(50%);overflow:hidden}
+  .qb .qb-results :is(table,tbody,tr,td){display:block;min-width:0;border:0}
+  .qb .qb-results tr{padding:12px 0;border-top:1px solid var(--line)}
+  .qb .qb-results td{padding:5px 0;overflow-wrap:anywhere}
+  .qb .qb-results td[data-label]::before{content:attr(data-label);font-weight:600;display:inline-block;min-width:90px}
+  .qb .qb-results button{width:100%}
+}

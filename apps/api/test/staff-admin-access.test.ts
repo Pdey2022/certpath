@@ -5,7 +5,8 @@ import { adminTesterGate } from "../src/security/admin-gate.ts";
 import type { SecurityDatabase } from "../src/security/database.ts";
 import { hashLearnerPassword } from "../src/security/password-hashing.ts";
 import { createTotpSeed, readSealKey, sealTotpSeed, totpCodeAt, totpStepAt } from "../src/security/totp.ts";
-import { createContentScope, validQuestionContent } from "./content-fixtures.ts";
+import { createDraftQuestion } from "../src/security/content.ts";
+import { contentMfaPolicy, contentOperation, createContentScope, validQuestionContent } from "./content-fixtures.ts";
 import { createTestIdentity, grantTestRole } from "./factories.ts";
 
 const database: SecurityDatabase = env.DB;
@@ -526,6 +527,17 @@ describe("tester-only admin access", () => {
       revisionId: string;
     };
 
+    const bank = await contentRequest("GET", "/admin/content/bank?workflowState=draft&search="+questionBody.questionId, {cookie:firstCookie});
+    expect(bank.status).toBe(200);
+    expect(await bank.json()).toMatchObject({
+      items:[{id:questionBody.questionId,domainId:createdBody.id,workflowState:"draft"}],
+      groups:expect.arrayContaining([expect.objectContaining({topicId:topicBody.id,count:1})]),
+    });
+    const empty = await contentRequest("GET",
+      `/admin/content/certifications/${scope.certificationId}/exam-versions/${scope.examVersionId}/questions?domainId=${createdBody.id}&topicId=${topicBody.id}&search=missing-key`,
+      {cookie:firstCookie});
+    expect(await empty.json()).toMatchObject({items:[]});
+
     const revision = await contentRequest(
       "GET",
       `/admin/content/certifications/${scope.certificationId}/exam-versions/${scope.examVersionId}/questions/${questionBody.questionId}/revisions/${questionBody.revisionId}`,
@@ -574,6 +586,20 @@ describe("tester-only admin access", () => {
     expect(listing.items.map((item) => item.id)).toEqual([
       assigned.certificationId,
     ]);
+
+    for (const scope of [assigned, other]) {
+      const draft = await createDraftQuestion(database, scope.tokenDigest, {
+        certificationId: scope.certificationId, examVersionId: scope.examVersionId,
+        domainId: scope.domainId, topicId: scope.topicId,
+        questionKey: "bank-" + crypto.randomUUID(), content: validQuestionContent,
+      }, contentOperation("bank-test"), contentMfaPolicy);
+      expect(draft.ok).toBe(true);
+    }
+    const bank = await contentRequest("GET", "/admin/content/bank", {cookie});
+    expect(await bank.json()).toMatchObject({
+      items: [{certificationId: assigned.certificationId}],
+      groups: [{certificationId: assigned.certificationId, count: 1}],
+    });
 
     const allowed = await contentRequest(
       "POST",

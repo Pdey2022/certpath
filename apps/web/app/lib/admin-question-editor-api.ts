@@ -1,3 +1,4 @@
+import { bankResponseSchema } from "@certpath/contracts";
 import {
   certificationListResponseSchema,
   csrfResponseSchema,
@@ -431,4 +432,11 @@ export async function exportPublishedQuestionPage(
     csv: await response.text(),
     nextCursor: response.headers.get("X-Export-Next-Cursor"),
   };
+}
+
+export type BankPage = z.infer<typeof bankResponseSchema>;
+export type BankRow = BankPage["items"][number];
+
+export function getBank(params: URLSearchParams, signal: AbortSignal) {
+  return requestJson("/bank?" + params, bankResponseSchema, { signal });
 }

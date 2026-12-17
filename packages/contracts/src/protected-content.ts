@@ -214,6 +214,27 @@ export const questionListResponseSchema = contentPageSchema(
   }).strict(),
 );
 
+const bankScope = z.object({
+  certificationId: id, certification: z.string(), examVersionId: id, version: z.string(),
+  domainId: id, domain: z.string(), topicId: id, topic: z.string(),
+  difficulty: z.enum(["easy", "medium", "hard"]), workflowState: z.string(),
+}).strict();
+
+export const bankQuerySchema = z.object({
+  ...contentPageQueryFields,
+  certificationId: id.optional(), examVersionId: id.optional(),
+  domainId: id.optional(), topicId: id.optional(),
+  difficulty: bankScope.shape.difficulty.optional(),
+  workflowState: z.enum(["draft","submitted","approved","rejected","published","retired","superseded"]).optional(),
+  search: z.string().trim().min(1).max(100).optional(),
+}).strict();
+
+export const bankResponseSchema = z.object({
+  items: z.array(bankScope.extend(questionListResponseSchema.shape.items.element.shape)),
+  nextCursor: id.nullable(),
+  groups: z.array(bankScope.extend({ count: safeInteger })),
+}).strict();
+
 export const questionRevisionListResponseSchema = contentPageSchema(
   z.object({
     id,

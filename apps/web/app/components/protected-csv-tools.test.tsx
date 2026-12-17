@@ -168,6 +168,12 @@ test("retries a lost confirmation response using the same preview ID", async () 
     "/api/admin/content/certifications/cert-1/import-previews/import-1/confirm",
   ]);
   assert.match(screen.getByText(/They are not published/).textContent ?? "", /not published/);
+  selectFile("next.csv","another synthetic file");
+  assert.equal(screen.queryByText(/Created 1 sealed draft/), null);
+  fireEvent.click(screen.getByRole("button", {name:"Preview selected CSV"}));
+  const confirm = await screen.findByRole("button", {name:"Confirm draft-only import"});
+  assert.equal(confirm.hasAttribute("disabled"), false);
+
 });
 
 test("keeps the original confirmation across file and scope changes while its outcome is unknown", async () => {

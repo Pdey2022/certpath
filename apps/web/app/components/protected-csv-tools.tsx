@@ -192,6 +192,7 @@ export function ProtectedCsvTools({
   const [templateBusy, setTemplateBusy] = useState(false);
   const [previewBusy, setPreviewBusy] = useState(false);
   const [pendingConfirmation, setPendingConfirmation] = useState<PendingConfirmation | null>(null);
+  const [history, setHistory] = useState<string[]>([]);
   const [confirmed, setConfirmed] = useState<ConfirmedImport | null>(null);
   const [exportBusy, setExportBusy] = useState(false);
   const [exportPage, setExportPage] = useState(1);
@@ -249,6 +250,7 @@ export function ProtectedCsvTools({
   function selectFile(event: ChangeEvent<HTMLInputElement>) {
     if (pendingConfirmationRef.current) return;
     previewRequest.current += 1;
+    setConfirmed(null);
     setFile(event.currentTarget.files?.[0] ?? null);
     setPreview(null);
     setPreviewSummary(null);
@@ -354,6 +356,10 @@ export function ProtectedCsvTools({
       setPreview(null);
       setPreviewSummary(null);
       setPreviewIssues([]);
+      setHistory(previous => [
+        `${new Date().toLocaleTimeString()} · ${pending.certificationName} · ${pending.examVersionName} · ${outcome.questionIds.length} drafts`,
+        ...previous,
+      ]);
       setConfirmed({
         certificationName: pending.certificationName,
         examVersionName: pending.examVersionName,
@@ -391,6 +397,10 @@ export function ProtectedCsvTools({
       setPreview(null);
       setPreviewSummary(null);
       setPreviewIssues([]);
+      setHistory(previous => [
+        `${new Date().toLocaleTimeString()} · ${pending.certificationName} · ${pending.examVersionName} · ${outcome.questionIds.length} drafts`,
+        ...previous,
+      ]);
       setConfirmed({
         certificationName: pending.certificationName,
         examVersionName: pending.examVersionName,
@@ -552,6 +562,10 @@ export function ProtectedCsvTools({
               </button>
             </div>
           )}
+          {history.length > 0 && <details>
+            <summary>Import history while this panel is open ({history.length})</summary>
+            <ol>{history.map((entry,i)=><li key={i}>{entry}</li>)}</ol>
+          </details>}
           {confirmed && (
             <p className="protected-csv-confirmation" role="status">
               Confirmed for {confirmed.certificationName} · {confirmed.examVersionName}.
