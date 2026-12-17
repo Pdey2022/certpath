@@ -1891,3 +1891,4 @@ td {
   .qb .qb-results td[data-label]::before{content:attr(data-label);font-weight:600;display:inline-block;min-width:90px}
   .qb .qb-results button{width:100%}
 }
+.od-shell .ops .qb-scroll td{white-space:normal;overflow-wrap:anywhere}
