@@ -1,3 +1,4 @@
+import { examCatalogueSchema, examProfileSchema, createCertificationRequestSchema, createdIdResponseSchema, createExamVersionRequestSchema } from "@certpath/contracts";
 import { bankResponseSchema } from "@certpath/contracts";
 import {
   certificationListResponseSchema,
@@ -439,4 +440,21 @@ export type BankRow = BankPage["items"][number];
 
 export function getBank(params: URLSearchParams, signal: AbortSignal) {
   return requestJson("/bank?" + params, bankResponseSchema, { signal });
+}
+
+export type ExamRecord = z.infer<typeof examCatalogueSchema>["entries"][number];
+export function getExamCatalogue(signal:AbortSignal) {
+  return requestJson("/exam-management",examCatalogueSchema,{signal});
+}
+
+export function addCertification(slug:string,displayName:string) {
+  return postJson("/certifications",{id:crypto.randomUUID(),slug,displayName},createCertificationRequestSchema,createdIdResponseSchema);
+}
+
+export function addExamVersion(certificationId:string,body:z.input<typeof createExamVersionRequestSchema>) {
+  return postJson("/certifications/"+safeId(certificationId)+"/exam-versions",body,createExamVersionRequestSchema,createdIdResponseSchema);
+}
+
+export function updateExamProfile(body:z.input<typeof examProfileSchema>) {
+  return postJson("/exam-management",body,examProfileSchema,examProfileSchema);
 }

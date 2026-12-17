@@ -1,3 +1,5 @@
+import {examCatalogueSchema,examProfileSchema} from "@certpath/contracts";
+import {examCatalogue,saveExamProfile} from "./security/exam-management.ts";
 import { Hono, type Context } from "hono";
 import {
   createdDraftResponseSchema,
@@ -579,6 +581,28 @@ protectedApi.get(
     });
   },
 );
+
+protectedApi.get("/exam-management", async (context) => {
+  const {tokenDigest, configuration:{policy}}=context.get("principal");
+  const now=Date.now();
+  const actor=await authorizeGlobalAdmin(context.env.DB,tokenDigest,now,policy);
+  if(!actor.allowed)return contentError(context,actor.reason);
+  return context.json(examCatalogueSchema.parse(await examCatalogue(context.env.DB,tokenDigest,now,policy)));
+});
+
+protectedApi.post("/exam-management", async (context) => {
+  const denied=await mutationProtection(context);
+  if(denied)return denied;
+  const {tokenDigest,configuration:{policy}}=context.get("principal");
+  const parsed=await readJsonBody(context,examProfileSchema);
+  if("response" in parsed)return parsed.response;
+  const now=Date.now();
+  const actor=await authorizeGlobalAdmin(context.env.DB,tokenDigest,now,policy);
+  if(!actor.allowed)return contentError(context,actor.reason);
+  const applied=await saveExamProfile(context.env.DB,tokenDigest,actor.userId,now,policy,parsed.value);
+  if(!applied)return contentError(context,"conflict");
+  return context.json({...parsed.value,revision:parsed.value.revision+1});
+});
 
 protectedApi.get("/bank", async (context) => {
   const { tokenDigest, configuration: { policy } } = context.get("principal");

@@ -459,6 +459,22 @@ describe("tester-only admin access", () => {
 
     const firstCookie = await staffSession(firstAdmin, firstId);
     const firstToken = await csrfToken(firstCookie);
+    const path = "/admin/content/exam-management";
+    const profile = { certificationId:scope.certificationId,versionId:null,revision:0,
+      title:"Synthetic exam",provider:"Example",description:"Test only",stage:"ready" };
+    const update = (body:object) => contentRequest("POST",path,{cookie:firstCookie,token:firstToken,body});
+    expect((await update(profile)).status).toBe(200);
+    expect((await update(profile)).status).toBe(409);
+    expect((await update({...profile,stage:"published",revision:1})).status).toBe(400);
+    expect((await update({...profile,versionId:scope.examVersionId,title:"First edition",stage:"archived"})).status).toBe(200);
+    const catalogue=await contentRequest("GET",path,{cookie:firstCookie});
+    expect(catalogue.status).toBe(200);
+    expect(await catalogue.json()).toMatchObject({entries:expect.arrayContaining([
+      expect.objectContaining({...profile,revision:1}),
+      expect.objectContaining({versionId:scope.examVersionId,stage:"archived",revision:1,title:"First edition"}),
+    ])});
+    const audit=await database.prepare("SELECT count(*) AS total FROM audit_events WHERE certification_id=? AND action='exam_profile_updated'").bind(scope.certificationId).first<{total:number}>();
+    expect(audit?.total).toBe(2);
     const created = await contentRequest(
       "POST",
       `/admin/content/certifications/${scope.certificationId}/exam-versions/${scope.examVersionId}/domains`,
@@ -574,6 +590,10 @@ describe("tester-only admin access", () => {
     const cookie = await staffSession(managerEmail, managerUserId);
     const token = await csrfToken(cookie);
 
+    expect((await contentRequest("GET","/admin/content/exam-management",{cookie})).status).toBe(403);
+    expect((await contentRequest("POST","/admin/content/exam-management",{cookie,token,body:{
+      certificationId:assigned.certificationId,versionId:null,revision:0,title:"Denied",provider:"",description:"",stage:"draft"
+    }})).status).toBe(403);
     const certifications = await contentRequest(
       "GET",
       "/admin/content/certifications?limit=50",
