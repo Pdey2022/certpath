@@ -44,7 +44,7 @@ function studentRoute(url: URL, method: string | undefined): boolean {
   if (url.origin !== sandboxOrigin) return false;
   const p = url.pathname;
   if (method === "GET" || method === "HEAD") {
-    if (/^\/(sign-in|app\/(home|practice\/live|mock\/live|practice))(\.data)?$/.test(p)) return true;
+    if (/^\/(sign-in|app\/(home|practice\/live|mock\/live|adaptive\/live|practice))(\.data)?$/.test(p)) return true;
     if (p === "/__manifest") return true;
     if (["/api/auth/staging/preflight", "/api/auth/staging/csrf",
       "/api/auth/google/preflight", "/api/auth/session/csrf"].includes(p)) return true;
