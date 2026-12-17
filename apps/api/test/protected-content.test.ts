@@ -430,6 +430,7 @@ describe("protected content HTTP boundary", () => {
     expect(oversizedButUnauthorized.status).toBe(404);
 
     const assigned = await createActor({ role: "manager" });
+    expect((await call(manager, versionPath(manager) + "/learning")).status).toBe(404);
     const allowedPath = `${apiRoot}/certifications/${assigned.certificationId}/exam-versions`;
     const allowed = await call(assigned, allowedPath, {
       method: "POST",
@@ -1330,6 +1331,12 @@ describe("protected content HTTP boundary", () => {
     );
     expect(published.status).toBe(200);
     expect(await published.json()).toEqual({ pointerVersion: 1 });
+    const learning = await call(actor, versionPathValue + "/learning");
+    assertPrivate(learning);
+    expect(await learning.json()).toMatchObject({
+      domains: [expect.objectContaining({total: 1, answers: 0})],
+      review: [], readiness: { students: 0, average: null },
+    });
 
     const stalePublish = await call(
       actor,

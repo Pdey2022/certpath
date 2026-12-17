@@ -531,6 +531,54 @@ protectedApi.get("/csrf", async (context) => {
   return context.json(csrfResponseSchema.parse({ csrfToken: token }));
 });
 
+protectedApi.get(
+  "/certifications/:certificationId/exam-versions/:examVersionId/learning",
+  async (context) => {
+    const certificationId = validPathId(context, context.req.param("certificationId"));
+    const examVersionId = validPathId(context, context.req.param("examVersionId"));
+    if (certificationId instanceof Response) return certificationId;
+    if (examVersionId instanceof Response) return examVersionId;
+    const denied = await requireCertification(context, certificationId);
+    if (denied) return denied;
+    const query = (sql: string) => context.env.DB.prepare(sql).bind(certificationId, examVersionId);
+    const items = `WITH items AS (
+      SELECT r.question_id AS id, r.domain_id AS domain, r.difficulty,
+        count(a.is_correct) AS answers, coalesce(sum(a.is_correct),0) AS correct
+      FROM exam_version_questions p
+      JOIN question_revisions r ON r.id=p.question_revision_id
+      LEFT JOIN practice_attempt_items i ON i.question_revision_id=r.id
+        AND i.exam_version_id=p.exam_version_id AND i.certification_id=p.certification_id
+      LEFT JOIN practice_answer_events a ON a.attempt_id=i.attempt_id AND a.item_position=i.position
+      WHERE p.certification_id=?1 AND p.exam_version_id=?2 AND p.publication_state='published'
+      GROUP BY r.id)`;
+    const [scope, domains, review, readiness] = await context.env.DB.batch([
+      query("SELECT 1 FROM exam_versions WHERE certification_id=?1 AND id=?2"),
+      query(items + ` SELECT d.title, d.id, count(i.id) AS total,
+        count(CASE WHEN difficulty='easy' THEN 1 END) AS easy,
+        count(CASE WHEN difficulty='medium' THEN 1 END) AS medium,
+        count(CASE WHEN difficulty='hard' THEN 1 END) AS hard,
+        coalesce(sum(answers),0) AS answers, coalesce(sum(correct),0) AS correct
+        FROM domains d LEFT JOIN items i ON i.domain=d.id
+        WHERE d.certification_id=?1 AND d.exam_version_id=?2
+        GROUP BY d.id ORDER BY d.display_order,d.id LIMIT 101`),
+      query(items + ` SELECT * FROM items WHERE answers>=10
+        ORDER BY 1.0*correct/answers, answers DESC,id LIMIT 20`),
+      query(`SELECT count(*) AS students, round(avg(score)) AS average, sum(is_ready) AS ready FROM (
+        SELECT score,is_ready,row_number() OVER (PARTITION BY user_id ORDER BY computed_at DESC,id DESC) AS recent
+        FROM readiness_snapshots WHERE certification_id=?1 AND exam_version_id=?2
+      ) WHERE recent=1`),
+    ]);
+    if (!scope.results || !domains.results || !review.results || !readiness.results?.[0]) {
+      throw new Error("Learning report unavailable");
+    }
+    if (!scope.results.length) return errorResponse(context, 404, "not_found");
+    return context.json({
+      domains: domains.results.slice(0,100), truncated: domains.results.length>100,
+      review: review.results, readiness: readiness.results[0],
+    });
+  },
+);
+
 protectedApi.get("/certifications", async (context) => {
   const principal = context.get("principal");
   const policy = principal.configuration.policy;

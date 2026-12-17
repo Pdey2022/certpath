@@ -1169,3 +1169,26 @@ test("pricing requires an explicit confirmation and sends the version and CSRF",
     },
   ]);
 });
+
+test("Learning scopes reports and simulates without exceeding published stock", async () => {
+  globalThis.fetch = async (url) => {
+    const path = new URL(String(url), "http://localhost").pathname;
+    if (path.endsWith("/capabilities")) return jsonResponse({role:"manager",capabilities:["learner.lookup"]});
+    if (path.endsWith("/certifications")) return jsonResponse({items:[{id:"cert-1",slug:"synthetic",displayName:"Synthetic certification"}],nextCursor:null});
+    if (path.endsWith("/exam-versions")) return jsonResponse({items:[{id:"version-1",versionKey:"v1",title:"Synthetic version"}],nextCursor:null});
+    assert.equal(path,"/api/admin/content/certifications/cert-1/exam-versions/version-1/learning");
+    return jsonResponse({domains:[{id:"one",title:"Controls",total:2,medium:1,hard:1,easy:0,answers:10,correct:7}],review:[],readiness:{students:2,ready:1,average:68}});
+  };
+  workspace("/admin/learning");
+  await screen.findByText("Synthetic certification");
+  fireEvent.change(screen.getByLabelText("Certification"),{target:{value:"cert-1"}});
+  await screen.findByText(/Synthetic version/);
+  fireEvent.change(screen.getByLabelText("Exam version"),{target:{value:"version-1"}});
+  await screen.findByText("70%");
+  assert.equal(screen.queryByText("Simulate correct"), null);
+  fireEvent.change(screen.getByLabelText("Questions"),{target:{value:"2"}});
+  fireEvent.click(screen.getByText("Simulate correct"));
+  await screen.findByText(/Question 2 of 2 · Controls · hard/);
+  fireEvent.click(screen.getByText("Simulate incorrect"));
+  await screen.findByText("Preview complete");
+});
