@@ -272,7 +272,13 @@ export function LearnerTimedMock() {
         if (!active) return;
         const available = response.items.filter((item) => item.mockProfile);
         setScopes(available);
-        if (available[0]) setScopeKeyValue(scopeKey(available[0]));
+        const query = new URLSearchParams(location.search);
+        const linked = !requestedAttemptId && (query.has("exam") || query.has("version"));
+        const choice = linked ? available.find(item =>
+          item.certificationId === query.get("exam") && item.examVersionId === query.get("version")
+        ) : available[0];
+        setScopeKeyValue(choice ? scopeKey(choice) : "");
+        if (linked && !choice) setError("The selected exam is unavailable. Choose another authorised exam.");
         if (!requestedAttemptId) return;
         try {
           const restored = await getTimedMockAttempt(requestedAttemptId);
@@ -735,7 +741,8 @@ export function LearnerTimedMock() {
                   value={scopeKeyValue}
                   onChange={(event) => setScopeKeyValue(event.currentTarget.value)}
                 >
-                  {scopes.map((item) => (
+                  {!scopeKeyValue && <option value="">Choose an exam</option>}
+                    {scopes.map((item) => (
                     <option key={scopeKey(item)} value={scopeKey(item)}>
                       {item.certificationName} · {item.examVersionTitle}
                     </option>

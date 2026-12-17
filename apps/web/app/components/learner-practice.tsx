@@ -83,6 +83,7 @@ export function LearnerPractice() {
   const [attemptsLoading, setAttemptsLoading] = useState(false);
   const [attemptListRevision, setAttemptListRevision] = useState(0);
   const [questionCount, setQuestionCount] = useState(10);
+  const [unavailableDomain, setUnavailableDomain] = useState(false);
   const [selectedDomain, setSelectedDomain] = useState("");
   const [difficulty, setDifficulty] = useState("");
   const [attempt, setAttempt] = useState<PracticeAttempt | null>(null);
@@ -139,7 +140,17 @@ export function LearnerPractice() {
       .then(async (response) => {
         if (!active) return;
         setScopes(response.items);
-        if (response.items[0]) setSelectedScopeKey(scopeKey(response.items[0]));
+        const query = new URLSearchParams(location.search);
+        const linked = !requestedAttemptId && (query.has("exam") || query.has("version"));
+        const choice = linked ? response.items.find(item =>
+          item.certificationId === query.get("exam") && item.examVersionId === query.get("version")
+        ) : response.items[0];
+        setSelectedScopeKey(choice ? scopeKey(choice) : "");
+        if (linked && !choice) setLoadError("The selected exam is unavailable. Choose another authorised exam.");
+        const domain = linked ? query.get("domain") : null;
+        const available = choice?.domains.some(item => item.id === domain);
+        setUnavailableDomain(Boolean(choice && domain && !available));
+        setSelectedDomain(available ? domain ?? "" : "");
         if (!requestedAttemptId) return;
         try {
           const linkedAttempt = await getPracticeAttempt(requestedAttemptId);
@@ -631,14 +642,14 @@ export function LearnerPractice() {
             <section className="empty-state">
               <h2>No active exam access</h2>
               <p>
-                No time-limited Standard access is available for this session.
-                Provider-backed sign-in and grant management are not part of this milestone.
+                Check your Standard access or return to the dashboard.
               </p>
             </section>
           ) : (
             <>
               <section className="card practice-setup" aria-labelledby="practice-setup-title">
                 <h2 id="practice-setup-title">Choose an exam</h2>
+                {unavailableDomain && <p role="status">The recommended domain is unavailable. Choose another domain or use all available domains.</p>}
                 <div className="practice-setup-grid">
                   <label>
                     Certification and version
@@ -646,12 +657,14 @@ export function LearnerPractice() {
                       value={selectedScopeKey}
                       onChange={(event) => {
                         setSelectedScopeKey(event.currentTarget.value);
+                        setUnavailableDomain(false);
                         setSelectedDomain("");
                         setAttempts([]);
                       }}
                       disabled={isStarting || Boolean(pendingStart) || isLoadingAttempt}
                     >
-                      {scopes.map((scope) => (
+                      {!selectedScopeKey && <option value="">Choose an exam</option>}
+                    {scopes.map((scope) => (
                         <option key={scopeKey(scope)} value={scopeKey(scope)}>
                           {scope.certificationName} · {scope.examVersionTitle}
                         </option>
@@ -705,7 +718,7 @@ export function LearnerPractice() {
                   className="button-primary"
                   type="button"
                   onClick={() => void startNewAttempt()}
-                  disabled={isStarting || Boolean(pendingStart) || isLoadingAttempt || attemptsLoading}
+                  disabled={!selectedScope || isStarting || Boolean(pendingStart) || isLoadingAttempt || attemptsLoading}
                 >
                   {isStarting ? "Starting practice…" : "Start practice"}
                 </button>

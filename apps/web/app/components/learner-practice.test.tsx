@@ -132,7 +132,7 @@ function installFetch(options: {
   return answerBodies;
 }
 
-function renderPractice() {
+function renderPractice(search = "") {
   const router = createMemoryRouter(
     [
       {
@@ -151,7 +151,7 @@ function renderPractice() {
       },
       { path: "/app", element: createElement("p", null, "Away page") },
     ],
-    { initialEntries: ["/app/practice/live"] },
+    { initialEntries: ["/app/practice/live" + search] },
   );
   return render(createElement(RouterProvider, { router }));
 }
@@ -319,4 +319,11 @@ test("explains missing session or active exam access without treating a demo rol
     screen.getByRole("alert").textContent ?? "",
     /session is missing or expired/i,
   );
+});
+
+test("a dashboard recommendation preselects an authorised practice domain", async () => {
+  installFetch();
+  renderPractice("?exam=cert-1&version=version-1&domain=domain-1");
+  await screen.findByRole("option", {name:"Synthetic domain"});
+  assert.equal((screen.getByLabelText("Domain") as HTMLElement & {value:string}).value, "domain-1");
 });

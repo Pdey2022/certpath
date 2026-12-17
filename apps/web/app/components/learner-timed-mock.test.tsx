@@ -248,7 +248,7 @@ function deferred<T>() {
   return { promise, resolve };
 }
 
-function renderMock() {
+function renderMock(search = "") {
   const router = createMemoryRouter(
     [
       {
@@ -267,7 +267,7 @@ function renderMock() {
       },
       { path: "/app", element: createElement("p", null, "Away page") },
     ],
-    { initialEntries: ["/app/mock/live"] },
+    { initialEntries: ["/app/mock/live" + search] },
   );
   return render(createElement(RouterProvider, { router }));
 }
@@ -423,4 +423,11 @@ test("stops automatic timeout checks after leaving the attempt", async () => {
   await countdown.tick();
   await new Promise((resolve) => setTimeout(resolve, 50));
   assert.equal(requests.resultCheckCount, 0);
+});
+
+test("an unavailable linked mock never defaults to a different exam", async () => {
+  installFetch();
+  renderMock("?exam=other&version=version-1");
+  await screen.findByRole("option", { name: /Synthetic certification/ });
+  assert.equal((screen.getByLabelText(/Certification and exam version/) as HTMLElement & {value:string}).value, "");
 });
