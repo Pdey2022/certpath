@@ -374,3 +374,28 @@ export const examCatalogueSchema = z.object({
     updated: safeInteger,
   })),
 }).strict();
+
+const blueprintWeight = z.object({domainId:id, points:safeInteger.min(1).max(10000)}).strict();
+const blueprintEdit = z.object({
+  itemId:id, title:boundedText(1,160), meaning:boundedText(1,2000), order:safeInteger.nonnegative(),
+}).strict();
+const planFields = {
+  target:safeInteger.min(1).max(100000),
+  weights:z.array(blueprintWeight).min(1).max(250)
+};
+export const blueprintChangeSchema=z.discriminatedUnion("kind",[
+  z.object({kind:z.literal("plan"),revision:safeInteger.nonnegative(),...planFields}).strict(),
+  blueprintEdit.extend({kind:z.literal("domain"),revision:safeInteger.nonnegative()}),
+  blueprintEdit.extend({kind:z.literal("topic"),revision:safeInteger.nonnegative()}),
+]).refine(change=>change.kind!=="plan"||(
+  change.weights.reduce((sum,x)=>sum+x.points,0)===10000 &&
+  new Set(change.weights.map(x=>x.domainId)).size===change.weights.length
+));
+export const blueprintResponseSchema=z.object({
+  revision:safeInteger.nonnegative(),target:safeInteger.positive().nullable(),weights:z.array(blueprintWeight),
+  items:z.array(blueprintEdit.extend({
+    code:z.string(),parentId:id.nullable(),revision:safeInteger.nonnegative(),
+    questions:safeInteger.nonnegative(),published:safeInteger.nonnegative(),
+    easy:safeInteger.nonnegative(),medium:safeInteger.nonnegative(),hard:safeInteger.nonnegative(),
+  })),
+}).strict();

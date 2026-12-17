@@ -1,3 +1,4 @@
+import ExamBlueprint from "../components/exam-blueprint";
 import { useEffect, useState, type FormEvent } from "react";
 import { Link } from "react-router";
 import { Icon } from "./operations-overview";
@@ -252,6 +253,7 @@ function ExamForm({
 export default function ExamManagement() {
   const [entries, setEntries] = useState<ExamRecord[]>([]);
   const [selected, select] = useState("");
+  const [blueprint,showBlueprint]=useState<ExamRecord>();
   const [mode, edit] = useState<FormMode>();
   const [query, search] = useState("");
   const [stage, filter] = useState("");
@@ -298,6 +300,7 @@ export default function ExamManagement() {
         <button onClick={() => refresh(tick + 1)}>Try again</button>
       </p>
     );
+  if(blueprint&&cert)return <ExamBlueprint cert={cert} version={blueprint} back={()=>{showBlueprint(undefined);notify("");refresh(n=>n+1);}}/>;
   if (mode)
     return (
       <ExamForm
@@ -387,6 +390,7 @@ export default function ExamManagement() {
                     published · Profile revision {v.revision}
                   </small>
                 </div>
+                <button type="button" className="button-primary" aria-label={"Blueprint for "+v.title} onClick={()=>showBlueprint(v)}>Blueprint</button>
                 <button
                   className="button-secondary"
                   aria-label={"Edit version " + v.code}

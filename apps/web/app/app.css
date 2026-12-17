@@ -1910,3 +1910,17 @@ td {
 .em .qb-nav input[type="search"]{flex:1 1 250px;min-width:0}
 .em .qb-nav select{flex:0 1 180px}
 .em,.em-form{margin-top:16px}
+
+.bp-plan,.bp-row{display:grid;align-items:center;gap:18px;margin:18px 0}
+.bp-plan{grid-template-columns:minmax(130px,180px) 1fr auto;padding:18px;background:#f1f7fa;border-radius:12px}
+.bp-row{grid-template-columns:minmax(180px,2fr) minmax(100px,120px) 1fr 1fr}
+.bp-row h3{margin:0 0 5px}
+.bp-domain{border-top:1px solid var(--line);padding:12px 0;margin-top:16px}
+.bp-domain progress{width:100%;height:12px;accent-color:#08766c;margin-bottom:12px}
+.bp-domain summary,.bp a{font-weight:600;color:#075f59;cursor:pointer}
+.bp-domain small,.bp-plan label,.bp-row label{font-size:13px}
+.bp-domain .qb-nav{margin-bottom:10px}
+.bp-domain .qb-nav a{margin-right:auto}
+.bp .od-line{flex-wrap:wrap;gap:10px}
+@media(max-width:1050px){.bp-row,.bp-plan{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:600px){.bp-row,.bp-plan{grid-template-columns:minmax(0,1fr);gap:12px}.bp-domain .qb-nav a{width:100%}.bp .od-box{padding:14px}.bp-row input{max-width:140px}}

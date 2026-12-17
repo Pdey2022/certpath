@@ -1,3 +1,4 @@
+import { useLocation } from "react-router";
 import { useEffect, useState, type ReactNode } from "react";
 import {
   getBank,
@@ -89,11 +90,25 @@ function Coverage({ groups }: { groups: Group[] }) {
 export function QuestionBank({
   editor,
 }: {
-  editor: (row: BankRow | undefined, csv: boolean) => ReactNode;
+  editor: (
+    row: BankRow | undefined,
+    csv: boolean,
+    scope: Record<string, string>,
+  ) => ReactNode;
 }) {
   const [view, setView] = useState<View>("Question bank");
   const [row, open] = useState<BankRow>();
-  const [filtersSet, setFilters] = useState<Record<string, string>>({});
+  const location = useLocation();
+  const [filtersSet, setFilters] = useState<Record<string, string>>(() => {
+    const params = new URLSearchParams(location.search);
+    const scope: Record<string, string> = {};
+    for (const [key] of filters.slice(0, 4)) {
+      const value = params.get(key);
+      if (!value || !/^[a-zA-Z0-9:_-]{1,128}$/.test(value)) break;
+      scope[key] = value;
+    }
+    return scope;
+  });
   const [draft, setDraft] = useState("");
   const [search, setSearch] = useState("");
   const [cursor, page] = useState("");
@@ -154,7 +169,9 @@ export function QuestionBank({
     open(undefined);
     setView(target);
     page("");
-    setFilters({});
+    if (target === view && !editing) setFilters({});
+    else if (target === "Review queue")
+      setFilters(({ workflowState, ...rest }) => rest);
     setDraft("");
     setSearch("");
   }
@@ -204,7 +221,7 @@ export function QuestionBank({
             </div>
           )}
           <div key={row?.id ?? view}>
-            {editor(row, view === "Import / export")}
+            {editor(row, view === "Import / export", filtersSet)}
           </div>
         </>
       ) : (
@@ -223,7 +240,7 @@ export function QuestionBank({
             </p>
           ) : (
             data && (
-              <div className="od-metrics">
+              <div className="od-metrics" aria-label="All authorised exams">
                 {["", "draft", "submitted", "published"].map((state, i) => (
                   <div className="od-box qb-metric" key={state}>
                     <span className="od-icon">
@@ -252,6 +269,12 @@ export function QuestionBank({
                 ))}
               </div>
             )
+          )}
+          {Object.keys(filtersSet).length > 0 && (
+            <p className="od-note">
+              Summary totals cover all authorised exams. Filters apply to
+              question results.
+            </p>
           )}
           {view === "Content analytics" ? (
             data && <Coverage groups={groups} />
@@ -297,6 +320,12 @@ export function QuestionBank({
                       )
                       .map((g) => [g[key], g[title]]),
                   );
+                  const selected = filtersSet[key];
+                  if (selected && !options.has(selected))
+                    options.set(
+                      selected,
+                      "Selected " + label.toLowerCase() + " (empty)",
+                    );
                   return (
                     <label key={key}>
                       {label}

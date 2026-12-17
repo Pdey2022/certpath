@@ -1,3 +1,5 @@
+import {blueprintChangeSchema,blueprintResponseSchema} from "@certpath/contracts";
+import {readBlueprint,saveBlueprint} from "./security/blueprints.ts";
 import {examCatalogueSchema,examProfileSchema} from "@certpath/contracts";
 import {examCatalogue,saveExamProfile} from "./security/exam-management.ts";
 import { Hono, type Context } from "hono";
@@ -581,6 +583,30 @@ protectedApi.get(
     });
   },
 );
+
+protectedApi.on(["GET","POST"],"/certifications/:certificationId/exam-versions/:examVersionId/blueprint",async context=>{
+  const cert=validPathId(context,context.req.param("certificationId"));
+  const version=validPathId(context,context.req.param("examVersionId"));
+  if(cert instanceof Response)return cert;
+  if(version instanceof Response)return version;
+  const {tokenDigest,configuration:{policy}}=context.get("principal");
+  const now=Date.now();
+  const actor=await authorizeGlobalAdmin(context.env.DB,tokenDigest,now,policy);
+  if(!actor.allowed)return contentError(context,actor.reason);
+  const scope={cert,version,actor:actor.userId,now,token:tokenDigest,policy};
+  if(context.req.method==="GET"){
+    const data=await readBlueprint(context.env.DB,scope);
+    if(!data)return contentError(context,"not-found");
+    return context.json(blueprintResponseSchema.parse(data));
+  }
+  const denied=await mutationProtection(context);
+  if(denied)return denied;
+  const change=await readJsonBody(context,blueprintChangeSchema,65536);
+  if("response" in change)return change.response;
+  const applied=await saveBlueprint(context.env.DB,scope,change.value);
+  if(!applied)return contentError(context,"conflict");
+  return context.json(createdIdResponseSchema.parse({id:version}));
+});
 
 protectedApi.get("/exam-management", async (context) => {
   const {tokenDigest, configuration:{policy}}=context.get("principal");

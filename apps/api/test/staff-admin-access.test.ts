@@ -543,6 +543,23 @@ describe("tester-only admin access", () => {
       revisionId: string;
     };
 
+    const blueprint=`/admin/content/certifications/${scope.certificationId}/exam-versions/${scope.examVersionId}/blueprint`;
+    const savePlan=(body:object)=>contentRequest("POST",blueprint,{cookie:firstCookie,token:firstToken,body});
+    const weights=[{domainId:scope.domainId,points:6550},{domainId:createdBody.id,points:3450}];
+    const plan={kind:"plan",revision:0,target:200,weights};
+    expect((await savePlan({...plan,weights:[weights[0]]})).status).toBe(400);
+    expect((await savePlan({...plan,weights:[{domainId:createdBody.id,points:10000}]})).status).toBe(409);
+    expect((await savePlan({...plan,weights:[weights[0],{domainId:"another",points:3450}]})).status).toBe(409);
+    expect((await savePlan(plan)).status).toBe(200);
+    expect((await savePlan(plan)).status).toBe(409);
+    expect((await savePlan({kind:"topic",itemId:topicBody.id,revision:0,title:"Updated topic",meaning:"Test",order:2})).status).toBe(200);
+    const details=await contentRequest("GET",blueprint,{cookie:secondCookie});
+    expect(details.status).toBe(200);
+    expect(await details.json()).toMatchObject({target:200,weights,revision:1,items:expect.arrayContaining([
+      expect.objectContaining({itemId:createdBody.id,questions:1,published:0}),
+      expect.objectContaining({itemId:scope.domainId,questions:0}),
+      expect.objectContaining({itemId:topicBody.id,title:"Updated topic",revision:1,questions:1}),
+    ])});
     const bank = await contentRequest("GET", "/admin/content/bank?workflowState=draft&search="+questionBody.questionId, {cookie:firstCookie});
     expect(bank.status).toBe(200);
     expect(await bank.json()).toMatchObject({
@@ -590,6 +607,7 @@ describe("tester-only admin access", () => {
     const cookie = await staffSession(managerEmail, managerUserId);
     const token = await csrfToken(cookie);
 
+    expect((await contentRequest("GET",`/admin/content/certifications/${assigned.certificationId}/exam-versions/${assigned.examVersionId}/blueprint`,{cookie})).status).toBe(403);
     expect((await contentRequest("GET","/admin/content/exam-management",{cookie})).status).toBe(403);
     expect((await contentRequest("POST","/admin/content/exam-management",{cookie,token,body:{
       certificationId:assigned.certificationId,versionId:null,revision:0,title:"Denied",provider:"",description:"",stage:"draft"

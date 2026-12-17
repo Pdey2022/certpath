@@ -123,11 +123,11 @@ export function meta(_: Route.MetaArgs) {
 
 export default function BankRoute() {
   return <Operations>
-    <QuestionBank editor={(initial,csv)=><AdminQuestionEditor initial={initial} csv={csv} />} />
+    <QuestionBank editor={(initial,csv,preset)=><AdminQuestionEditor initial={initial} csv={csv} preset={preset} />} />
   </Operations>;
 }
 
-export function AdminQuestionEditor({initial, csv=false}: {initial?: BankRow; csv?: boolean} = {}) {
+export function AdminQuestionEditor({initial, csv=false,preset}: {initial?: BankRow; csv?: boolean;preset?:Record<string,string>} = {}) {
   const [loading, setLoading] = useState(true);
   const [certifications, setCertifications] = useState<Page<Certification>>(emptyPage);
   const [versions, setVersions] = useState<Page<ExamVersion>>(emptyPage);
@@ -265,6 +265,48 @@ export function AdminQuestionEditor({initial, csv=false}: {initial?: BankRow; cs
       setLoading(false);
       void chooseQuestion(initial);
       return () => { invalidateForm(); };
+    }
+    // Only preselect options returned by the authorised, paginated editor APIs.
+    if(preset?.certificationId){
+      const cid=preset.certificationId;
+      const loadScope=async()=>{
+        async function until<T extends {id:string}>(read:(cursor?:string)=>Promise<Page<T>>,wanted?:string){
+          let page=await read();
+          while(active&&wanted&&page.nextCursor&&!page.items.some(x=>x.id===wanted)){
+            const next=await read(page.nextCursor);
+            page={items:[...page.items,...next.items],nextCursor:next.nextCursor};
+          }
+          return page;
+        }
+        const cs=await until(listCertifications,cid);
+        if(!active)return;
+        setCertifications(cs);
+        if(!cs.items.some(x=>x.id===cid))throw new Error("Unavailable certification");
+        const v=preset?.examVersionId;
+        const vs=await until(cursor=>listExamVersions(cid,cursor),v);
+        if(!active)return;
+        setVersions(vs);setCertificationId(cid);scopeRef.current.certificationId=cid;
+        if(!v||!vs.items.some(x=>x.id===v))return;
+        setExamVersionId(v);scopeRef.current.examVersionId=v;
+        if(csv)return;
+        const d=preset?.domainId;
+        const ds=await until(cursor=>listDomains(cid,v,cursor),d);
+        if(!active)return;
+        setDomains(ds);
+        if(!d||!ds.items.some(x=>x.id===d))return;
+        setDomainId(d);scopeRef.current.domainId=d;
+        const t=preset?.topicId;
+        const ts=await until(cursor=>listTopics(cid,v,d,cursor),t);
+        if(!active)return;
+        setTopics(ts);
+        if(t&&ts.items.some(x=>x.id===t)){
+          setTopicId(t);scopeRef.current.topicId=t;
+          const qs=await listQuestions({certificationId:cid,examVersionId:v,domainId:d,topicId:t});
+          if(active)setQuestions(qs);
+        }
+      };
+      void loadScope().catch(cause=>{if(active)setError(errorMessage(cause));}).finally(()=>{if(active)setLoading(false);});
+      return ()=>{active=false;};
     }
     listCertifications()
       .then((page) => {

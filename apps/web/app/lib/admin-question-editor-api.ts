@@ -1,3 +1,4 @@
+import { blueprintChangeSchema, blueprintResponseSchema, createDomainRequestSchema, createTopicRequestSchema } from "@certpath/contracts";
 import { examCatalogueSchema, examProfileSchema, createCertificationRequestSchema, createdIdResponseSchema, createExamVersionRequestSchema } from "@certpath/contracts";
 import { bankResponseSchema } from "@certpath/contracts";
 import {
@@ -457,4 +458,16 @@ export function addExamVersion(certificationId:string,body:z.input<typeof create
 
 export function updateExamProfile(body:z.input<typeof examProfileSchema>) {
   return postJson("/exam-management",body,examProfileSchema,examProfileSchema);
+}
+
+export type BlueprintData=z.infer<typeof blueprintResponseSchema>;
+export type BlueprintItem=BlueprintData["items"][number];
+export function blueprintApi(cert:string,version:string){
+  const path="/certifications/"+safeId(cert)+"/exam-versions/"+safeId(version);
+  return {
+    read:(signal:AbortSignal)=>requestJson(path+"/blueprint",blueprintResponseSchema,{signal}),
+    save:(input:z.input<typeof blueprintChangeSchema>)=>postJson(path+"/blueprint",input,blueprintChangeSchema,createdIdResponseSchema),
+    domain:(input:z.input<typeof createDomainRequestSchema>)=>postJson(path+"/domains",input,createDomainRequestSchema,createdIdResponseSchema),
+    topic:(domain:string,input:z.input<typeof createTopicRequestSchema>)=>postJson(path+"/domains/"+safeId(domain)+"/topics",input,createTopicRequestSchema,createdIdResponseSchema),
+  };
 }
