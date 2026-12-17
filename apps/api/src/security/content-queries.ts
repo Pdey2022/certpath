@@ -56,25 +56,8 @@ function pageValues(
   ];
 }
 
-export async function listAuthorizedCertifications(
-  database: SecurityDatabase,
-  tokenDigest: string,
-  now: number,
-  policy: StaffMfaPolicy,
-  page: { cursor?: string; pageSize: number },
-): Promise<{
-  items: Array<{ id: string; slug: string; displayName: string }>;
-  nextCursor: string | null;
-}> {
-  const methods = policy.allowedMethods.map(() => "?").join(", ");
-  const session = database.withSession("first-primary");
-  const result = await session
-    .prepare(
-      `SELECT certification.id,
-             certification.slug,
-             certification.display_name AS displayName
-       FROM certifications AS certification
-       WHERE EXISTS (
+function authorizedCertification(methods: string) {
+  return `EXISTS (
          SELECT 1
          FROM app_sessions AS scope_session
          JOIN users AS scope_user ON scope_user.id = scope_session.user_id
@@ -98,7 +81,28 @@ export async function listAuthorizedCertifications(
                )
              )
            )
-       )
+       )`;
+}
+
+export async function listAuthorizedCertifications(
+  database: SecurityDatabase,
+  tokenDigest: string,
+  now: number,
+  policy: StaffMfaPolicy,
+  page: { cursor?: string; pageSize: number },
+): Promise<{
+  items: Array<{ id: string; slug: string; displayName: string }>;
+  nextCursor: string | null;
+}> {
+  const methods = policy.allowedMethods.map(() => "?").join(", ");
+  const session = database.withSession("first-primary");
+  const result = await session
+    .prepare(
+      `SELECT certification.id,
+             certification.slug,
+             certification.display_name AS displayName
+       FROM certifications AS certification
+       WHERE ${authorizedCertification(methods)}
          ${pageClause(page.cursor, "certification.id")}
        ORDER BY certification.id LIMIT ?`,
     )
@@ -236,7 +240,8 @@ export async function listQuestions(
     input.now,
     input.policy,
   );
-  const search = input.search?.replace(/[\\%_]/g, "\\$&");
+  // Literal substring matching also supports long keys beyond D1's LIKE pattern limit.
+  const search = input.search ?? null;
   const result = await database
     .withSession("first-primary")
     .prepare(
@@ -262,8 +267,8 @@ export async function listQuestions(
          AND revision.topic_id = ?
          AND (? IS NULL OR question.id = ?)
          AND ${guard.sql}
-         AND (? IS NULL OR question.question_key LIKE ? ESCAPE '\\'
-              OR revision.stem LIKE ? ESCAPE '\\')
+         AND (? IS NULL OR instr(lower(question.question_key), lower(?)) > 0
+              OR instr(lower(revision.stem), lower(?)) > 0)
          ${pageClause(input.cursor, "question.id")}
        ORDER BY question.id LIMIT ?`,
     )
@@ -275,9 +280,9 @@ export async function listQuestions(
       input.questionId ?? null,
       input.questionId ?? null,
       ...guard.values,
-      search ? `%${search}%` : null,
-      search ? `%${search}%` : null,
-      search ? `%${search}%` : null,
+      search,
+      search,
+      search,
       ...(input.cursor ? [input.cursor] : []),
       input.pageSize + 1,
     )
@@ -443,4 +448,52 @@ export async function getQuestionPublication(
         changedAt: row.changedAt,
       },
     };
+}
+
+// The list and coverage counts use the same staff scope, including assignment revocations.
+export async function listBank(
+  db: SecurityDatabase, token: string, now: number, policy: StaffMfaPolicy,
+  query: { limit: number; cursor?: string; search?: string; certificationId?: string;
+    examVersionId?: string; domainId?: string; topicId?: string; difficulty?: string; workflowState?: string },
+) {
+  const session = db.withSession("first-primary");
+  const filters: string[] = [];
+  const values: D1Value[] = [token, now, now - policy.maxAgeMs, now, ...policy.allowedMethods];
+  for (const key of ["certificationId","examVersionId","domainId","topicId","difficulty","workflowState"] as const) {
+    const value = query[key];
+    if (value) {
+      filters.push(key + " = ?");
+      values.push(value);
+    }
+  }
+  if (query.search) {
+    filters.push("(id = ? OR instr(lower(questionKey),lower(?)) > 0 OR instr(lower(stem),lower(?)) > 0)");
+    values.push(query.search, query.search, query.search);
+  }
+  const source = `WITH bank AS (
+    SELECT q.id, q.question_key AS questionKey, q.lock_version AS lockVersion,
+      r.id AS currentRevisionId, r.revision_number AS revisionNumber, r.stem, r.difficulty,
+      certification.id AS certificationId, certification.display_name AS certification,
+      v.id AS examVersionId, v.title AS version, d.id AS domainId, d.title AS domain,
+      t.id AS topicId, t.title AS topic,
+      COALESCE((SELECT event_type FROM question_revision_events WHERE question_revision_id = r.id
+        ORDER BY sequence_number DESC LIMIT 1), 'draft') AS workflowState
+    FROM questions q
+    JOIN certifications certification ON certification.id = q.certification_id
+    JOIN question_revisions r ON r.question_id = q.id AND r.revision_number = q.lock_version
+      AND r.certification_id = certification.id
+    JOIN exam_versions v ON v.id = r.exam_version_id AND v.certification_id = certification.id
+    JOIN domains d ON d.id = r.domain_id AND d.exam_version_id = v.id
+    JOIN topics t ON t.id = r.topic_id AND t.domain_id = d.id
+    WHERE ${authorizedCertification(policy.allowedMethods.map(() => "?").join(", "))}
+  )`;
+  const fields = "certificationId, certification, examVersionId, version, domainId, domain, topicId, topic, difficulty, workflowState";
+  const rows = await session.prepare(`${source}
+    SELECT id, questionKey, lockVersion, currentRevisionId, revisionNumber, substr(stem,1,200) AS stem, ${fields}
+    FROM bank WHERE ${filters.join(" AND ") || "1"} ${pageClause(query.cursor,"id")}
+    ORDER BY id LIMIT ?`).bind(...values, ...(query.cursor ? [query.cursor] : []), query.limit+1).all<{id:string}>();
+  const groups = query.cursor ? [] : (await session.prepare(`${source}
+    SELECT ${fields}, count(*) AS count FROM bank GROUP BY ${fields}`)
+    .bind(token, now, now-policy.maxAgeMs, now, ...policy.allowedMethods).all()).results;
+  return { ...pageResult(rows.results, query.limit), groups };
 }

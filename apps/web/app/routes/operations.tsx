@@ -22,7 +22,7 @@ const sections = [
   { label: "Subscriptions", to: "/admin/subscriptions" },
   { label: "Payments", to: "/admin/payments" },
   { label: "Reports", to: "/admin/reports" },
-  { label: "Question editor", to: "/admin/question-editor" },
+  { label: "Question bank", to: "/admin/question-editor" },
   { label: "Refunds", to: "/admin/refunds" },
   { label: "Prices", to: "/admin/prices" },
   { label: "Staff", to: "/admin/staff" },
@@ -488,7 +488,7 @@ function Commerce({
   );
 }
 
-export default function Operations() {
+export default function Operations({ children }: { children?: React.ReactNode } = {}) {
   const { pathname } = useLocation();
   const [compact, setCompact] = useState(false);
   const [mobile, setMobile] = useState(false);
@@ -519,7 +519,7 @@ export default function Operations() {
     staff.capabilities.includes("commerce.read");
   const links = staff
     ? sections.filter(
-        (x) => commercial || ["Students", "Question editor", "Learning"].includes(x.label),
+        (x) => commercial || ["Students", "Question bank", "Learning"].includes(x.label),
       )
     : [];
   const section = order
@@ -656,7 +656,7 @@ export default function Operations() {
                   {pathname.includes("payments") ? "payments" : "overview"}
                 </button>
               )}
-              {section === "Learning" ? <Learning request={request} /> : section === "Students" ? (
+              {section === "Question bank" ? children : section === "Learning" ? <Learning request={request} /> : section === "Students" ? (
                 <Students order={order} staff={staff} />
               ) : section === "Staff" ||
                 section === "Refunds" ||

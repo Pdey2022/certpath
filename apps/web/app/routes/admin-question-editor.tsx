@@ -1,3 +1,6 @@
+import Operations from "./operations";
+import { QuestionBank } from "../components/question-bank";
+import type { BankRow } from "../lib/admin-question-editor-api";
 import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import type { Route } from "./+types/admin-question-editor";
 import {
@@ -113,12 +116,18 @@ export function headers() {
 
 export function meta(_: Route.MetaArgs) {
   return [
-    { title: "Protected question editor | CertPath" },
+    { title: "Question bank | CertPath" },
     { name: "robots", content: "noindex,nofollow" },
   ];
 }
 
-export default function AdminQuestionEditor() {
+export default function BankRoute() {
+  return <Operations>
+    <QuestionBank editor={(initial,csv)=><AdminQuestionEditor initial={initial} csv={csv} />} />
+  </Operations>;
+}
+
+export function AdminQuestionEditor({initial, csv=false}: {initial?: BankRow; csv?: boolean} = {}) {
   const [loading, setLoading] = useState(true);
   const [certifications, setCertifications] = useState<Page<Certification>>(emptyPage);
   const [versions, setVersions] = useState<Page<ExamVersion>>(emptyPage);
@@ -126,10 +135,10 @@ export default function AdminQuestionEditor() {
   const [topics, setTopics] = useState<Page<Topic>>(emptyPage);
   const [questions, setQuestions] = useState<Page<Question>>(emptyPage);
   const [revisions, setRevisions] = useState<Page<QuestionRevisionSummary>>(emptyPage);
-  const [certificationId, setCertificationId] = useState("");
-  const [examVersionId, setExamVersionId] = useState("");
-  const [domainId, setDomainId] = useState("");
-  const [topicId, setTopicId] = useState("");
+  const [certificationId, setCertificationId] = useState(initial?.certificationId ?? "");
+  const [examVersionId, setExamVersionId] = useState(initial?.examVersionId ?? "");
+  const [domainId, setDomainId] = useState(initial?.domainId ?? "");
+  const [topicId, setTopicId] = useState(initial?.topicId ?? "");
   const [questionId, setQuestionId] = useState("");
   const [revisionId, setRevisionId] = useState("");
   const [questionSearch, setQuestionSearch] = useState("");
@@ -149,10 +158,10 @@ export default function AdminQuestionEditor() {
   const [status, setStatus] = useState("");
   const [saving, setSaving] = useState(false);
   const scopeRef = useRef({
-    certificationId: "",
-    examVersionId: "",
-    domainId: "",
-    topicId: "",
+    certificationId: initial?.certificationId ?? "",
+    examVersionId: initial?.examVersionId ?? "",
+    domainId: initial?.domainId ?? "",
+    topicId: initial?.topicId ?? "",
   });
   const selectedQuestionRef = useRef("");
   const formGeneration = useRef(0);
@@ -251,6 +260,12 @@ export default function AdminQuestionEditor() {
 
   useEffect(() => {
     let active = true;
+    if (initial) {
+      setQuestions({items:[initial],nextCursor:null});
+      setLoading(false);
+      void chooseQuestion(initial);
+      return () => { invalidateForm(); };
+    }
     listCertifications()
       .then((page) => {
         if (active) {
@@ -1251,23 +1266,11 @@ export default function AdminQuestionEditor() {
   }
 
   return (
-    <main className="protected-editor-page">
-      <a className="skip-link" href="#protected-editor-main">Skip to editor</a>
-      <header className="protected-editor-header">
-        <a className="brand" href="/">CertPath</a>
-        <a href="/admin">Administration</a>
-      </header>
-      <div id="protected-editor-main" className="protected-editor-main">
-        <p className="eyebrow">Staff question editor</p>
-        <h1>Question editor</h1>
-        <p className="protected-editor-intro">
-          This editor reads and saves drafts and manages review and publication through the protected service.
-          Sign in with an approved tester staff account; provisioning is an owner-approved, off-panel step.
-        </p>
-        <p className="protected-demo-separation">
-          Use Administration to open student support. Preview role selectors and demo data do not grant access here.
-        </p>
-
+    <div className="protected-editor-page">
+      <div className="protected-editor-main">
+        {initial ? <p>{initial.certification} · {initial.version} · {initial.domain} · {initial.topic}</p> :
+          <p>{csv ? "Choose a certification and exam version to import drafts or export published questions." :
+          "Choose where the new question belongs, then write the question and explain each answer."}</p>}
         {loading ? (
           <section className="protected-editor-status" role="status" aria-live="polite">
             Checking the current staff session…
@@ -1278,7 +1281,7 @@ export default function AdminQuestionEditor() {
           </section>
         ) : (
           <>
-            <section className="protected-editor-selectors" aria-label="Content scope">
+            {!initial && <section className="protected-editor-selectors" aria-label="Content scope">
               <label>
                 Certification
                 <select
@@ -1331,6 +1334,7 @@ export default function AdminQuestionEditor() {
                   Load more versions
                 </button>
               )}
+              {!csv && <>
               <label>
                 Domain
                 <select
@@ -1375,9 +1379,10 @@ export default function AdminQuestionEditor() {
                   Load more topics
                 </button>
               )}
-            </section>
+              </>}
+            </section>}
 
-            {certifications.items.length > 0 && (
+            {csv && certifications.items.length > 0 && (
               <ProtectedCsvTools
                 certificationId={certificationId}
                 certificationName={
@@ -1390,7 +1395,8 @@ export default function AdminQuestionEditor() {
               />
             )}
 
-            {topicId && (
+            {!initial && topicId && (
+              <details><summary>Check existing questions in this topic</summary>
               <section className="protected-question-picker" aria-labelledby="question-picker-title">
                 <div className="protected-editor-section-heading">
                   <div>
@@ -1450,7 +1456,7 @@ export default function AdminQuestionEditor() {
                     Load more questions
                   </button>
                 )}
-              </section>
+              </section></details>
             )}
 
             {(topicId && (!questionId || selectedQuestion)) && (
@@ -1669,6 +1675,17 @@ export default function AdminQuestionEditor() {
                     <ul>{validationErrors.map((message) => <li key={message}>{message}</li>)}</ul>
                   </div>
                 )}
+                <details className="qb-preview">
+                  <summary>Student preview</summary>
+                  <p>{content.stem || "Your question will appear here."}</p>
+                  <ol type="A">{content.options.map((option,i)=>
+                    <li key={i}>{option.text || "Answer "+(i+1)}</li>)}</ol>
+                  <details><summary>Reveal answers and explanations</summary>
+                    {content.options.map((option,i)=><p key={i}>
+                      <strong>{option.key} · {option.correct ? "Correct" : "Incorrect"}</strong> {option.explanation}
+                    </p>)}
+                  </details>
+                </details>
                 <form
                   className="protected-editor-form"
                   aria-busy={saving || revisionLoading}
@@ -1838,11 +1855,7 @@ export default function AdminQuestionEditor() {
           <div className="form-errors" role="alert">{error}</div>
         )}
         {status && <p className="protected-editor-status" role="status" aria-live="polite">{status}</p>}
-        <footer className="protected-editor-footer">
-          <a href="/admin">Administration</a>
-          <span>Demo role controls do not apply to this protected route.</span>
-        </footer>
       </div>
-    </main>
+    </div>
   );
 }

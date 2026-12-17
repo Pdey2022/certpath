@@ -22,7 +22,7 @@ Object.defineProperties(globalThis, {
 
 const { cleanup, fireEvent, render, screen, waitFor } =
   await import("@testing-library/react");
-const { default: AdminQuestionEditor } =
+const { AdminQuestionEditor } =
   await import("./admin-question-editor");
 const originalFetch = globalThis.fetch;
 
@@ -225,8 +225,8 @@ test("renders a neutral shell and clearly explains a missing staff session", asy
   assert.ok(screen.getByRole("status").textContent?.includes("Checking the current staff session"));
   const alert = await screen.findByRole("alert");
   assert.match(alert.textContent ?? "", /session is missing, expired, or revoked/);
-  assert.equal(document.querySelector(".protected-demo-separation")?.textContent?.includes("do not grant access"), true);
-  assert.equal(document.querySelector(".protected-editor-header .brand")?.textContent, "CertPath");
+  assert.equal(screen.queryByLabelText("Question stem"), null);
+  assert.equal(screen.queryByLabelText("Certification"), null);
 });
 
 test("requires explicit latest-revision recovery when detail shows the question advanced after listing", async () => {
@@ -1191,4 +1191,40 @@ test("Learning scopes reports and simulates without exceeding published stock", 
   await screen.findByText(/Question 2 of 2 · Controls · hard/);
   fireEvent.click(screen.getByText("Simulate incorrect"));
   await screen.findByText("Preview complete");
+});
+
+test("bank opens the exact review revision without a topic selection", async () => {
+  const { MemoryRouter } = await import("react-router");
+  const { default: Bank } = await import("./admin-question-editor");
+  installEditorFetch({
+    questions: () => [],
+    revisions: () => [{id:"revision-1",revisionNumber:1,workflowState:"submitted",createdAt:100}],
+    detail: () => revision("revision-1",1,"Synthetic review stem","submitted"),
+  });
+  const fallback = globalThis.fetch;
+  const group = {certificationId:"cert-1",certification:"Synthetic exam",examVersionId:"version-1",
+    version:"Synthetic version",domainId:"domain-1",domain:"Risk",topicId:"topic-1",topic:"Example",
+    difficulty:"medium",workflowState:"submitted"};
+  let params = new URLSearchParams();
+  globalThis.fetch = async (input,init) => {
+    const url = new URL(String(input),browser.location.href);
+    if(url.pathname.endsWith("/capabilities"))return jsonResponse({role:"manager",capabilities:[]});
+    if(url.pathname.endsWith("/bank")){
+      params = url.searchParams;
+      return jsonResponse({items:[{...questionRow("question-1","TEST-KEY","revision-1",1),...group}],
+        nextCursor:null,groups:[{...group,count:1}]});
+    }
+    return fallback(input,init);
+  };
+  render(createElement(MemoryRouter,{initialEntries:["/admin/question-editor"]},createElement(Bank)));
+  await screen.findByText("TEST-KEY");
+  assert.equal(screen.queryByRole("link",{name:"Payments"}),null);
+  fireEvent.change(screen.getByLabelText(/Search by ID/),{target:{value:"TEST-KEY"}});
+  fireEvent.click(screen.getByRole("button",{name:"Search"}));
+  await waitFor(()=>assert.equal(params.get("search"),"TEST-KEY"));
+  fireEvent.click(screen.getByRole("button",{name:"Review queue"}));
+  await waitFor(()=>assert.equal(params.get("workflowState"),"submitted"));
+  fireEvent.click(await screen.findByRole("button",{name:"Open TEST-KEY"}));
+  await waitFor(()=>assert.equal((screen.getByLabelText("Question stem") as HTMLTextAreaElement).value,"Synthetic review stem"));
+  assert.ok(screen.getByText("Student preview"));
 });
