@@ -1,3 +1,5 @@
+import { useState } from "react";
+import { Icon } from "../routes/operations-overview";
 import { Link, NavLink } from "react-router";
 
 export interface WorkspaceLink {
@@ -16,42 +18,84 @@ export function WorkspaceShell({
   links: WorkspaceLink[];
   children: React.ReactNode;
 }) {
+  const [mobile, expand] = useState(false);
+  const [compact, collapse] = useState(false);
+  const learner = mobileNavigation === "learner";
+  const live =
+    learner &&
+    (!links.length || links.some((link) => link.to === "/app/practice/live"));
+  const menu = live
+    ? [
+        { label: "Dashboard", to: "/app/home" },
+        { label: "Practice", to: "/app/practice/live" },
+        { label: "Timed mock", to: "/app/mock/live" },
+        { label: "Adaptive · Pro", to: "/app/adaptive/live" },
+        { label: "Practice demo", to: "/app/practice" },
+      ]
+    : links;
   return (
-    <div className="workspace">
+    <div
+      className={
+        "od-shell cp-workspace" +
+        (mobile ? " od-expanded" : "") +
+        (compact ? " od-compact" : "")
+      }
+      onKeyDown={(e) => {
+        if (e.key === "Escape") expand(false);
+      }}
+    >
       <a className="skip-link" href="#workspace-main">
         Skip to workspace
       </a>
-      <header className="workspace-header">
-        <Link className="brand" to="/">
-          CertPath
-        </Link>
-        <p className="workspace-title">{title}</p>
-      </header>
-      <div className="workspace-layout">
-        <aside className="workspace-sidebar" aria-label={`${title} navigation`}>
-          <nav className="workspace-nav" aria-label={`${title} sections`}>
-            {links.map((link) => (
-              <NavLink key={link.to} to={link.to} end>
-                {link.label}
-              </NavLink>
-            ))}
-          </nav>
-        </aside>
-        <nav
-          className={`workspace-nav workspace-nav-mobile workspace-nav-mobile--${mobileNavigation}`}
-          aria-label={
-            mobileNavigation === "admin"
-              ? `${title} sections, scroll horizontally for more`
-              : `${title} sections`
-          }
-        >
-          {links.map((link) => (
-            <NavLink key={link.to} to={link.to} end>
-              {link.label}
+      <aside className="od-side" aria-label={title + " navigation"}>
+        <div className="od-brand">
+          <Icon i={11} />
+          <span>CertPath</span>
+        </div>
+        <nav id="cp-menu" aria-label={title + " sections"}>
+          {menu.map((link, i) => (
+            <NavLink
+              key={link.to}
+              to={link.to}
+              end
+              title={link.label}
+              aria-label={link.label}
+              onClick={() => expand(false)}
+            >
+              <Icon i={[0, 12, 13, 4, 5][i] ?? 2} />
+              <span>{link.label}</span>
             </NavLink>
           ))}
         </nav>
-        <main id="workspace-main" className="workspace-content">
+        <Link className="od-sidefoot" to="/" aria-label="CertPath home">
+          <Icon i={8} />
+          <span>CertPath home</span>
+        </Link>
+      </aside>
+      <div className="od-body">
+        <header className="od-top">
+          <button
+            className="od-mobile"
+            aria-label="Toggle navigation"
+            aria-controls="cp-menu"
+            aria-expanded={mobile}
+            onClick={() => expand(!mobile)}
+          >
+            <Icon i={6} />
+          </button>
+          <button
+            className="od-desktop"
+            aria-label="Toggle sidebar"
+            aria-controls="cp-menu"
+            aria-expanded={!compact}
+            onClick={() => collapse(!compact)}
+          >
+            <Icon i={6} />
+          </button>
+          <strong>{title}</strong>
+          <span className="od-role">{live ? "Student" : "Preview"}</span>
+        </header>
+        <main id="workspace-main" className="cp-content">
           {children}
         </main>
       </div>
