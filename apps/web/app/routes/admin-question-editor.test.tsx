@@ -1352,3 +1352,40 @@ test("commercial settings reject invalid windows and excessive sample allowances
  fireEvent.change(screen.getByLabelText(/Closes/),{target:{value:"2027-03-01T12:00"}})
  assert.equal(save.disabled,true)
 })
+
+test("staff directory keeps filters and prevents empty or self-directed actions",async()=>{
+ const member={id:"staff-one",title:"m***@e***.test",status:"manager",detail:"staff-one",at:1000,assigned:["exam"],editable:true,staff:{role:"manager",state:"active",mfa:"pending",joined:10,lastSession:null,sessions:0,self:false}}
+ const queries:Record<string,unknown>[]=[]
+ const changes:unknown[]=[]
+ globalThis.fetch=async(input,init)=>{
+ const path=String(input)
+ if(path.endsWith("/capabilities"))return jsonResponse({role:"global_admin",capabilities:["staff.manage","commerce.read"]})
+ if(path.endsWith("/csrf"))return jsonResponse({csrfToken:"v1."+"A".repeat(43)})
+ const body=JSON.parse(String(init?.body))
+ if(path.endsWith("/tools/change")){changes.push(body);member.assigned=[];return jsonResponse({applied:true})}
+ queries.push(body)
+ return jsonResponse({rows:[member],staffTotals:{total:3,admins:1,managers:1,inactive:1,matched:1},more:false,exams:[{id:"exam",name:"CISSP"}]})
+ }
+ workspace("/admin/staff")
+ fireEvent.click(await screen.findByRole("button",{name:/Active Managers/}))
+ fireEvent.click(await screen.findByRole("button",{name:/View profile/}))
+ await screen.findByText("All available certifications are assigned.")
+ assert.equal(screen.queryByText("Assign exam"),null)
+ assert.equal(screen.queryByText("End sessions"),null)
+ fireEvent.click(screen.getByText("Remove exam"))
+ await screen.findByText(/without any assigned exams/)
+ fireEvent.change(screen.getByLabelText(/Certification/),{target:{value:"exam"}})
+ fireEvent.change(screen.getByLabelText(/Reason/),{target:{value:"staffing"}})
+ fireEvent.click(screen.getByText("Confirm removal"))
+ await screen.findByText(/Exam access updated/)
+ assert.deepEqual(changes,[{action:"unassign",target:"staff-one",examId:"exam",reason:"staffing"}])
+ fireEvent.click(screen.getByText(/← Staff directory/))
+ await screen.findByRole("button",{name:/View profile/})
+ assert.deepEqual(queries.at(-1)?.staff,{role:"manager",state:"active"})
+ member.staff.self=true
+ member.staff.sessions=1
+ fireEvent.click(screen.getByRole("button",{name:/View profile/}))
+ await screen.findByText(/Use Sign out/)
+ assert.equal(screen.queryByText("End sessions"),null)
+ assert.equal(screen.queryByText("Assign exam"),null)
+})
