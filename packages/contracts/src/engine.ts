@@ -110,3 +110,103 @@ export function quotas(weights: Weight[], count: number) {
   );
   return weights.map((w, i) => ({ domain: w.domainId, needed: counts[i]! }));
 }
+
+export const launchRequest = z
+  .object({
+    settings: engineSettings,
+    blueprintRevision: int,
+    accuracy: int.max(100),
+  })
+  .strict();
+export type LaunchRequest = z.infer<typeof launchRequest>;
+export const engineUpdate = engineSettings.extend({
+  activation: z
+    .object({ confirmed: z.literal(true), blueprintRevision: int })
+    .strict()
+    .optional(),
+});
+export const launchReport = z.object({
+  runs: z.array(
+    z.object({
+      mode,
+      score: int.max(100),
+      correct: int,
+      sequence: z.array(
+        z.object({ domain: z.string(), difficulty: z.string() }),
+      ),
+      sample: z.object({
+        stem: z.string(),
+        options: z.array(
+          z.object({
+            key: z.string(),
+            text: z.string(),
+            correct: z.boolean(),
+            explanation: z.string().nullable(),
+          }),
+        ),
+      }),
+    }),
+  ),
+});
+export type LaunchReport = z.infer<typeof launchReport>;
+export function launchChecks(
+  settings: Settings,
+  domains: {
+    itemId: string;
+    title: string;
+    published: number;
+    easy: number;
+    medium: number;
+    hard: number;
+  }[],
+  weights: Weight[],
+) {
+  const total = domains.reduce((n, d) => n + d.published, 0);
+  const valid =
+    !!domains.length &&
+    weights.length === domains.length &&
+    weights.reduce((n, w) => n + w.points, 0) === 10000 &&
+    domains.every((d) =>
+      weights.some((w) => w.domainId === d.itemId && w.points > 0),
+    );
+  const targets =
+    settings.weighted && valid ? quotas(weights, settings.count) : [];
+  const rows = domains.map((d) => ({
+    ...d,
+    needed: targets.find((t) => t.domain === d.itemId)?.needed,
+  }));
+  const blockers: string[] = [],
+    warnings: string[] = [];
+  if (!engineSettings.safeParse(settings).success)
+    blockers.push("Check question count, duration and thresholds.");
+  if (total < settings.count)
+    blockers.push(
+      "Publish " +
+        (settings.count - total) +
+        " more questions or reduce exam length.",
+    );
+  if (settings.weighted && !valid)
+    blockers.push("Save weights totalling 100% for every domain in Blueprint.");
+  for (const d of rows) {
+    if (d.needed !== undefined && d.needed > d.published)
+      blockers.push(
+        d.title +
+          " needs " +
+          (d.needed - d.published) +
+          " more published questions.",
+      );
+    if (d.needed === 0)
+      warnings.push(d.title + " receives no questions at this length.");
+    else if (!d.published && !settings.weighted)
+      warnings.push(d.title + " has no published questions.");
+    else if (
+      settings.adaptive &&
+      d.published &&
+      (!d.easy || !d.medium || !d.hard)
+    )
+      warnings.push(d.title + " has limited adaptive difficulty coverage.");
+  }
+  if (settings.readiness < settings.benchmark)
+    warnings.push("Readiness is below the practice benchmark.");
+  return { total, rows, blockers, warnings, valid };
+}

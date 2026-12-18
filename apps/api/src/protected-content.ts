@@ -1,5 +1,5 @@
-import {engineSettings} from "@certpath/contracts";
-import {readEngine, saveEngine} from "./security/blueprints.ts";
+import {engineSettings,engineUpdate,launchRequest,launchReport} from "@certpath/contracts";
+import {readEngine, saveEngine,previewEngine} from "./security/blueprints.ts";
 import {blueprintChangeSchema,blueprintResponseSchema} from "@certpath/contracts";
 import {readBlueprint,saveBlueprint} from "./security/blueprints.ts";
 import {examCatalogueSchema,examProfileSchema} from "@certpath/contracts";
@@ -610,6 +610,25 @@ protectedApi.on(["GET","POST"],"/certifications/:certificationId/exam-versions/:
   return context.json(createdIdResponseSchema.parse({id:version}));
 });
 
+protectedApi.post("/certifications/:certificationId/exam-versions/:examVersionId/engine/preview",async context=>{
+  const cert=validPathId(context,context.req.param("certificationId"));
+  const version=validPathId(context,context.req.param("examVersionId"));
+  if(cert instanceof Response)return cert;
+  if(version instanceof Response)return version;
+  const {tokenDigest,configuration:{policy}}=context.get("principal");
+  const now=Date.now();
+  const actor=await authorizeGlobalAdmin(context.env.DB,tokenDigest,now,policy);
+  if(!actor.allowed)return contentError(context,actor.reason);
+  const scope={cert,version,actor:actor.userId,now,token:tokenDigest,policy};
+  const denied=await mutationProtection(context);
+  if(denied)return denied;
+  const input=await readJsonBody(context,launchRequest,65536);
+  if("response" in input)return input.response;
+  const result=await previewEngine(context.env.DB,scope,input.value);
+  if(!result)return contentError(context,"conflict");
+  return context.json(launchReport.parse(result));
+});
+
 protectedApi.on(["GET","POST"],"/certifications/:certificationId/exam-versions/:examVersionId/engine",async context=>{
   const cert=validPathId(context,context.req.param("certificationId"));
   const version=validPathId(context,context.req.param("examVersionId"));
@@ -627,7 +646,7 @@ protectedApi.on(["GET","POST"],"/certifications/:certificationId/exam-versions/:
   }
   const denied=await mutationProtection(context);
   if(denied)return denied;
-  const change=await readJsonBody(context,engineSettings,65536);
+  const change=await readJsonBody(context,engineUpdate,65536);
   if("response" in change)return change.response;
   const applied=await saveEngine(context.env.DB,scope,change.value);
   if(!applied)return contentError(context,"conflict");

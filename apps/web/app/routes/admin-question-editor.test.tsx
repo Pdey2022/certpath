@@ -1297,3 +1297,33 @@ test("an empty blueprint topic scopes the bank and new draft to authorised selec
   assert.equal((screen.getByLabelText("Topic") as unknown as HTMLSelectElement).value,"topic-1");
   assert.equal((screen.getByLabelText("Exam version") as unknown as HTMLSelectElement).value,"version-1");
 });
+
+test("full exam activation requires a fresh simulation after edits", async()=>{
+ const entry={certificationId:"cert-1",versionId:null,code:"demo",title:"Example certification",
+ description:"",provider:"",stage:"draft",updated:100,reference:"",revision:0,domains:1,
+ published:2,questions:2,effectiveFrom:null,effectiveUntil:null};
+ const settings={revision:0,count:2,minutes:60,weighted:false,adaptive:false,enabled:false,backtrack:true,review:true,benchmark:70,readiness:80,attempts:2};
+ const writes:string[]=[];
+ globalThis.fetch=async(input,init)=>{
+ const path=String(input);
+ if(path.endsWith("/capabilities"))return jsonResponse({role:"global_admin",capabilities:["commerce.read"]});
+ if(path.endsWith("/csrf"))return jsonResponse({csrfToken:"v1."+"A".repeat(43)});
+ if(init?.method==="POST")writes.push(path);
+ if(path.endsWith("/engine"))return jsonResponse(settings);
+ if(path.endsWith("/blueprint"))return jsonResponse({revision:0,target:null,weights:[],items:[{itemId:"domain",title:"Synthetic",meaning:"Example",order:1,code:"D1",parentId:null,revision:0,questions:2,published:2,easy:1,medium:1,hard:0}]});
+ if(path.endsWith("/preview"))return jsonResponse({runs:[{mode:"fixed",score:100,correct:2,sequence:[{domain:"domain",difficulty:"medium"},{domain:"domain",difficulty:"easy"}],sample:{stem:"Sample question",options:[{key:"A",text:"Sample answer",correct:true,explanation:"Reason"}]}}]});
+ return jsonResponse({entries:[entry,{...entry,versionId:"version-1",code:"v1",title:"Sample version"}]});
+ };
+ workspace("/admin/exams");
+ fireEvent.click(await screen.findByRole("button",{name:"Manage demo"}));
+ fireEvent.click(await screen.findByRole("button",{name:"Exam settings for Sample version"}));
+ const enable=await screen.findByRole("button",{name:"Enable full exams"}) as HTMLButtonElement;
+ assert.equal(enable.disabled,true);
+ fireEvent.click(screen.getByText("Run simulation"));
+ await screen.findByText("Simulation complete");
+ assert.equal(enable.disabled,false);
+ fireEvent.change(screen.getByLabelText("Minutes"),{target:{value:"90"}});
+ assert.equal(enable.disabled,true);
+ assert.equal(writes.length,1);
+ assert.ok(writes[0]?.endsWith("/engine/preview"));
+});
