@@ -1,3 +1,4 @@
+import { certificationGroups } from "../components/certification-groups";
 import { useLocation } from "react-router";
 import { useEffect, useState, type ReactNode } from "react";
 import {
@@ -94,9 +95,11 @@ export function QuestionBank({
     row: BankRow | undefined,
     csv: boolean,
     scope: Record<string, string>,
+    onDirty: (value: boolean) => void,
   ) => ReactNode;
 }) {
   const [view, setView] = useState<View>("Question bank");
+  const [csvDirty, setCsvDirty] = useState(false);
   const [row, open] = useState<BankRow>();
   const location = useLocation();
   const [filtersSet, setFilters] = useState<Record<string, string>>(() => {
@@ -159,13 +162,16 @@ export function QuestionBank({
     page("");
   }
   function navigate(target: View) {
+    if (view === "Import / export" && target === view) return;
     if (
       editing &&
+      (view !== "Import / export" || csvDirty) &&
       !window.confirm(
         "Leave this workspace? Unsaved changes and import previews will be lost.",
       )
     )
       return;
+    setCsvDirty(false);
     open(undefined);
     setView(target);
     page("");
@@ -221,7 +227,7 @@ export function QuestionBank({
             </div>
           )}
           <div key={row?.id ?? view}>
-            {editor(row, view === "Import / export", filtersSet)}
+            {editor(row, view === "Import / export", filtersSet, setCsvDirty)}
           </div>
         </>
       ) : (
@@ -343,11 +349,17 @@ export function QuestionBank({
                         }}
                       >
                         <option value="">All</option>
-                        {Array.from(options, ([id, name]) => (
-                          <option key={id} value={id}>
-                            {index >= 4 ? (labels[name] ?? name) : name}
-                          </option>
-                        ))}
+                        {certificationGroups(
+                          Array.from(options),
+                          (x) => x[1],
+                          ([id, name]) => (
+                            <option key={id} value={id}>
+                              {index >= 4 ? (labels[name] ?? name) : name}
+                            </option>
+                          ),
+                          false,
+                          index === 0,
+                        )}
                       </select>
                     </label>
                   );

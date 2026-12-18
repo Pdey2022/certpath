@@ -1,3 +1,4 @@
+import { certificationGroups } from "../components/certification-groups";
 import { useState, useEffect } from "react";
 import {
   listCertifications,
@@ -68,11 +69,17 @@ function Picker({
         {cert ? "Exam version" : "Certification"}
         <select defaultValue="" onChange={(e) => choose(e.target.value)}>
           <option value="">{status}</option>
-          {options.map((x) => (
-            <option key={x.id} value={x.id}>
-              {x.label}
-            </option>
-          ))}
+          {certificationGroups(
+            options,
+            (x) => x.label,
+            (x) => (
+              <option key={x.id} value={x.id}>
+                {x.label}
+              </option>
+            ),
+            false,
+            !cert,
+          )}
         </select>
       </label>
       {next && (

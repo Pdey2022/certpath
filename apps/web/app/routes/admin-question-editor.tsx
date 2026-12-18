@@ -1,3 +1,4 @@
+import {certificationGroups,isFixture} from "../components/certification-groups"
 import Operations from "./operations";
 import { QuestionBank } from "../components/question-bank";
 import type { BankRow } from "../lib/admin-question-editor-api";
@@ -123,11 +124,11 @@ export function meta(_: Route.MetaArgs) {
 
 export default function BankRoute() {
   return <Operations>
-    <QuestionBank editor={(initial,csv,preset)=><AdminQuestionEditor initial={initial} csv={csv} preset={preset} />} />
+    <QuestionBank editor={(initial,csv,preset,onDirty)=><AdminQuestionEditor onDirty={onDirty} initial={initial} csv={csv} preset={preset} />} />
   </Operations>;
 }
 
-export function AdminQuestionEditor({initial, csv=false,preset}: {initial?: BankRow; csv?: boolean;preset?:Record<string,string>} = {}) {
+export function AdminQuestionEditor({initial, csv=false,preset,onDirty}: {onDirty?:(value:boolean)=>void;initial?: BankRow; csv?: boolean;preset?:Record<string,string>} = {}) {
   const [loading, setLoading] = useState(true);
   const [certifications, setCertifications] = useState<Page<Certification>>(emptyPage);
   const [versions, setVersions] = useState<Page<ExamVersion>>(emptyPage);
@@ -792,7 +793,7 @@ export function AdminQuestionEditor({initial, csv=false,preset}: {initial?: Bank
           nextCursor: page.nextCursor,
         });
         await chooseQuestion(createdQuestion);
-        setStatus("Draft created. It is not published or visible to learners.");
+        setStatus("Draft created. It is not published or visible to students.");
       }
       setValidationErrors([]);
     } catch (cause) {
@@ -1331,7 +1332,7 @@ export function AdminQuestionEditor({initial, csv=false,preset}: {initial?: Bank
                   onChange={(event) => void selectCertification(event.target.value)}
                 >
                   <option value="">Select an authorised certification</option>
-                  {certifications.items.map((certification) => (
+                  {certificationGroups(certifications.items,c=>isFixture(c.slug)?c.slug:c.displayName,(certification) => (
                     <option key={certification.id} value={certification.id}>
                       {certification.displayName} ({certification.slug})
                     </option>
@@ -1425,7 +1426,7 @@ export function AdminQuestionEditor({initial, csv=false,preset}: {initial?: Bank
             </section>}
 
             {csv && certifications.items.length > 0 && (
-              <ProtectedCsvTools
+              <ProtectedCsvTools onDirty={onDirty}
                 certificationId={certificationId}
                 certificationName={
                   certifications.items.find((item) => item.id === certificationId)?.displayName ?? ""

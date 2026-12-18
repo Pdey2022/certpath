@@ -175,11 +175,13 @@ function describeIssue(issue: { path: string; code: string }): string {
 }
 
 export function ProtectedCsvTools({
+  onDirty,
   certificationId,
   certificationName,
   examVersionId,
   examVersionName,
 }: {
+  onDirty?: ((value:boolean)=>void)|undefined;
   certificationId: string;
   certificationName: string;
   examVersionId: string;
@@ -200,6 +202,8 @@ export function ProtectedCsvTools({
   const [hasMoreExport, setHasMoreExport] = useState(false);
   const [error, setError] = useState("");
   const [status, setStatus] = useState("");
+  const dirty = !!pendingConfirmation || !!preview || previewBusy || (!!file && !confirmed)
+  useEffect(()=>{onDirty?.(dirty);return ()=>onDirty?.(false)},[dirty,onDirty])
   const fileInput = useRef<HTMLInputElement>(null);
   const previewRequest = useRef(0);
   const templateRequest = useRef(0);
@@ -414,7 +418,7 @@ export function ProtectedCsvTools({
         setPreview(null);
         setPreviewSummary(null);
         setPreviewIssues([]);
-        setError("This preview expired or is no longer available. Preview the file again under its authorized exam scope.");
+        setError("This preview expired or is no longer available. Preview the file again under its authorised exam scope.");
       } else {
         updatePendingConfirmation({ ...pending, state: "unknown" });
         setError("The confirmation outcome is still unknown. Retry using the retained original preview ID and exam scope.");
@@ -458,9 +462,7 @@ export function ProtectedCsvTools({
       <div className="protected-editor-section-heading">
         <div>
           <h2 id="protected-csv-tools-title">CSV import and export</h2>
-          <p>
-            {certificationName} · {examVersionName}
-          </p>
+          {certificationName && <p>{[certificationName,examVersionName].filter(Boolean).join(" · ")}</p>}
         </div>
       </div>
       {pendingConfirmation && (
@@ -488,7 +490,7 @@ export function ProtectedCsvTools({
         </div>
       )}
       {!certificationId || !examVersionId ? (
-        <p>Select an authorized certification and exam version to preview or export CSV content.</p>
+        <p>Choose a certification and exam version above to continue.</p>
       ) : (
       <div className="protected-csv-tools-grid">
         <section aria-labelledby="protected-csv-import-title">

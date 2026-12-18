@@ -1,3 +1,4 @@
+import { certificationGroups } from "../components/certification-groups";
 import { useState } from "react";
 import type { ToolPage } from "@certpath/contracts";
 type Props = {
@@ -307,26 +308,31 @@ export function StaffLifecycle({
                 {role === "manager" ? (
                   <>
                     <p>
-                      Managers can support all learners. Choose the
+                      Managers can support all students. Choose the
                       certifications they can edit.
                     </p>
                     <div className="sa-checks">
-                      {exams.map((e) => (
-                        <label key={e.id}>
-                          <input
-                            type="checkbox"
-                            checked={ids.includes(e.id)}
-                            onChange={(v) =>
-                              select(
-                                v.target.checked
-                                  ? [...ids, e.id]
-                                  : ids.filter((i) => i !== e.id),
-                              )
-                            }
-                          />
-                          {e.name}
-                        </label>
-                      ))}
+                      {certificationGroups(
+                        exams,
+                        (e) => e.name,
+                        (e) => (
+                          <label key={e.id}>
+                            <input
+                              type="checkbox"
+                              checked={ids.includes(e.id)}
+                              onChange={(v) =>
+                                select(
+                                  v.target.checked
+                                    ? [...ids, e.id]
+                                    : ids.filter((i) => i !== e.id),
+                                )
+                              }
+                            />
+                            {e.name}
+                          </label>
+                        ),
+                        true,
+                      )}
                     </div>
                     <p>{names(ids)}</p>
                   </>
@@ -381,7 +387,7 @@ export function StaffLifecycle({
                     Restore{" "}
                     {info?.role === "global_admin"
                       ? "full Global Admin access"
-                      : "Manager access with support for all learners and exam editing for " +
+                      : "Manager access with support for all students and exam editing for " +
                         names(row?.assigned ?? [])}
                     .
                   </p>

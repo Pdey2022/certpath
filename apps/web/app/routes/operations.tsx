@@ -1,3 +1,4 @@
+import {staffRedirect} from "../lib/staff-return"
 import StaffDirectory from "../components/staff-directory";
 import ExamManagement from "./exam-management";
 import { Learning } from "./operations-learning";
@@ -638,7 +639,7 @@ export default function Operations({ children }: { children?: React.ReactNode } 
           </div>
           {problem ? (
             <p role="alert">
-              {problem} <a href="/admin/sign-in">Staff sign-in</a>
+              {problem} <a href={staffRedirect("/admin/sign-in",pathname)}>Staff sign-in</a>
             </p>
           ) : !staff ? (
             <p role="status">Checking staff access…</p>

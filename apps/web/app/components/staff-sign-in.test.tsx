@@ -125,3 +125,16 @@ test("shows a generic message for rejected credentials", async () => {
   await screen.findByText("Email or password is incorrect.");
   assert.equal(screen.queryByText("Second factor stub"), null);
 });
+
+test("staff return keeps known pages and question scope through password and MFA only", async()=>{
+ const {staffRedirect,afterAuthentication,destination}=await import("../lib/staff-return")
+ for(const value of ["https://example.test/admin/staff","//example.test","/admin/sign-in","/admin/../staff","/admin/staff%2fother"])assert.equal(destination(value),"/admin")
+ const start=staffRedirect("/admin/sign-in","/admin/staff?email=private")
+ assert.equal(start,"/admin/sign-in?returnTo=%2Fadmin%2Fstaff")
+ const query=(path:string)=>new URL(path,"https://example.test").search
+ assert.equal(afterAuthentication("/admin",query(start)),"/admin/staff")
+ const mfa=afterAuthentication("/admin/mfa/verify",query(start))
+ assert.equal(afterAuthentication("/admin/question-editor",query(mfa)),"/admin/staff")
+ assert.equal(afterAuthentication("/admin/question-editor",""),"/admin/question-editor")
+ assert.equal(destination("/admin/question-editor?certificationId=cert-a&examVersionId=v1&search=private"),"/admin/question-editor?certificationId=cert-a&examVersionId=v1")
+})
