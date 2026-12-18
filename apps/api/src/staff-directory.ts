@@ -92,12 +92,12 @@ export async function staffDirectory(
       filtered +
         `
  SELECT p.*,c.email,(SELECT ${accessRevision} FROM staff_roles s WHERE s.user_id=p.id) revision,
- (SELECT json_group_array(a.certification_id) FROM manager_certification_assignments a WHERE a.manager_user_id=p.id AND a.active=1 AND p.role='manager' AND p.state='active') assignments,
+ (SELECT json_group_array(a.certification_id) FROM manager_certification_assignments a WHERE a.manager_user_id=p.id AND a.active=1 AND p.role='manager' AND (p.state='active' OR (p.state='inactive' AND ?=1))) assignments,
  (SELECT max(created_at) FROM app_sessions WHERE user_id=p.id) lastSession,
  (SELECT count(*) FROM app_sessions WHERE user_id=p.id AND revoked_at IS NULL AND expires_at>?) sessions
  FROM matches p LEFT JOIN staff_password_credentials c ON c.user_id=p.id WHERE ${guard.sql} ORDER BY p.at DESC,p.id LIMIT 21 OFFSET ?`,
     )
-    .bind(...values, now, ...guard.values, (q.page - 1) * 20)
+    .bind(...values, f.member?1:0, now, ...guard.values, (q.page - 1) * 20)
     .all<{
       id: string;
       email: string | null;

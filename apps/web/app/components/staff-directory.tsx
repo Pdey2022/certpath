@@ -1,3 +1,4 @@
+import { StaffLifecycle } from "./staff-lifecycle";
 import { StaffAccessEditor } from "./staff-access-editor";
 import { useEffect, useRef, useState } from "react";
 import {
@@ -150,6 +151,11 @@ export default function StaffDirectory({ request }: { request: Requester }) {
   const f = draft.staff;
   return (
     <div className="sd">
+      <StaffLifecycle
+        request={request}
+        exams={page.exams}
+        refresh={() => reload((n) => n + 1)}
+      />
       <div className="od-metrics">
         {metrics.map(([key, label, icon, staff]) => (
           <button
@@ -535,6 +541,19 @@ function Profile({
           </form>
         )}
       </section>
+      {!action && (
+        <section className="od-box ot-panel">
+          <h2>Account and security</h2>
+          <StaffLifecycle
+            row={row}
+            exams={exams}
+            request={request}
+            refresh={() =>
+              saved("Account updated. Review the latest activity for details.")
+            }
+          />
+        </section>
+      )}
     </div>
   );
 }

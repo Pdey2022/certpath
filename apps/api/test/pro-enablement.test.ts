@@ -1031,3 +1031,41 @@ it("atomically reviews staff scope and role changes, protects admins and rejects
  const events=await database.prepare("SELECT action FROM audit_events WHERE subject_id=? AND actor_user_id=?").bind(manager.userId,admin.userId).all<{action:string}>()
  expect(events.results.map(e=>e.action)).toEqual(expect.arrayContaining(["staff_scope_changed","staff_promoted_to_global_admin","staff_demoted_to_manager","manager_assignment_granted","manager_assignment_revoked"]))
 })
+
+it("staff lifecycle replaces, redeems and revokes private links and restores suspended roles",{timeout:30000},async()=>{
+ const {lifecycle,redeemStaff}=await import("../src/staff-lifecycle.ts")
+ const admin=await staffActor("global_admin")
+ const actor={userId:admin.userId,tokenDigest:await digestFor(admin),role:"global_admin" as const}
+ const run=(x:import("@certpath/contracts").Lifecycle)=>lifecycle(database,actor,staffPolicy,clock,x)
+ const email="new-staff@example.test",password=crypto.randomUUID()
+ const exam=(await createContentScope(database)).certificationId
+ const invite={action:"invite",email,role:"manager",exams:[exam],confirmed:true} as const
+ const issue=()=>run({...invite,exams:[exam]})
+ const first=await issue() as {token:string}
+ expect(first.token).toHaveLength(43)
+ expect(await issue()).toBeNull()
+ const pending=async()=>((await run({action:"pending"})) as {rows:{id:string}[]}).rows[0]!.id
+ const next=await run({action:"replace",id:await pending(),confirmed:true}) as {token:string}
+ const redeem=(token:string,time=clock)=>redeemStaff(database,time,{token,email,password})
+ expect(await redeem(first.token)).toBe(false)
+ expect(await redeem(next.token,clock+86400000)).toBe(false)
+ expect(await redeem(next.token)).toBe(true)
+ expect(await redeem(next.token)).toBe(false)
+ const target=(await database.prepare("SELECT user_id FROM staff_password_credentials WHERE email=?").bind(email).first<{user_id:string}>())!.user_id
+ const {staffDirectory}=await import("../src/staff-directory.ts")
+ const profile=async()=> (await staffDirectory(database,{view:"Staff",staff:{member:target},search:"",page:1},clock,actor,staffPolicy)).rows[0]!
+ expect((await profile()).assigned).toEqual([exam])
+ const act=async(action:"suspend"|"reactivate"|"reset")=>run({action,target,revision:(await profile()).staff!.revision!,confirmed:true})
+ const reset=await act("reset") as {token:string}
+ expect(await redeem(reset.token)).toBe(true)
+ const other=await act("reset") as {token:string}
+ await run({action:"revoke",id:await pending(),confirmed:true})
+ expect(await redeem(other.token)).toBe(false)
+ const last=await act("reset") as {token:string}
+ await act("suspend")
+ expect((await profile()).staff?.state).toBe("inactive")
+ expect(await redeem(last.token)).toBe(false)
+ await act("reactivate")
+ expect((await profile()).assigned).toEqual([exam])
+ expect(JSON.stringify(await run({action:"activity",target}))).toContain("staff_reactivated")
+})
