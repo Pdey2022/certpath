@@ -1,3 +1,4 @@
+import { isFixture } from "../components/certification-groups";
 import SalesPanel from "../components/exam-sales";
 import ExamSettings from "../components/exam-settings";
 import ExamBlueprint from "../components/exam-blueprint";
@@ -255,9 +256,9 @@ function ExamForm({
 export default function ExamManagement() {
   const [entries, setEntries] = useState<ExamRecord[]>([]);
   const [selected, select] = useState("");
-  const [blueprint,showBlueprint]=useState<ExamRecord>();
-  const [engine,showEngine]=useState<ExamRecord>();
-  const [sales,showSales]=useState(false);
+  const [blueprint, showBlueprint] = useState<ExamRecord>();
+  const [engine, showEngine] = useState<ExamRecord>();
+  const [sales, showSales] = useState(false);
   const [mode, edit] = useState<FormMode>();
   const [query, search] = useState("");
   const [stage, filter] = useState("");
@@ -284,13 +285,20 @@ export default function ExamManagement() {
   const exams = entries.filter((x) => !x.versionId);
   const versions = entries.filter((x) => x.versionId);
   const cert = exams.find((x) => x.certificationId === selected);
-  const visible = exams.filter(
-    (x) =>
-      (!stage || stage === x.stage) &&
-      [x.code, x.title, x.provider].some((t) =>
-        t.toLowerCase().includes(query.trim().toLowerCase()),
-      ),
-  );
+  const [kind, setKind] = useState("");
+  const testExam = (x: (typeof exams)[number]) =>
+    isFixture(x.code) || isFixture(x.title);
+  const visible = exams
+    .filter(
+      (x) =>
+        (!kind || (kind === "test") === testExam(x)) &&
+        (!stage || stage === x.stage) &&
+        [x.code, x.title, x.provider].some((t) =>
+          t.toLowerCase().includes(query.trim().toLowerCase()),
+        ),
+    )
+    .sort((a, b) => Number(testExam(a)) - Number(testExam(b)));
+  const visibleIds = new Set(visible.map((x) => x.certificationId));
   const editions = versions.filter((x) => x.certificationId === selected);
   function open(form: FormMode) {
     notify("");
@@ -304,9 +312,34 @@ export default function ExamManagement() {
         <button onClick={() => refresh(tick + 1)}>Try again</button>
       </p>
     );
-  if(sales&&cert)return <SalesPanel cert={cert} versions={editions} back={()=>showSales(false)}/>;
-  if(engine&&cert)return <ExamSettings cert={cert} version={engine} back={()=>showEngine(undefined)} />;
-  if(blueprint&&cert)return <ExamBlueprint cert={cert} version={blueprint} back={()=>{showBlueprint(undefined);notify("");refresh(n=>n+1);}}/>;
+  if (sales && cert)
+    return (
+      <SalesPanel
+        cert={cert}
+        versions={editions}
+        back={() => showSales(false)}
+      />
+    );
+  if (engine && cert)
+    return (
+      <ExamSettings
+        cert={cert}
+        version={engine}
+        back={() => showEngine(undefined)}
+      />
+    );
+  if (blueprint && cert)
+    return (
+      <ExamBlueprint
+        cert={cert}
+        version={blueprint}
+        back={() => {
+          showBlueprint(undefined);
+          notify("");
+          refresh((n) => n + 1);
+        }}
+      />
+    );
   if (mode)
     return (
       <ExamForm
@@ -343,14 +376,19 @@ export default function ExamManagement() {
           <section className="od-box">
             <div className="od-line">
               <h2>{cert.title}</h2>
-              <button className="button-secondary" onClick={()=>showSales(true)}>Plans and availability</button>
+              <button
+                className="button-secondary"
+                onClick={() => showSales(true)}
+              >
+                Plans and availability
+              </button>
               <button className="button-secondary" onClick={() => open(cert)}>
                 Edit certification
               </button>
             </div>
             <p>
               {cert.code.toUpperCase()} · {cert.provider || "Provider not set"}{" "}
-              · <span className="qb-state">{stages[cert.stage]}</span>
+              · <span className="qb-state">Profile · {stages[cert.stage]}</span>
             </p>
             {cert.description && <p>{cert.description}</p>}
             <p className="od-note">
@@ -379,7 +417,7 @@ export default function ExamManagement() {
               <article key={v.versionId} className="em-entry">
                 <div>
                   <strong>{v.title}</strong>{" "}
-                  <span className="qb-state">{stages[v.stage]}</span>
+                  <span className="qb-state">Version · {stages[v.stage]}</span>
                   <p>
                     {v.code} · {v.reference}
                   </p>
@@ -397,8 +435,22 @@ export default function ExamManagement() {
                     published · Profile revision {v.revision}
                   </small>
                 </div>
-                <button type="button" className="button-primary" aria-label={"Blueprint for "+v.title} onClick={()=>showBlueprint(v)}>Blueprint</button>
-                <button type="button" className="button-secondary" aria-label={"Exam settings for "+v.title} onClick={()=>showEngine(v)}>Exam settings</button>
+                <button
+                  type="button"
+                  className="button-primary"
+                  aria-label={"Blueprint for " + v.title}
+                  onClick={() => showBlueprint(v)}
+                >
+                  Blueprint
+                </button>
+                <button
+                  type="button"
+                  className="button-secondary"
+                  aria-label={"Exam settings for " + v.title}
+                  onClick={() => showEngine(v)}
+                >
+                  Exam settings
+                </button>
                 <button
                   className="button-secondary"
                   aria-label={"Edit version " + v.code}
@@ -414,16 +466,21 @@ export default function ExamManagement() {
         <>
           <div className="od-metrics">
             {[
-              ["Certifications", exams.length, 12],
-              ["Exam versions", versions.length, 2],
+              ["Certifications", visible.length, 12],
+              [
+                "Exam versions",
+                versions.filter((v) => visibleIds.has(v.certificationId))
+                  .length,
+                2,
+              ],
               [
                 "Draft profiles",
-                exams.filter((e) => e.stage === "draft").length,
+                visible.filter((e) => e.stage === "draft").length,
                 5,
               ],
               [
                 "Published questions",
-                exams.reduce((n, x) => n + x.published, 0),
+                visible.reduce((n, x) => n + x.published, 0),
                 4,
               ],
             ].map(([label, value, i]) => (
@@ -446,9 +503,9 @@ export default function ExamManagement() {
               </button>
             </div>
             <p>
-              Manage exam profiles and syllabuses. Editorial stages do not
-              change student availability. Existing records start with a draft
-              profile.
+              Profile stage tracks editorial readiness. Published counts show
+              questions in the question bank. Student access is managed
+              separately.
             </p>
             <div className="qb-nav">
               <input
@@ -458,6 +515,15 @@ export default function ExamManagement() {
                 value={query}
                 onChange={(e) => search(e.target.value)}
               />
+              <select
+                aria-label="Certification type"
+                value={kind}
+                onChange={(e) => setKind(e.target.value)}
+              >
+                <option value="">All certification types</option>
+                <option value="regular">Exclude test certifications</option>
+                <option value="test">Test certifications only</option>
+              </select>
               <select
                 aria-label="Filter editorial stage"
                 value={stage}
@@ -475,7 +541,10 @@ export default function ExamManagement() {
               <article key={x.certificationId} className="em-entry">
                 <div>
                   <strong>{x.title}</strong>{" "}
-                  <span className="qb-state">{stages[x.stage]}</span>
+                  <span className="qb-state">Profile · {stages[x.stage]}</span>{" "}
+                  {testExam(x) && (
+                    <span className="od-tag">Test certification</span>
+                  )}
                   <p>
                     {x.code.toUpperCase()} · {x.provider || "Provider not set"}
                   </p>
@@ -506,7 +575,7 @@ export default function ExamManagement() {
             {!visible.length && (
               <p>
                 {exams.length
-                  ? "No matches. Clear the search or change the stage."
+                  ? "No matches. Clear the search or change the filters."
                   : "Add your first certification to get started."}
               </p>
             )}

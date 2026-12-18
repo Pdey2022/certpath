@@ -1,3 +1,4 @@
+import {staffRedirect} from "../app/lib/staff-return"
 import { createRequestHandler, RouterContextProvider } from "react-router";
 import {
   adminTesterGate,
@@ -34,7 +35,7 @@ function staffSignInRedirect(request: Request): Response {
   return new Response(null, {
     status: 307,
     headers: {
-      Location: new URL("/admin/sign-in", request.url).toString(),
+      Location: new URL(staffRedirect("/admin/sign-in", new URL(request.url).pathname + new URL(request.url).search), request.url).toString(),
       "Cache-Control": "no-store",
       "X-Robots-Tag": "noindex, nofollow",
     },
@@ -45,7 +46,7 @@ function staffMfaRedirect(request: Request): Response {
   return new Response(null, {
     status: 307,
     headers: {
-      Location: new URL("/admin/mfa/verify", request.url).toString(),
+      Location: new URL(staffRedirect("/admin/mfa/verify", new URL(request.url).pathname + new URL(request.url).search), request.url).toString(),
       "Cache-Control": "no-store",
       "X-Robots-Tag": "noindex, nofollow",
     },

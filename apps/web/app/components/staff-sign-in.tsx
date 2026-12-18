@@ -1,5 +1,6 @@
+import {afterAuthentication} from "../lib/staff-return"
 import { useEffect, useState, type FormEvent } from "react";
-import { Link, useNavigate } from "react-router";
+import { Link, useNavigate,useLocation } from "react-router";
 import {
   getStaffAuthPreflight,
   signInStaff,
@@ -27,6 +28,7 @@ function messageForError(error: unknown): string {
 
 export function StaffSignIn() {
   const navigate = useNavigate();
+  const source = useLocation();
   const [setup, configure] = useState("");
   useEffect(() => {
     const token = new URLSearchParams(window.location.hash.slice(1)).get(
@@ -77,7 +79,7 @@ export function StaffSignIn() {
     try {
       const result = await signInStaff(email, password);
       setPassword("");
-      navigate(result.redirectTo, { replace: true });
+      navigate(afterAuthentication(result.redirectTo,source.search), { replace: true });
     } catch (cause) {
       setError(messageForError(cause));
     } finally {

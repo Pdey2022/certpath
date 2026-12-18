@@ -1964,3 +1964,4 @@ td {
 .sg input,.sg select{border:1px solid var(--line);padding:10px;border-radius:8px;font:inherit;max-width:100%;min-width:0;box-sizing:border-box}
 .sg label{display:grid;gap:6px;max-width:440px;min-width:0}
 .sg .qb-nav{align-items:end}
+.sa-checks .cert-group{display:grid;grid-column:1/-1;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}.cert-group>strong{grid-column:1/-1}.sa-checks .cert-group+.cert-group{padding-top:12px;border-top:1px solid var(--line)}@media(max-width:650px){.sa-checks .cert-group{grid-template-columns:minmax(0,1fr)}}

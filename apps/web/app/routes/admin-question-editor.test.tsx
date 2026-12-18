@@ -1408,10 +1408,11 @@ test("staff directory reviews invitation scope and clears a private link on clos
  changes.push(JSON.parse(String(init?.body)))
  return jsonResponse({token:"x".repeat(43),expires:1234567890})
  }
- return jsonResponse({rows:[],staffTotals:{total:0,admins:0,managers:0,inactive:0,matched:0},more:false,exams:[{id:"exam",name:"CISSP"}]})
+ return jsonResponse({rows:[],staffTotals:{total:0,admins:0,managers:0,inactive:0,matched:0},more:false,exams:[{id:"exam",name:"CISSP"},{id:"fixture",name:"Synthetic pilot certification"}]})
  }
  workspace("/admin/staff")
  fireEvent.click(await screen.findByRole("button",{name:"Invite staff"}))
+ assert.equal(screen.getAllByRole("group",{name:"Test certifications"}).length,2)
  fireEvent.change(screen.getByLabelText("Staff email"),{target:{value:"test@example.test"}})
  fireEvent.click(screen.getByRole("checkbox",{name:"CISSP"}))
  fireEvent.click(screen.getByText("Create invitation"))
@@ -1457,4 +1458,18 @@ test("staff security reviews inactivity, authentication gaps, failures and safe 
  assert.equal(screen.queryByText("End session"),null)
  fireEvent.click(screen.getByRole("button",{name:/Failed sign-ins/}))
  await screen.findByText("staff password failed")
+})
+
+test("exam profiles distinguish draft metadata from publication and filter test certifications",async()=>{
+ const entry={certificationId:"cert-1",versionId:null,code:"cissp",title:"CISSP",description:"",provider:"",stage:"draft",updated:100,reference:"",revision:0,domains:1,published:2,questions:3,effectiveFrom:null,effectiveUntil:null}
+ globalThis.fetch=async input=>String(input).endsWith("/capabilities")?jsonResponse({role:"global_admin",capabilities:["commerce.read"]}):jsonResponse({entries:[{...entry,certificationId:"cert-2",title:"Synthetic smoke",code:"fixture-smoke"},entry]})
+ workspace("/admin/exams")
+ await screen.findByText("Test certification")
+ fireEvent.change(screen.getByLabelText("Certification type"),{target:{value:"regular"}})
+ assert.ok(screen.getByText("Profile · Draft"))
+ assert.ok(screen.getByText(/2 published/))
+ assert.equal(screen.queryByText("Synthetic smoke"),null)
+ fireEvent.change(screen.getByLabelText("Certification type"),{target:{value:"test"}})
+ assert.ok(screen.getByText("Synthetic smoke"))
+ assert.equal(screen.queryByText("CISSP"),null)
 })

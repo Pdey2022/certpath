@@ -483,3 +483,24 @@ test("rejects oversized files before any CSV upload request", async () => {
   assert.equal(uploadCalls, 0);
   assert.match(screen.getByRole("alert").textContent ?? "", /256 KiB/);
 });
+
+test("leaving CSV tools prompts only when there is work to lose",async()=>{
+ const {MemoryRouter}=await import("react-router")
+ const {QuestionBank}=await import("./question-bank")
+ const previous=window.confirm
+ let calls=0
+ window.confirm=()=>{calls++;return false}
+ globalThis.fetch=async()=>jsonResponse({items:[],groups:[],nextCursor:null})
+ try{
+ render(createElement(MemoryRouter,null,createElement(QuestionBank,{editor:(_row,_csv,_scope,onDirty)=>createElement(ProtectedCsvTools,{...scope,onDirty})})))
+ const tab=(name:string)=>fireEvent.click(screen.getByRole("button",{name}))
+ tab("Import / export")
+ tab("Content analytics")
+ assert.equal(calls,0)
+ tab("Import / export")
+ selectFile()
+ tab("Question bank")
+ assert.equal(calls,1)
+ assert.ok(screen.getByLabelText("CSV file"))
+ }finally{window.confirm=previous}
+})

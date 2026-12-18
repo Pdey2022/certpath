@@ -46,7 +46,7 @@ export function reviewCsv(data: StaffReview, exams: Exams, days: number) {
       "Role",
       "Status",
       "Exam editing",
-      "Learner support",
+      "Student support",
       "Authenticator",
       "Created UTC",
       "Last session start UTC",
@@ -63,7 +63,7 @@ export function reviewCsv(data: StaffReview, exams: Exams, days: number) {
       role(m),
       m.state,
       scope(m, exams),
-      m.state === "Active" ? "All learners" : "None",
+      m.state === "Active" ? "All students" : "None",
       m.mfa,
       iso(m.joined),
       m.last === null ? "Never" : iso(m.last),
@@ -365,7 +365,7 @@ export function StaffSecurity({ request, exams, back, profile }: Props) {
                       " days. For staff who never signed in, the period starts at account creation."
                     : view === "MFA gaps"
                       ? "Active staff without a confirmed authenticator."
-                      : "Active Managers can support all learners. Exam assignments limit content editing."}
+                      : "Active Managers can support all students. Exam assignments limit content editing."}
                 </p>
                 <label>
                   Filter staff

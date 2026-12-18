@@ -1,3 +1,4 @@
+import {afterAuthentication} from "../lib/staff-return"
 import { useState, type FormEvent } from "react";
 import { Link, useLocation, useNavigate } from "react-router";
 import {
@@ -47,6 +48,7 @@ function messageForFailure(error: unknown, fallback: string): string {
 
 export function StaffMfaVerify() {
   const navigate = useNavigate();
+  const source = useLocation();
   const [mode, setMode] = useState<"code" | "recovery">("code");
   const [code, setCode] = useState("");
   const [recoveryCode, setRecoveryCode] = useState("");
@@ -60,7 +62,7 @@ export function StaffMfaVerify() {
     try {
       const result = await verifyStaffMfa(code.trim());
       setCode("");
-      navigate(result.redirectTo, { replace: true });
+      navigate(afterAuthentication(result.redirectTo,source.search), { replace: true });
     } catch (cause) {
       setError(
         messageForFailure(
@@ -83,7 +85,7 @@ export function StaffMfaVerify() {
       setRecoveryCode("");
       // The one-time ticket travels in router state, never in storage: the
       // enrolment page pre-fills it, the user confirms, and it is gone.
-      navigate("/admin/mfa/enrol", {
+      navigate(afterAuthentication("/admin/mfa/enrol",source.search), {
         replace: true,
         state: { ticket: result.ticket },
       });
@@ -247,7 +249,7 @@ export function StaffMfaEnrol() {
       });
       // The handed-over ticket is spent and must not linger in `history.state`
       // where a reload or a back-navigation would surface it again.
-      navigate(".", { replace: true, state: null });
+      navigate({pathname:location.pathname,search:location.search}, { replace: true, state: null });
     } catch (cause) {
       setError(
         messageForFailure(
@@ -389,7 +391,7 @@ export function StaffMfaEnrol() {
                 </li>
               ))}
             </ul>
-            <Link className="button-primary" to="/admin/mfa/verify">
+            <Link className="button-primary" to={afterAuthentication("/admin/mfa/verify",location.search)}>
               I have saved them — verify now
             </Link>
           </section>

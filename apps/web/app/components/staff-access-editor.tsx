@@ -1,3 +1,7 @@
+import {
+  certificationGroups,
+  isFixture,
+} from "../components/certification-groups";
 import { useState } from "react";
 import { staffAccessSchema, type ToolPage } from "@certpath/contracts";
 
@@ -28,9 +32,9 @@ function Permissions({
               .map((e) => e.name)
               .join(", ") || "No exam access"}
       </dd>
-      <dt>Learner support</dt>
+      <dt>Student support</dt>
       <dd>
-        All learners, including contact corrections and account deactivation
+        All students, including contact corrections and account deactivation
       </dd>
       <dt>Staff, security, audit and commercial controls</dt>
       <dd>{global ? "Full access" : "No access"}</dd>
@@ -75,6 +79,7 @@ export function StaffAccessEditor({
   const filtered = exams.filter((e) =>
     e.name.toLowerCase().includes(search.trim().toLowerCase()),
   );
+  const bulk = filtered.filter((e) => !isFixture(e.name));
   const valid =
     !!reason &&
     (changed || added.length + removed.length > 0) &&
@@ -156,14 +161,14 @@ export function StaffAccessEditor({
           </label>
           {global ? (
             <p>
-              Global Admins can manage all certifications, staff, learner
+              Global Admins can manage all certifications, staff, student
               access, pricing and security. Individual assignments will be
               cleared.
             </p>
           ) : (
             <>
               <p>
-                Choose which certifications this Manager can edit. Learner
+                Choose which certifications this Manager can edit. Student
                 support remains available across CertPath.
               </p>
               {exams.length > 5 && (
@@ -184,16 +189,19 @@ export function StaffAccessEditor({
                   <button
                     type="button"
                     disabled={
-                      !filtered.length ||
-                      filtered.every((e) => selected.includes(e.id))
+                      !bulk.length || bulk.every((e) => selected.includes(e.id))
                     }
                     onClick={() =>
                       setSelected([
-                        ...new Set([...selected, ...filtered.map((e) => e.id)]),
+                        ...new Set([...selected, ...bulk.map((e) => e.id)]),
                       ])
                     }
                   >
-                    {search ? "Select matching" : "Select all"}
+                    {bulk.length !== filtered.length
+                      ? "Select non-test exams"
+                      : search
+                        ? "Select matching"
+                        : "Select all"}
                   </button>
                   <button
                     type="button"
@@ -209,22 +217,27 @@ export function StaffAccessEditor({
                 role="group"
                 aria-label="Exam assignments"
               >
-                {filtered.map((e) => (
-                  <label key={e.id}>
-                    <input
-                      type="checkbox"
-                      checked={selected.includes(e.id)}
-                      onChange={(event) =>
-                        setSelected(
-                          event.target.checked
-                            ? [...selected, e.id]
-                            : selected.filter((id) => id !== e.id),
-                        )
-                      }
-                    />
-                    {e.name}
-                  </label>
-                ))}
+                {certificationGroups(
+                  filtered,
+                  (e) => e.name,
+                  (e) => (
+                    <label key={e.id}>
+                      <input
+                        type="checkbox"
+                        checked={selected.includes(e.id)}
+                        onChange={(event) =>
+                          setSelected(
+                            event.target.checked
+                              ? [...selected, e.id]
+                              : selected.filter((id) => id !== e.id),
+                          )
+                        }
+                      />
+                      {e.name}
+                    </label>
+                  ),
+                  true,
+                )}
                 {!filtered.length && (
                   <p>
                     {search

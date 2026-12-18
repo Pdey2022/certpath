@@ -1,3 +1,4 @@
+import { certificationGroups } from "../components/certification-groups";
 import { StaffSecurity } from "./staff-security";
 import { StaffLifecycle } from "./staff-lifecycle";
 import { StaffAccessEditor } from "./staff-access-editor";
@@ -274,11 +275,15 @@ export default function StaffDirectory({ request }: { request: Requester }) {
               >
                 <option value="">All certifications</option>
                 <option value="!none">Unassigned Managers</option>
-                {page.exams.map((e) => (
-                  <option key={e.id} value={e.id}>
-                    {e.name}
-                  </option>
-                ))}
+                {certificationGroups(
+                  page.exams,
+                  (e) => e.name,
+                  (e) => (
+                    <option key={e.id} value={e.id}>
+                      {e.name}
+                    </option>
+                  ),
+                )}
               </select>
             </label>
             <label>
@@ -475,7 +480,7 @@ function Profile({
         <h2>Exam access</h2>
         <p>{access(row, exams)}</p>
         {info.state === "active" && info.role === "manager" && (
-          <small>Learner support applies across all certifications.</small>
+          <small>Student support applies across all certifications.</small>
         )}
         {info.self && <p>Use Sign out to end your own session.</p>}
         {notice && !action && <p role="status">{notice}</p>}
