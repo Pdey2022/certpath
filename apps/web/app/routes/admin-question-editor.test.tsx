@@ -1327,3 +1327,28 @@ test("full exam activation requires a fresh simulation after edits", async()=>{
  assert.equal(writes.length,1);
  assert.ok(writes[0]?.endsWith("/engine/preview"));
 });
+
+test("commercial settings reject invalid windows and excessive sample allowances",async()=>{
+ const entry={certificationId:"cert-1",versionId:null,code:"demo",title:"Example certification",description:"",provider:"",stage:"draft",updated:100,reference:"",revision:0,domains:1,published:2,questions:2,effectiveFrom:null,effectiveUntil:null}
+ const settings={revision:0,enabled:false,opens:null,closes:null,standard:[3,6,12].map(n=>({id:"standard-"+n+"m",enabled:true,cents:5900,discount:0,version:0})),premium:false,premiumCents:4900,trialVersion:null,trialDays:7,samples:0}
+ globalThis.fetch=async(input,init)=>{
+ const path=String(input)
+ assert.notEqual(init?.method,"POST")
+ if(path.endsWith("/capabilities"))return jsonResponse({role:"global_admin",capabilities:["commerce.read"]})
+ if(path.endsWith("/sales"))return jsonResponse(settings)
+ return jsonResponse({entries:[entry,{...entry,versionId:"v1",code:"v1",title:"Example version"}]})
+ }
+ workspace("/admin/exams")
+ fireEvent.click(await screen.findByRole("button",{name:"Manage demo"}))
+ fireEvent.click(await screen.findByRole("button",{name:"Plans and availability"}))
+ const save=await screen.findByRole("button",{name:"Save sandbox plans"}) as HTMLButtonElement
+ assert.equal(save.disabled,true)
+ fireEvent.change(screen.getByLabelText(/Question source/),{target:{value:"v1"}})
+ fireEvent.change(screen.getByLabelText(/Sample questions/),{target:{value:"3"}})
+ assert.equal(save.disabled,true)
+ fireEvent.change(screen.getByLabelText(/Sample questions/),{target:{value:"2"}})
+ assert.equal(save.disabled,false)
+ fireEvent.change(screen.getByLabelText(/Opens/),{target:{value:"2027-04-01T12:00"}})
+ fireEvent.change(screen.getByLabelText(/Closes/),{target:{value:"2027-03-01T12:00"}})
+ assert.equal(save.disabled,true)
+})

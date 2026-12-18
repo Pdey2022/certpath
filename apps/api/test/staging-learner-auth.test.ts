@@ -11,7 +11,8 @@ import {
 } from "../src/security/lambda-password-verifier.ts";
 import { hashLearnerPassword } from "../src/security/password-hashing.ts";
 import { grantTestLearnerAccess } from "./factories.ts";
-import { createContentScope } from "./content-fixtures.ts";
+import {adminSales,publishSales} from "../src/commerce/sales.ts";
+import { createContentScope,contentOperation,contentMfaPolicy } from "./content-fixtures.ts";
 
 const database: SecurityDatabase = env.DB;
 const testerIp = "198.51.100.57";
@@ -420,6 +421,19 @@ it("creates isolated synthetic learners and verifies generated credentials in D1
   const order = { certificationId, sku: "standard-3m", clientCheckoutKey: crypto.randomUUID() };
   expect((await student("commerce/checkouts", {...order, sku:"bundle-standard-3m-pro"})).status).toBe(400);
   expect((await student("commerce/checkouts", {...order, certificationId:crypto.randomUUID()})).status).toBe(400);
+  const other=await createContentScope(database)
+  const cert=other.certificationId
+  const config=await adminSales(database,cert)
+  const admin={actor:other.userId,token:other.tokenDigest,policy:contentMfaPolicy,now:contentOperation("sales").now}
+  expect(await publishSales(database,cert,{...config,enabled:true,premium:true,premiumCents:7700,standard:config.standard.map((p,i)=>({...p,enabled:i===1,cents:9000,discount:10}))},admin)).toBe(true)
+  expect(await (await student("commerce/shop")).json()).toMatchObject({items:expect.arrayContaining([expect.objectContaining({id:cert})])})
+  const plans=()=>student("commerce/offers?certificationId="+cert)
+  expect(await (await plans()).json()).toMatchObject({offers:[{sku:"standard-6m",amountMinor:8100},{sku:"pro-3m",amountMinor:7700,purchasable:false}]})
+  const upgrade={certificationId:cert,sku:"pro-3m",clientCheckoutKey:crypto.randomUUID()}
+  expect((await student("commerce/checkouts",{...order,certificationId:cert})).status).toBe(400)
+  expect((await student("commerce/checkouts",upgrade)).ok).toBe(false)
+  await grantTestLearnerAccess(database,row!.user_id,cert,{expiresAt:Date.now()+180*86400000})
+  expect(await (await plans()).json()).toMatchObject({offers:[{sku:"standard-6m"},{sku:"pro-3m",purchasable:true}]})
   const transport = vi.spyOn(globalThis, "fetch").mockImplementation(async (_, init) => {
     const params = new URLSearchParams(String(init?.body));
     return Response.json({ id:"cs_test_sandbox", livemode:false, amount_total:5900, currency:"usd",
@@ -427,6 +441,13 @@ it("creates isolated synthetic learners and verifies generated credentials in D1
       url:"https://checkout.stripe.com/c/pay/fixture" });
   });
   try {
+    transport.mockImplementationOnce(async(_,init)=>{
+      const params=new URLSearchParams(String(init?.body))
+      return Response.json({id:"cs_test_premium",livemode:false,amount_total:Number(params.get("line_items[0][price_data][unit_amount]")),currency:"usd",client_reference_id:params.get("client_reference_id"),expires_at:Number(params.get("expires_at")),url:"https://checkout.stripe.com/c/pay/upgrade"})
+    })
+    expect(await (await student("commerce/checkouts",upgrade)).json()).toMatchObject({sku:"pro-3m",totalMinor:7700,status:"pending"})
+    expect(transport).toHaveBeenCalledTimes(1);
+    transport.mockClear();
     transport.mockResolvedValueOnce(new Response("sensitive provider detail", { status: 403 }));
     const denied = await student("commerce/checkouts", order);
     expect(denied.status).toBe(503);

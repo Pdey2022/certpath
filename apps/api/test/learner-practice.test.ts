@@ -1730,3 +1730,32 @@ expect(checks.warnings).toHaveLength(2)
 expect(launchChecks(settings,domains,[]).valid).toBe(false)
 expect(launchChecks({...settings,weighted:false},domains,[]).blockers).toEqual([])
 })
+
+import {adminSales,publishSales,shop,trial,open as isSelling,sells} from "../src/commerce/sales.ts"
+it("publishes certification-specific offers, rejects stale edits and caps one trial without paid access",async()=>{
+ const scope=await createContentScope(database)
+ const a={actor:scope.userId,token:scope.tokenDigest,policy:contentMfaPolicy,now:contentOperation("commercial").now}
+ const cert=scope.certificationId
+ const draft=await adminSales(database,cert)
+ expect(draft.enabled).toBe(false)
+ expect((await adminSales(database,cert,cert)).enabled).toBe(true)
+ const sales={...draft,enabled:true,premium:true,premiumCents:7700,opens:a.now+100,closes:a.now+999999999,trialVersion:scope.examVersionId,samples:1,trialDays:1,standard:draft.standard.map((p,i)=>({...p,enabled:i===0,cents:2000,discount:10}))}
+ expect(await publishSales(database,cert,sales,a)).toBe(false)
+ await publishQuestion(scope,"sample-test")
+ expect(await publishSales(database,cert,sales,a)).toBe(true)
+ expect(await publishSales(database,cert,sales,a)).toBe(false)
+ const saved=await adminSales(database,cert)
+ expect(saved.standard[0]?.cents).toBe(2000)
+ expect(isSelling(saved,a.now)).toBe(false)
+ expect(isSelling(saved,sales.closes)).toBe(false)
+ expect(sells(saved,"standard-6m")).toBe(false)
+ expect(sells(saved,"pro-3m")).toBe(true)
+ expect((await shop(database,undefined,sales.opens)).items.some(x=>x.id===cert)).toBe(true)
+ const learner=await createTestIdentity(database)
+ const sample=await trial(database,learner.userId,cert,0,sales.opens)
+ expect(sample?.count).toBe(1)
+ expect(await trial(database,learner.userId,cert,0,sales.opens+10)).toEqual(sample)
+ expect(await trial(database,learner.userId,cert,1,sales.opens+10)).toBeNull()
+ expect(await trial(database,learner.userId,cert,0,sales.opens+86400000)).toBeNull()
+ expect(await database.prepare("SELECT count(*) n FROM learner_access_grants WHERE user_id=?").bind(learner.userId).first()).toEqual({n:0})
+})

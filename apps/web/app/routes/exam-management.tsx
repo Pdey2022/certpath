@@ -1,3 +1,4 @@
+import SalesPanel from "../components/exam-sales";
 import ExamSettings from "../components/exam-settings";
 import ExamBlueprint from "../components/exam-blueprint";
 import { useEffect, useState, type FormEvent } from "react";
@@ -256,6 +257,7 @@ export default function ExamManagement() {
   const [selected, select] = useState("");
   const [blueprint,showBlueprint]=useState<ExamRecord>();
   const [engine,showEngine]=useState<ExamRecord>();
+  const [sales,showSales]=useState(false);
   const [mode, edit] = useState<FormMode>();
   const [query, search] = useState("");
   const [stage, filter] = useState("");
@@ -302,6 +304,7 @@ export default function ExamManagement() {
         <button onClick={() => refresh(tick + 1)}>Try again</button>
       </p>
     );
+  if(sales&&cert)return <SalesPanel cert={cert} versions={editions} back={()=>showSales(false)}/>;
   if(engine&&cert)return <ExamSettings cert={cert} version={engine} back={()=>showEngine(undefined)} />;
   if(blueprint&&cert)return <ExamBlueprint cert={cert} version={blueprint} back={()=>{showBlueprint(undefined);notify("");refresh(n=>n+1);}}/>;
   if (mode)
@@ -340,6 +343,7 @@ export default function ExamManagement() {
           <section className="od-box">
             <div className="od-line">
               <h2>{cert.title}</h2>
+              <button className="button-secondary" onClick={()=>showSales(true)}>Plans and availability</button>
               <button className="button-secondary" onClick={() => open(cert)}>
                 Edit certification
               </button>

@@ -48,9 +48,9 @@ function studentRoute(url: URL, method: string | undefined): boolean {
     if (p === "/__manifest") return true;
     if (["/api/auth/staging/preflight", "/api/auth/staging/csrf",
       "/api/auth/google/preflight", "/api/auth/session/csrf"].includes(p)) return true;
-    if (/^\/api\/commerce\/(offers|receipts(\/[a-zA-Z0-9_-]+)?|checkouts\/[a-zA-Z0-9_-]+)$/.test(p)) return true;
+    if (/^\/api\/commerce\/(shop|offers|receipts(\/[a-zA-Z0-9_-]+)?|checkouts\/[a-zA-Z0-9_-]+)$/.test(p)) return true;
   } else if (method === "POST") {
-    if (["/api/auth/staging/register-pilot", "/api/auth/staging/sign-in", "/api/auth/session/logout", "/api/commerce/checkouts"].includes(p)) return true;
+    if (["/api/auth/staging/register-pilot", "/api/auth/staging/sign-in", "/api/auth/session/logout", "/api/commerce/trial", "/api/commerce/checkouts"].includes(p)) return true;
     if (/^\/api\/commerce\/checkouts\/[a-zA-Z0-9_-]+\/refund$/.test(p)) return true;
   } else return false;
   return /^\/api\/practice\/[a-zA-Z0-9_/-]+$/.test(p);

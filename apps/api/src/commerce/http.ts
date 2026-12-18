@@ -1,3 +1,5 @@
+import {settings,open,sells,shop,trial} from "./sales.ts"
+import {shopSchema,trialRequest,trialResponse} from "@certpath/contracts"
 import { sandboxOrigin } from "../security/staging-gate.ts";
 import { stripeTestProvider } from "./stripe-test.ts";
 import { Hono, type Context } from "hono";
@@ -375,17 +377,33 @@ export function createCommerceApi(
     }
   }
 
+  api.get("/shop",async context=>{
+ if(context.env.PUBLIC_SITE_ORIGIN!==sandboxOrigin||context.env.PAYMENT_PROVIDER!=="stripe-test")return response(context,404,"commerce_disabled")
+ return context.json(shopSchema.parse(await shop(context.env.DB,context.env.STAGING_SANDBOX_EXAM,now())))
+ })
+ api.post("/trial",async context=>{
+ if(context.env.PUBLIC_SITE_ORIGIN!==sandboxOrigin||context.env.PAYMENT_PROVIDER!=="stripe-test")return response(context,404,"commerce_disabled")
+ const denied=await protectMutation(context)
+ if(denied)return denied
+ const input=await readJson(context,trialRequest)
+ if("response" in input)return input.response
+ const result=await trial(context.env.DB,context.get("principal").userId,input.value.certificationId,input.value.position,now())
+ if(!result)return response(context,409,"trial_unavailable")
+ return context.json(trialResponse.parse(result))
+ })
   api.get("/offers", async (context) => {
     const entries = [...new URL(context.req.url).searchParams.entries()];
     if (
       entries.length !== 1 ||
-      (context.env.PUBLIC_SITE_ORIGIN === sandboxOrigin && entries[0]![1] !== context.env.STAGING_SANDBOX_EXAM) ||
+
       entries[0]![0] !== "certificationId" ||
       !pathIdSchema.test(entries[0]![1])
     ) {
       return response(context, 400, "validation_error");
     }
     const principal = context.get("principal");
+    const sales=context.env.PUBLIC_SITE_ORIGIN===sandboxOrigin?await settings(context.env.DB,entries[0]![1],context.env.STAGING_SANDBOX_EXAM):null
+    if(context.env.PUBLIC_SITE_ORIGIN===sandboxOrigin&&(!open(sales,now())||context.env.PAYMENT_PROVIDER!=="stripe-test"))return response(context,400,"validation_error")
     const result = await projectOffers(context.env.DB, {
       userId: principal.userId,
       certificationId: entries[0]![1],
@@ -393,6 +411,11 @@ export function createCommerceApi(
       now: now(),
     });
     if (!result.ok) return response(context, 404, "certification_not_found");
+    if(sales){
+      result.value.offers=result.value.offers.filter(o=>sells(sales,o.sku))
+      result.value.proOffered=result.value.proOffered&&sales.premium
+      for(const o of result.value.offers)if(o.sku==="pro-3m")o.amountMinor=sales.premiumCents
+    }
     return context.json(commerceOffersResponseSchema.parse(result.value));
   });
 
@@ -401,11 +424,9 @@ export function createCommerceApi(
     if (denied) return denied;
     const parsed = await readJson(context, commerceCheckoutRequestSchema);
     if ("response" in parsed) return parsed.response;
-    if (context.env.PUBLIC_SITE_ORIGIN === sandboxOrigin &&
-      (context.env.PAYMENT_PROVIDER !== "stripe-test" ||
-       parsed.value.certificationId !== context.env.STAGING_SANDBOX_EXAM ||
-       !/^standard-(3|6|12)m$/.test(parsed.value.sku))) {
-      return response(context, 400, "validation_error");
+    if(context.env.PUBLIC_SITE_ORIGIN===sandboxOrigin){
+      const sales=await settings(context.env.DB,parsed.value.certificationId,context.env.STAGING_SANDBOX_EXAM)
+      if(context.env.PAYMENT_PROVIDER!=="stripe-test"||!open(sales,now())||!sells(sales,parsed.value.sku))return response(context,400,"validation_error")
     }
     if (!isSku(parsed.value.sku)) {
       return response(context, 400, "unknown_sku");
@@ -419,6 +440,7 @@ export function createCommerceApi(
         certificationId: parsed.value.certificationId,
         sku: parsed.value.sku,
         clientCheckoutKey: parsed.value.clientCheckoutKey,
+        legacy:context.env.STAGING_SANDBOX_EXAM,
         origin: principal.origin,
         now: now(),
       },

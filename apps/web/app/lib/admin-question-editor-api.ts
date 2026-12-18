@@ -475,3 +475,9 @@ export function blueprintApi(cert:string,version:string){
     topic:(domain:string,input:z.input<typeof createTopicRequestSchema>)=>postJson(path+"/domains/"+safeId(domain)+"/topics",input,createTopicRequestSchema,createdIdResponseSchema),
   };
 }
+
+import {salesSchema,type Sales} from "@certpath/contracts"
+export function examSales(id:string,body?:Sales){
+ const path="/certifications/"+safeId(id)+"/sales"
+ return body?postJson(path,body,salesSchema,salesSchema):requestJson(path,salesSchema)
+}
