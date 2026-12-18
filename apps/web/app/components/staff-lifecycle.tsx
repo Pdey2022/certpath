@@ -1,6 +1,7 @@
 import { useState } from "react";
 import type { ToolPage } from "@certpath/contracts";
 type Props = {
+  security?: () => void;
   row?: ToolPage["rows"][number];
   exams: ToolPage["exams"];
   request: (path: string, body?: object) => Promise<unknown>;
@@ -29,7 +30,13 @@ const labels = {
 type Action = keyof typeof labels;
 const date = (n: number) =>
   new Date(n).toLocaleString("en-GB", { timeZone: "UTC" }) + " UTC";
-export function StaffLifecycle({ row, exams, request, refresh }: Props) {
+export function StaffLifecycle({
+  security,
+  row,
+  exams,
+  request,
+  refresh,
+}: Props) {
   const [action, set] = useState<Action>(),
     [selected, choose] = useState<Pending>();
   const [rows, list] = useState<Pending[]>([]),
@@ -160,6 +167,15 @@ export function StaffLifecycle({ row, exams, request, refresh }: Props) {
           <>
             {button("invite")}
             {button("pending")}
+            {security && (
+              <button
+                type="button"
+                className="button-secondary"
+                onClick={security}
+              >
+                Staff security
+              </button>
+            )}
           </>
         ) : (
           <>

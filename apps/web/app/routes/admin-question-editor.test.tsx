@@ -1425,3 +1425,36 @@ test("staff directory reviews invitation scope and clears a private link on clos
  await screen.findByRole("button",{name:"Invite staff"})
  assert.equal(screen.queryByLabelText("Single-use link"),null)
 })
+
+test("staff security reviews inactivity, authentication gaps, failures and safe CSV exports",async()=>{
+ const {reviewCsv}=await import("../components/staff-security")
+ const at=Date.UTC(2026,11,18)
+ const member={id:"staff-one",email:"m***@e***.test",role:"manager" as const,state:"Active",mfa:"Pending",joined:at-65*86400000,last:null,failed:1,exams:["exam"]}
+ const data={at,build:true,failed:1,members:[member],sessions:[{user:"staff-one",key:"a".repeat(64),started:at,expires:at+10000,self:true,verified:true,method:"totp"}]}
+ const csv=reviewCsv(data,[{id:"exam",name:"=unsafe"}],60)
+ assert.match(csv,/"'=unsafe"/)
+ assert.ok(!csv.includes("a".repeat(64)))
+ globalThis.fetch=async(input,init)=>{
+ const path=String(input)
+ if(path.endsWith("/capabilities"))return jsonResponse({role:"global_admin",capabilities:["staff.manage","commerce.read"]})
+ if(path.endsWith("/csrf"))return jsonResponse({csrfToken:"v1."+"A".repeat(43)})
+ if(path.endsWith("/staff-security")){
+ const q=JSON.parse(String(init?.body))
+ if(q.action==="audit")return jsonResponse({events:q.failures?[{seq:1,at,action:"staff_password_failed",actor:"System",target:member.id}]:[],more:false})
+ return jsonResponse(data)
+ }
+ return jsonResponse({rows:[],staffTotals:{total:0,admins:0,managers:0,inactive:0,matched:0},more:false,exams:[{id:"exam",name:"CISSP"}]})
+ }
+ workspace("/admin/staff")
+ fireEvent.click(await screen.findByRole("button",{name:"Staff security"}))
+ fireEvent.click(await screen.findByRole("button",{name:/Inactive staff/}))
+ await screen.findByText("No matching staff.")
+ fireEvent.change(screen.getByLabelText(/Inactivity threshold/),{target:{value:"60"}})
+ await screen.findByText(member.email)
+ fireEvent.click(screen.getByRole("button",{name:/MFA gaps/}))
+ await screen.findByText("Authenticator · Pending")
+ fireEvent.click(screen.getByRole("button",{name:/Open sessions/}))
+ assert.equal(screen.queryByText("End session"),null)
+ fireEvent.click(screen.getByRole("button",{name:/Failed sign-ins/}))
+ await screen.findByText("staff password failed")
+})

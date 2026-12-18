@@ -251,3 +251,16 @@ export const lifecycleSchema=z.discriminatedUnion("action",[
 ])
 export type Lifecycle=z.infer<typeof lifecycleSchema>
 export const redeemStaffSchema=z.object({token:z.string().regex(/^[A-Za-z0-9_-]{43}$/),email:z.string().trim().email().max(254).toLowerCase(),password:z.string().min(15).max(128).refine(p=>p.trim().length>=15)}).strict()
+
+export const staffSecuritySchema=z.discriminatedUnion("action",[
+ z.object({action:z.enum(["review","export"])}).strict(),
+ z.object({action:z.literal("audit"),search:z.string().trim().max(100),failures:z.boolean(),before:z.number().int().positive().safe().optional()}).strict(),
+ z.object({action:z.literal("end"),target:id,session:z.string().regex(/^[a-f0-9]{64}$/),confirmed:z.literal(true)}).strict()
+])
+export type SecurityQuery=z.infer<typeof staffSecuritySchema>
+export type StaffReview={
+ at:number,build:boolean,failed:number,
+ members:{id:string,email:string,role:"manager"|"global_admin",state:string,mfa:string,joined:number,last:number|null,failed:number,exams:string[]}[],
+ sessions:{user:string,key:string,started:number,expires:number,method:string,verified:boolean,self:boolean}[]
+}
+export type StaffAuditPage={events:{seq:number,at:number,action:string,actor:string,target:string}[],more:boolean}

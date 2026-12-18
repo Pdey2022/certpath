@@ -765,6 +765,8 @@ it("accepts Access plus staff password only during the verified staging build", 
   );
   expect((await login(staffPassword, { ...build, verifiedPilotAccess: false })).status).toBe(403);
   expect((await login("wrong")).status).toBe(401);
+  const incident=await database.prepare("SELECT reason,actor_user_id FROM audit_events WHERE subject_id=? AND action='staff_password_failed'").bind(userId).all()
+  expect(incident.results).toEqual([{reason:"security",actor_user_id:null}])
   const response = await login(staffPassword);
   expect(await response.json()).toEqual({ redirectTo: "/admin" });
   const cookie = "__Host-certpath_session=" + sessionToken(response);
@@ -772,6 +774,15 @@ it("accepts Access plus staff password only during the verified staging build", 
     new Request(host + "/api/admin/auth/session", { headers: { Cookie: cookie } }), config,
   );
   expect(await (await session()).json()).toMatchObject({ userId, role: "global_admin" });
+  const csrfReply=await application.fetch(new Request(host+"/api/admin/csrf",{headers:{Cookie:cookie}}),build)
+  const csrf=(await csrfReply.json() as {csrfToken:string}).csrfToken
+  const review=(token:string)=>application.fetch(new Request(host+"/api/admin/commerce/staff-security",{
+    method:"POST",headers:{Cookie:cookie,Origin:host,"X-CSRF-Token":token,"Content-Type":"application/json"},body:JSON.stringify({action:"review"})
+  }),build)
+  expect((await review("invalid")).status).toBe(400)
+  const report=await review(csrf)
+  expect(report.status).toBe(200)
+  expect(await report.json()).toMatchObject({build:true,members:expect.arrayContaining([expect.objectContaining({id:userId,failed:1})])})
   const { readStaffPageSession } = await import("../src/security/admin-access.ts");
   expect((await readStaffPageSession(database, cookie, clock, build))?.status).toBe("authenticated");
   expect((await session({ ...build, verifiedPilotAccess: false })).status).toBe(403);

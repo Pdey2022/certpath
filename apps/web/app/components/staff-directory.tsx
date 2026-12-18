@@ -1,3 +1,4 @@
+import { StaffSecurity } from "./staff-security";
 import { StaffLifecycle } from "./staff-lifecycle";
 import { StaffAccessEditor } from "./staff-access-editor";
 import { useEffect, useRef, useState } from "react";
@@ -54,6 +55,7 @@ const metrics = [
   ["inactive", "Inactive or disabled", 8, { state: "unavailable" }],
 ] as const;
 export default function StaffDirectory({ request }: { request: Requester }) {
+  const [security, secure] = useState(false);
   const [query, apply] = useState<Query>(initial);
   const [draft, edit] = useState<Query>(initial);
   const [member, select] = useState("");
@@ -138,6 +140,7 @@ export default function StaffDirectory({ request }: { request: Requester }) {
         row={page.rows[0]!}
         exams={page.exams}
         request={request}
+        fromSecurity={security}
         back={() => navigate("")}
         notice={notice}
         saved={(text) => {
@@ -145,6 +148,18 @@ export default function StaffDirectory({ request }: { request: Requester }) {
           reload((n) => n + 1);
         }}
         heading={title}
+      />
+    );
+  if (security)
+    return (
+      <StaffSecurity
+        request={request}
+        exams={page.exams}
+        profile={navigate}
+        back={() => {
+          secure(false);
+          reload((n) => n + 1);
+        }}
       />
     );
   const totals = page.staffTotals!;
@@ -155,6 +170,7 @@ export default function StaffDirectory({ request }: { request: Requester }) {
         request={request}
         exams={page.exams}
         refresh={() => reload((n) => n + 1)}
+        security={() => secure(true)}
       />
       <div className="od-metrics">
         {metrics.map(([key, label, icon, staff]) => (
@@ -362,6 +378,7 @@ function Profile({
   row,
   exams,
   back,
+  fromSecurity,
   request,
   saved,
   notice,
@@ -370,6 +387,7 @@ function Profile({
   row: Row;
   exams: ToolPage["exams"];
   back: () => void;
+  fromSecurity: boolean;
   request: Requester;
   saved: (text: string) => void;
   notice: string;
@@ -420,7 +438,7 @@ function Profile({
   return (
     <div className="sd em">
       <button className="button-secondary" disabled={busy} onClick={back}>
-        ← Staff directory
+        ← {fromSecurity ? "Staff security" : "Staff directory"}
       </button>
       <section className="od-box ot-panel">
         <div className="od-line">

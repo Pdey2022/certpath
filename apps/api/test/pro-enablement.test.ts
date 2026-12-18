@@ -1069,3 +1069,30 @@ it("staff lifecycle replaces, redeems and revokes private links and restores sus
  expect((await profile()).assigned).toEqual([exam])
  expect(JSON.stringify(await run({action:"activity",target}))).toContain("staff_reactivated")
 })
+
+it("limits staff reviews to admins, redacts failures and ends only the selected staff session",async()=>{
+ const {staffSecurity,recordStaffFailure}=await import("../src/staff-security.ts")
+ const admin=await staffActor("global_admin"),manager=await staffActor("manager")
+ const actor={userId:admin.userId,tokenDigest:await digestFor(admin),role:"global_admin" as const}
+ const target=manager.userId
+ const managerDigest=await digestFor(manager)
+ const run=(q:import("@certpath/contracts").SecurityQuery)=>staffSecurity(database,actor,staffPolicy,clock,q)
+ expect(await staffSecurity(database,{...actor,userId:target,tokenDigest:managerDigest},staffPolicy,clock,{action:"review"})).toBeNull()
+ const initial=await run({action:"review"}) as import("@certpath/contracts").StaffReview
+ await recordStaffFailure(database,clock,target,"password")
+ await recordStaffFailure(database,clock,null,"password")
+ await recordStaffFailure(database,clock-86400001,target,"mfa")
+ const snapshot=await run({action:"export"}) as import("@certpath/contracts").StaffReview
+ expect(snapshot.failed).toBe(initial.failed+2)
+ expect(snapshot.members.find(x=>x.id===target)?.failed).toBe(1)
+ expect(JSON.stringify(snapshot)).not.toContain(managerDigest)
+ const events=await run({action:"audit",failures:true,search:target}) as import("@certpath/contracts").StaffAuditPage
+ expect(events.events.map(e=>e.action)).toEqual(["staff_password_failed"])
+ const user=snapshot.sessions.find(x=>x.user===target)!
+ const end={action:"end" as const,target,session:user.key,confirmed:true as const}
+ expect(await run({...end,target:actor.userId,session:snapshot.sessions.find(x=>x.user===actor.userId)!.key})).toBeNull()
+ expect(await run(end)).toEqual({ended:true})
+ expect(await run(end)).toBeNull()
+ const after=await run({action:"review"}) as import("@certpath/contracts").StaffReview
+ expect(after.sessions.some(s=>s.key===user.key)).toBe(false)
+})

@@ -1,3 +1,4 @@
+import {recordStaffFailure} from "./staff-security.ts"
 import {redeemStaffSchema} from "@certpath/contracts"
 import {redeemStaff} from "./staff-lifecycle.ts"
 import {sandboxOrigin} from "./security/staging-gate.ts"
@@ -336,6 +337,7 @@ export function createStaffAuthApi(
       throw error;
     }
     if (!row || !passwordMatches || row.status !== "active") {
+      if(context.env.verifiedPilotAccess===true&&context.env.PUBLIC_SITE_ORIGIN===sandboxOrigin)await recordStaffFailure(context.env.DB,timestamp,row?.user_id??null,"password")
       return errorResponse(context, 401, "invalid_credentials");
     }
 
@@ -576,6 +578,7 @@ export function createStaffAuthApi(
       sealKey,
       now: timestamp,
     });
+    if(!result.ok&&result.code==="invalid_code"&&context.env.verifiedPilotAccess===true&&context.env.PUBLIC_SITE_ORIGIN===sandboxOrigin)await recordStaffFailure(context.env.DB,timestamp,preamble.account.userId,"mfa")
     if (!result.ok) return failureResponse(context, result);
     return context.json(
       staffMfaVerifyResponseSchema.parse({
@@ -618,6 +621,7 @@ export function createStaffAuthApi(
       recoveryCode: parsed.data.recoveryCode,
       now: timestamp,
     });
+    if(!result.ok&&result.code==="invalid_code"&&context.env.verifiedPilotAccess===true&&context.env.PUBLIC_SITE_ORIGIN===sandboxOrigin)await recordStaffFailure(context.env.DB,timestamp,preamble.account.userId,"recovery")
     if (!result.ok) return failureResponse(context, result);
     return context.json(
       staffMfaRecoveryResponseSchema.parse({
