@@ -1691,3 +1691,42 @@ const row=await database.prepare("SELECT difficulty FROM question_revisions WHER
 expect(row?.difficulty).toBe("hard")
 expect(await (await send("answer",{stamp:1,position:1,key:"A"})).json()).toMatchObject({state:"complete",score:100,item:null})
 })
+
+import {previewEngine,saveEngine,readEngine,saveBlueprint} from "../src/security/blueprints.ts"
+import {launchChecks} from "@certpath/contracts"
+it("rehearses both exam modes without learner writes and rejects stale launches",async()=>{
+const scope=await createContentScope(database)
+const s={cert:scope.certificationId,version:scope.examVersionId,actor:scope.userId,token:scope.tokenDigest,now:contentOperation("preview").now,policy:contentMfaPolicy}
+const settings={revision:0,count:2,minutes:60,weighted:true,adaptive:true,enabled:true,backtrack:true,review:true,benchmark:70,readiness:80,attempts:2}
+const request={settings,accuracy:100,blueprintRevision:1}
+const weights=[{domainId:scope.domainId,points:10000}]
+expect(await saveBlueprint(database,s,{kind:"plan",revision:0,weights,target:10})).toBe(true)
+await publishQuestion(scope,"preview-medium","medium")
+expect(await previewEngine(database,s,request)).toBeNull()
+await publishQuestion(scope,"preview-hard","hard")
+await publishQuestion(scope,"preview-easy","easy")
+const report=await previewEngine(database,s,request)
+expect(report?.runs.map(r=>r.mode)).toEqual(["fixed","adaptive"])
+expect(report?.runs[1]?.sequence.map(q=>q.difficulty)).toEqual(["medium","hard"])
+expect((await previewEngine(database,s,{...request,accuracy:0}))?.runs[1]?.sequence.map(q=>q.difficulty)).toEqual(["medium","easy"])
+expect(await database.prepare("SELECT count(*) n FROM exam_engine_runs WHERE version_id=?").bind(s.version).first()).toEqual({n:0})
+expect((await readEngine(database,s)).revision).toBe(0)
+expect(await saveEngine(database,s,settings)).toBe(false)
+const activation={confirmed:true as const,blueprintRevision:1}
+expect(await saveBlueprint(database,s,{kind:"plan",revision:1,weights,target:12})).toBe(true)
+expect(await saveEngine(database,s,{...settings,activation})).toBe(false)
+expect(await saveEngine(database,s,{...settings,activation:{...activation,blueprintRevision:2}})).toBe(true)
+expect(await readEngine(database,s)).toEqual({...settings,revision:1})
+expect(await saveEngine(database,s,{...settings,enabled:false,revision:1})).toBe(true)
+})
+it("flags blueprint membership, domain shortfalls and difficulty gaps separately",()=>{
+const settings={revision:0,count:10,minutes:60,weighted:true,adaptive:true,enabled:false,backtrack:true,review:true,benchmark:70,readiness:80,attempts:2}
+const d={itemId:"a",title:"A",published:3,easy:3,medium:0,hard:0}
+const domains=[d,{...d,itemId:"b",title:"B",published:20}]
+const weights=[{domainId:"a",points:5000},{domainId:"b",points:5000}]
+const checks=launchChecks(settings,domains,weights)
+expect(checks.blockers).toEqual(["A needs 2 more published questions."])
+expect(checks.warnings).toHaveLength(2)
+expect(launchChecks(settings,domains,[]).valid).toBe(false)
+expect(launchChecks({...settings,weighted:false},domains,[]).blockers).toEqual([])
+})

@@ -548,6 +548,7 @@ describe("tester-only admin access", () => {
     const config=await (await contentRequest("GET",enginePath,{cookie:firstCookie})).json() as {enabled:boolean,revision:number};
     expect(config).toMatchObject({enabled:false,revision:0});
     const saveConfig=(body:object)=>contentRequest("POST",enginePath,{cookie:firstCookie,token:firstToken,body});
+    expect((await contentRequest("POST",enginePath+"/preview",{cookie:firstCookie,token:firstToken,body:{settings:config,accuracy:101,blueprintRevision:0}})).status).toBe(400);
     expect((await saveConfig({...config,count:251})).status).toBe(400);
     expect((await saveConfig({...config,enabled:true})).status).toBe(409);
     expect((await saveConfig(config)).status).toBe(200);
@@ -617,6 +618,7 @@ describe("tester-only admin access", () => {
 
     expect((await contentRequest("GET",`/admin/content/certifications/${assigned.certificationId}/exam-versions/${assigned.examVersionId}/blueprint`,{cookie})).status).toBe(403);
     expect((await contentRequest("GET",`/admin/content/certifications/${assigned.certificationId}/exam-versions/${assigned.examVersionId}/engine`,{cookie})).status).toBe(403);
+    expect((await contentRequest("POST",`/admin/content/certifications/${assigned.certificationId}/exam-versions/${assigned.examVersionId}/engine/preview`,{cookie,body:{}})).status).toBe(403);
     expect((await contentRequest("GET","/admin/content/exam-management",{cookie})).status).toBe(403);
     expect((await contentRequest("POST","/admin/content/exam-management",{cookie,token,body:{
       certificationId:assigned.certificationId,versionId:null,revision:0,title:"Denied",provider:"",description:"",stage:"draft"

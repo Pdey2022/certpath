@@ -147,11 +147,7 @@ export async function saveBlueprint(
   return saved?.meta.changes === 1;
 }
 
-import {
-  blueprintResponseSchema,
-  quotas,
-  type Settings,
-} from "@certpath/contracts";
+import { blueprintResponseSchema } from "@certpath/contracts";
 export async function readEngine(db: SecurityDatabase, s: Scope) {
   const guard = globalAdminGuard(s.token, s.now, s.policy);
   const row = await db
@@ -178,29 +174,55 @@ export async function readEngine(db: SecurityDatabase, s: Scope) {
         attempts: 2,
       };
 }
+import {
+  launchChecks,
+  type LaunchRequest,
+  type engineUpdate,
+} from "@certpath/contracts";
+import { simulateExam } from "../engine.ts";
+export async function previewEngine(
+  db: SecurityDatabase,
+  s: Scope,
+  input: LaunchRequest,
+) {
+  const raw = await readBlueprint(db, s);
+  if (!raw) return null;
+  const plan = blueprintResponseSchema.parse(raw);
+  const current = await readEngine(db, s);
+  if (
+    !current ||
+    current.revision !== input.settings.revision ||
+    plan.revision !== input.blueprintRevision
+  )
+    return null;
+  const domains = plan.items.filter((d) => d.parentId === null);
+  if (launchChecks(input.settings, domains, plan.weights).blockers.length)
+    return null;
+  return simulateExam(
+    db.withSession("first-primary"),
+    { certificationId: s.cert, examVersionId: s.version },
+    input.settings,
+    plan.weights,
+    input.accuracy,
+  );
+}
 export async function saveEngine(
   db: SecurityDatabase,
   s: Scope,
-  input: Settings,
+  change: ReturnType<typeof engineUpdate.parse>,
 ) {
+  const { activation, ...input } = change;
   const guard = globalAdminGuard(s.token, s.now, s.policy);
-  if (input.enabled) {
-    const plan = blueprintResponseSchema.parse(await readBlueprint(db, s));
-    const domains = plan.items.filter((x) => x.parentId === null);
-    if (domains.reduce((n, d) => n + d.published, 0) < input.count)
-      return false;
-    if (
-      input.weighted &&
-      (plan.weights.length !== domains.length ||
-        quotas(plan.weights, input.count).some(
-          (q) =>
-            !domains.some(
-              (d) => d.itemId === q.domain && d.published >= q.needed,
-            ),
-        ))
-    )
-      return false;
-  }
+  if (
+    input.enabled &&
+    (!activation?.confirmed ||
+      !(await previewEngine(db, s, {
+        settings: input,
+        blueprintRevision: activation.blueprintRevision,
+        accuracy: input.benchmark,
+      })))
+  )
+    return false;
   const op = crypto.randomUUID(),
     revision = input.revision + 1;
   const [saved] = await db.batch([
@@ -208,6 +230,7 @@ export async function saveEngine(
       .prepare(
         `INSERT INTO exam_engine_profiles SELECT ?,?,?,?,?,?,? WHERE ${guard.sql}
 AND EXISTS(SELECT 1 FROM exam_versions WHERE certification_id=? AND id=?)
+AND (?=0 OR COALESCE((SELECT max(revision) FROM exam_blueprint_revisions WHERE version_id=? AND kind='plan'),0)=?)
 AND COALESCE((SELECT max(revision) FROM exam_engine_profiles WHERE version_id=?),0)=? ON CONFLICT DO NOTHING`,
       )
       .bind(
@@ -221,6 +244,9 @@ AND COALESCE((SELECT max(revision) FROM exam_engine_profiles WHERE version_id=?)
         ...guard.values,
         s.cert,
         s.version,
+        +input.enabled,
+        s.version,
+        activation?.blueprintRevision ?? 0,
         s.version,
         input.revision,
       ),

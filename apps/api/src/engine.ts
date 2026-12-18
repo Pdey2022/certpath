@@ -46,12 +46,19 @@ function next(s: Snapshot) {
   const distance = (x: Candidate) =>
     Math.abs(levels.indexOf(x.difficulty) - target);
   const used = new Set(s.sequence);
-  const item = s.pool
-    .filter(
-      (x) =>
-        (!s.settings.weighted || x.domain === s.slots[i]) && !used.has(x.id),
-    )
-    .sort((a, b) => distance(a) - distance(b))[0]!;
+  // Preserve the first candidate on ties without sorting the entire pool for every step.
+  let item: Candidate | undefined;
+  let best = Infinity;
+  for (const x of s.pool) {
+    if ((s.settings.weighted && x.domain !== s.slots[i]) || used.has(x.id)) continue;
+    const gap = distance(x);
+    if (gap < best) {
+      best = gap;
+      item = x;
+      if (gap === 0) break;
+    }
+  }
+  if (!item) throw new Error("Exam pool exhausted");
   s.sequence.push(item.id);
 }
 function prepare(
@@ -145,23 +152,7 @@ export async function engine(
       .bind(c.examVersionId)
       .first<{ payload: string }>();
     const weights: Weight[] = plan ? JSON.parse(plan.payload).weights : [];
-    // Keep up to one quota per difficulty so a large domain cannot crowd out a smaller one.
-    const limits = available.weighted ? quotas(weights, available.count) : [];
-    const stock = await session
-      .prepare(
-        `WITH ranked AS (SELECT r.id,r.domain_id AS domain,r.difficulty,row_number() OVER(PARTITION BY r.domain_id,r.difficulty ORDER BY random()) AS rn FROM exam_version_questions p JOIN question_revisions r ON r.id=p.question_revision_id JOIN question_revision_seals seal ON seal.question_revision_id=r.id WHERE p.certification_id=? AND p.exam_version_id=? AND p.publication_state='published')
- SELECT id,domain,difficulty FROM ranked
- WHERE rn<=CASE WHEN ? THEN COALESCE((SELECT json_extract(value,'$.needed') FROM json_each(?) WHERE json_extract(value,'$.domain')=ranked.domain),0) ELSE ? END
- ORDER BY random() LIMIT 750`,
-      )
-      .bind(
-        c.certificationId,
-        c.examVersionId,
-        +available.weighted,
-        JSON.stringify(limits),
-        available.count,
-      )
-      .all<Candidate>();
+    const stock = await examPool(session, c, available, weights);
     const data = prepare(stock.results, weights, available, adaptive);
     if (!data) return "insufficient-questions";
     const result = await query(
@@ -269,4 +260,84 @@ export async function engine(
     streak: firstMiss < 0 ? scores.results.length : firstMiss,
     item: settings.review && sequence[position] ? await details(true) : null,
   };
+}
+
+import type { D1ReadSession } from "./security/database.ts";
+import type { LaunchReport } from "@certpath/contracts";
+async function examPool(
+  session: D1ReadSession,
+  c: { certificationId: string; examVersionId: string },
+  available: Settings,
+  weights: Weight[],
+) {
+  // Keep up to one quota per difficulty so a large domain cannot crowd out a smaller one.
+  const limits = available.weighted ? quotas(weights, available.count) : [];
+  return await session
+    .prepare(
+      `WITH ranked AS (SELECT r.id,r.domain_id AS domain,r.difficulty,row_number() OVER(PARTITION BY r.domain_id,r.difficulty ORDER BY random()) AS rn FROM exam_version_questions p JOIN question_revisions r ON r.id=p.question_revision_id JOIN question_revision_seals seal ON seal.question_revision_id=r.id WHERE p.certification_id=? AND p.exam_version_id=? AND p.publication_state='published')
+ SELECT id,domain,difficulty FROM ranked
+ WHERE rn<=CASE WHEN ? THEN COALESCE((SELECT json_extract(value,'$.needed') FROM json_each(?) WHERE json_extract(value,'$.domain')=ranked.domain),0) ELSE ? END
+ ORDER BY random() LIMIT 750`,
+    )
+    .bind(
+      c.certificationId,
+      c.examVersionId,
+      +available.weighted,
+      JSON.stringify(limits),
+      available.count,
+    )
+    .all<Candidate>();
+}
+
+// Rehearse the learner path without creating sessions, grants or attempt records.
+export async function simulateExam(
+  session: D1ReadSession,
+  c: { certificationId: string; examVersionId: string },
+  settings: Settings,
+  weights: Weight[],
+  accuracy: number,
+): Promise<LaunchReport | null> {
+  const stock = await examPool(session, c, settings, weights);
+  const byId = new Map(stock.results.map((x) => [x.id, x]));
+  const runs: LaunchReport["runs"] = [];
+  for (const adaptive of settings.adaptive ? [false, true] : [false]) {
+    const s = prepare(stock.results, weights, settings, adaptive);
+    if (!s) return null;
+    const correct = Math.round((settings.count * accuracy) / 100);
+    for (let i = 0; i < settings.count; i++) {
+      // Spread correct answers across the run to exercise both difficulty transitions.
+      const right =
+        Math.round(((i + 1) * correct) / settings.count) >
+        Math.round((i * correct) / settings.count);
+      s.answers[i] = { key: "", right };
+      if (adaptive && i + 1 < settings.count) next(s);
+    }
+    if (new Set(s.sequence).size !== settings.count) return null;
+    const opts = await session
+      .prepare(
+        `SELECT r.stem,o.option_key AS key,o.option_text AS text,o.is_correct AS right,o.explanation FROM question_revisions r JOIN answer_options o ON o.question_revision_id=r.id WHERE r.id=? ORDER BY o.option_order`,
+      )
+      .bind(s.sequence[0]!)
+      .all<Option>();
+    if (!opts.results.length) return null;
+    runs.push({
+      mode: adaptive ? "adaptive" : "fixed",
+      score: Math.floor((100 * correct) / settings.count),
+      correct,
+      sequence: s.sequence.map((id) => {
+        const { domain, difficulty } = byId.get(id)!;
+        return { domain, difficulty };
+      }),
+      sample: {
+        stem: opts.results[0]!.stem,
+        options: opts.results.map((o) => ({
+          key: o.key,
+          text: o.text,
+          correct: !!o.right,
+          explanation: o.explanation,
+        })),
+      },
+    });
+  }
+  return { runs };
 }
