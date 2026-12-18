@@ -1958,3 +1958,4 @@ td {
 .sa-rights dt{margin-top:12px;color:var(--muted);font-size:13px}
 .sa-rights dd{margin:3px 0;font-size:14px;font-weight:600}
 @media(max-width:650px){.sa-editor .sa-checks,.sa-compare{grid-template-columns:minmax(0,1fr)}}
+.sa-editor fieldset{border:0;min-width:0;padding:0;margin:0}.sa-editor input:not([type=checkbox]){width:100%;min-width:0;box-sizing:border-box;font:inherit;padding:12px;border:1px solid var(--line);border-radius:8px}.sa-editor{overflow-wrap:anywhere;min-width:0}

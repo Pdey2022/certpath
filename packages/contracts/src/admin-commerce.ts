@@ -240,3 +240,14 @@ export const staffAccessSchema = z.object({
  confirmed:z.literal(true)
 }).strict().refine(x=>new Set(x.exams).size===x.exams.length&&(x.role==="manager"||x.exams.length===0)&&(x.role!==x.previousRole||x.role==="manager"))
 export type StaffAccessChange=z.infer<typeof staffAccessSchema>
+
+const memberRef={target:id,revision:z.string().min(1).max(256)}
+export const lifecycleSchema=z.discriminatedUnion("action",[
+ z.object({action:z.literal("invite"),email:z.string().trim().email().max(254).toLowerCase(),role:z.enum(["global_admin","manager"]),exams:z.array(id).max(250),confirmed:z.literal(true)}).strict(),
+ z.object({action:z.enum(["suspend","reactivate","reset"]),...memberRef,confirmed:z.literal(true)}).strict(),
+ z.object({action:z.enum(["replace","revoke"]),id,confirmed:z.literal(true)}).strict(),
+ z.object({action:z.literal("pending")}).strict(),
+ z.object({action:z.literal("activity"),target:id}).strict()
+])
+export type Lifecycle=z.infer<typeof lifecycleSchema>
+export const redeemStaffSchema=z.object({token:z.string().regex(/^[A-Za-z0-9_-]{43}$/),email:z.string().trim().email().max(254).toLowerCase(),password:z.string().min(15).max(128).refine(p=>p.trim().length>=15)}).strict()

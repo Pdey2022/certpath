@@ -1397,3 +1397,31 @@ test("staff directory keeps filters and prevents empty or self-directed actions"
  assert.equal(screen.queryByText("End sessions"),null)
  assert.equal(screen.queryByText("Edit access"),null)
 })
+
+test("staff directory reviews invitation scope and clears a private link on close",async()=>{
+ const changes:unknown[]=[]
+ globalThis.fetch=async(input,init)=>{
+ const path=String(input)
+ if(path.endsWith("/capabilities"))return jsonResponse({role:"global_admin",capabilities:["staff.manage","commerce.read"]})
+ if(path.endsWith("/csrf"))return jsonResponse({csrfToken:"v1."+"A".repeat(43)})
+ if(path.endsWith("/staff-lifecycle")){
+ changes.push(JSON.parse(String(init?.body)))
+ return jsonResponse({token:"x".repeat(43),expires:1234567890})
+ }
+ return jsonResponse({rows:[],staffTotals:{total:0,admins:0,managers:0,inactive:0,matched:0},more:false,exams:[{id:"exam",name:"CISSP"}]})
+ }
+ workspace("/admin/staff")
+ fireEvent.click(await screen.findByRole("button",{name:"Invite staff"}))
+ fireEvent.change(screen.getByLabelText("Staff email"),{target:{value:"test@example.test"}})
+ fireEvent.click(screen.getByRole("checkbox",{name:"CISSP"}))
+ fireEvent.click(screen.getByText("Create invitation"))
+ assert.equal(changes.length,0)
+ fireEvent.click(screen.getByRole("checkbox",{name:/I confirm/}))
+ fireEvent.click(screen.getByText("Create invitation"))
+ const link=await screen.findByLabelText("Single-use link") as HTMLInputElement
+ assert.match(link.value,/admin\/sign-in#setup=x{43}$/)
+ assert.deepEqual(changes,[{action:"invite",confirmed:true,email:"test@example.test",role:"manager",exams:["exam"]}])
+ fireEvent.click(screen.getByText("Close"))
+ await screen.findByRole("button",{name:"Invite staff"})
+ assert.equal(screen.queryByLabelText("Single-use link"),null)
+})

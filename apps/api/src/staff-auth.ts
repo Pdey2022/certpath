@@ -1,3 +1,6 @@
+import {redeemStaffSchema} from "@certpath/contracts"
+import {redeemStaff} from "./staff-lifecycle.ts"
+import {sandboxOrigin} from "./security/staging-gate.ts"
 import { Hono, type Context } from "hono";
 import {
   staffAdminPreflightResponseSchema,
@@ -245,6 +248,37 @@ export function createStaffAuthApi(
 
   // Default sessions require TOTP. The staging build can instead record
   // independently verified Cloudflare Access alongside the staff password.
+  api.post("/setup", async (context) => {
+    if(context.env.PUBLIC_SITE_ORIGIN!==sandboxOrigin||context.env.verifiedPilotAccess!==true||context.env.STAGING_ADMIN_ACCESS!=="true")return errorResponse(context,403,"forbidden")
+    const configuration = readConfiguration(context.env);
+    if (!configuration) return errorResponse(context, 503, "service_unavailable");
+    if (!validRequestOrigin(context.req.raw, configuration.origin, true)) {
+      return errorResponse(context, 400, "invalid_origin");
+    }
+    const body = await readJsonBody(context.req.raw);
+    if (!body.ok) return errorResponse(context, body.status, "invalid_request");
+    const parsed = redeemStaffSchema.safeParse(body.value);
+    if (!parsed.success) return errorResponse(context, 400, "invalid_request");
+
+    const timestamp = now();
+    const email = normalizeEmail(parsed.data.email);
+    if (
+      !(await consumeLocalRateLimit(
+        context.env.DB,
+        configuration.rateSecret,
+        "staff_sign_in",
+        context.req.raw,
+        email,
+        timestamp,
+      ))
+    ) {
+      return errorResponse(context, 429, "rate_limited");
+    }
+
+    const ok=await redeemStaff(context.env.DB,timestamp,parsed.data)
+    return ok?context.json({ok:true}):errorResponse(context,410,"invalid_request")
+  })
+
   api.post("/sign-in", async (context) => {
     const configuration = readConfiguration(context.env);
     if (!configuration) return errorResponse(context, 503, "service_unavailable");
