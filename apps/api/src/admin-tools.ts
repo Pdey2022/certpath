@@ -1,3 +1,4 @@
+import {staffDirectory} from "./staff-directory.ts";
 import {
   toolPageSchema,
   type ToolQuery,
@@ -38,11 +39,6 @@ const queries = {
  LEFT JOIN admin_decisions d ON d.seq=(SELECT MAX(seq) FROM admin_decisions WHERE target=o.id
  AND certification_id=o.certification_id AND action IN ('review','close'))
  WHERE o.provider='stripe-test' AND o.currency='USD' AND o.status IN ('paid','refunded')`,
-  Staff: `SELECT s.user_id AS id,COALESCE(p.email,'') AS contact,
- CASE WHEN s.active=1 THEN s.role ELSE 'inactive' END AS status,s.changed_at AS at,s.user_id AS detail,
- (SELECT json_group_array(a.certification_id) FROM manager_certification_assignments a
- WHERE a.manager_user_id=s.user_id AND a.active=1) AS assignments
- FROM staff_roles s LEFT JOIN staff_password_credentials p ON p.user_id=s.user_id`,
   Audit: `SELECT operation_id AS id,action AS title,subject_type AS status,
  'Actor '||COALESCE(actor_user_id,'system')||' · '||subject_id||
  CASE WHEN reason IN ('support','correction','promotion','catalogue','staffing','security')
@@ -56,9 +52,10 @@ export async function readTools(
   actor: StaffRequester,
   policy: StaffMfaPolicy,
 ) {
+  if(q.view==="Staff")return staffDirectory(db,q,now,actor,policy);
   const primary = db.withSession("first-primary");
   const exams =
-    q.view === "Staff" || q.view === "Prices"
+    q.view === "Prices"
       ? (
           await primary
             .prepare(
@@ -84,7 +81,7 @@ export async function readTools(
   const guard = globalAdminGuard(actor.tokenDigest, now, policy);
   // Contact search uses the existing exact, audited lookup. Never filter on a hidden address.
   const fields =
-    q.view === "Directory" || q.view === "Staff"
+    q.view === "Directory"
       ? "id||' '||status"
       : "id||' '||status||' '||title||' '||detail";
   const query = `SELECT * FROM (${queries[q.view]}) WHERE instr(lower(${fields}),lower(?))>0 ORDER BY at DESC,id LIMIT 21 OFFSET ?`;

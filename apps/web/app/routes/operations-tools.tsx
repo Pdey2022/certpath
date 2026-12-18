@@ -5,7 +5,7 @@ import {
   type ToolPage,
   type ToolQuery,
 } from "@certpath/contracts";
-type View = ToolQuery["view"];
+type View = Exclude<ToolQuery["view"], "Staff">;
 type Row = ToolPage["rows"][number];
 type Requester = (path: string, body?: object) => Promise<unknown>;
 const descriptions = {
@@ -17,8 +17,6 @@ const descriptions = {
     "Review paid Stripe sandbox orders. Opening or closing a review never moves money or changes access. The current Stripe key cannot issue refunds.",
   Prices:
     "Publish Standard prices for new Stripe sandbox checkouts. Discounts apply to everyone until changed. Existing orders keep their original amounts.",
-  Staff:
-    "Manage exam assignments for Managers and end other staff sessions. New staff credentials are provisioned separately.",
   Audit:
     "Search by action, actor ID or subject. Times are UTC. Personal contact details and free-text notes are omitted.",
 };
@@ -33,13 +31,10 @@ const verbs = {
   extend: "Extend 30 days",
   cancel: "Cancel access",
   price: "Edit price",
-  assign: "Assign exam",
-  unassign: "Remove exam",
-  logout: "End sessions",
   review: "Open review",
   close: "Close review",
 };
-type Choice = { row: Row; act: ToolAction["action"] };
+type Choice = { row: Row; act: Exclude<ToolAction["action"], "assign" | "unassign" | "logout"> };
 export function Tools({
   view,
   request,
@@ -60,8 +55,7 @@ export function Tools({
   const [pending, setPending] = useState<Choice>(),
     [revision, setRevision] = useState(0),
     [busy, setBusy] = useState(false);
-  const [exam, setExam] = useState(""),
-    [amount, setAmount] = useState(""),
+  const [amount, setAmount] = useState(""),
     [discount, setDiscount] = useState("0"),
     [reason, setReason] = useState("");
   useEffect(() => {
@@ -85,7 +79,6 @@ export function Tools({
   }, [view, search, page, request, revision]);
   function choose(row: Row, act: Choice["act"]) {
     setPending({ row, act });
-    setExam("");
     setAmount(((row.cents ?? 0) / 100).toFixed(2));
     setDiscount(String(row.discount ?? 0));
     setReason("");
@@ -105,8 +98,6 @@ export function Tools({
               discount: Number(discount),
               version: row.version,
             }
-          : act === "assign" || act === "unassign"
-            ? { examId: exam }
             : act === "extend"
               ? { until: row.at }
               : act === "close" || act === "review"
@@ -143,7 +134,6 @@ export function Tools({
     Access: "Access grants",
     Refunds: "Refund reviews",
     Prices: "Pricing & discounts",
-    Staff: "Staff accounts",
     Audit: "Audit log",
   }[view];
   return (
@@ -170,9 +160,7 @@ export function Tools({
               value={term}
               onChange={(e) => setTerm(e.target.value)}
               placeholder={
-                view === "Staff"
-                  ? "Staff ID or role"
-                  : view === "Audit"
+                  view === "Audit"
                     ? "Action or ID"
                     : "ID or status"
               }
@@ -229,15 +217,6 @@ export function Tools({
                   </small>
                 )}
                 {view === "Refunds" && <small>{usd(row.cents!)}</small>}
-                {view === "Staff" && row.status === "manager" && (
-                  <small>
-                    Assigned exams ·{" "}
-                    {result.exams
-                      .filter((e) => row.assigned?.includes(e.id))
-                      .map((e) => e.name)
-                      .join(", ") || "None"}
-                  </small>
-                )}
                 {row.at !== null && (
                   <small>
                     {
@@ -246,7 +225,6 @@ export function Tools({
                         Access: "Ends",
                         Refunds: "Paid",
                         Prices: "Published",
-                        Staff: "Role updated",
                         Audit: "Recorded",
                       }[view]
                     }{" "}
@@ -274,17 +252,6 @@ export function Tools({
                 {view === "Refunds" &&
                   row.status !== "refunded" &&
                   action(row.status === "in review" ? "close" : "review")}
-                {view === "Staff" && row.editable && (
-                  <>
-                    {row.status === "manager" && (
-                      <>
-                        {action("assign")}
-                        {!!row.assigned?.length && action("unassign")}
-                      </>
-                    )}
-                    {action("logout")}
-                  </>
-                )}
               </div>
             </div>
             {editing && (
@@ -309,9 +276,6 @@ export function Tools({
                     New end date · {date(row.at! + 2592000000)}. This grants 30
                     days at no charge.
                   </p>
-                )}
-                {pending.act === "logout" && (
-                  <p>All active sessions for this staff account will end.</p>
                 )}
                 {pending.act === "price" && (
                   <div className="ops-tools">
@@ -350,29 +314,6 @@ export function Tools({
                       )}
                     </b>
                   </div>
-                )}
-                {(pending.act === "assign" || pending.act === "unassign") && (
-                  <label>
-                    Exam
-                    <select
-                      required
-                      value={exam}
-                      onChange={(e) => setExam(e.target.value)}
-                    >
-                      <option value="">Select exam</option>
-                      {result.exams
-                        .filter(
-                          (e) =>
-                            row.assigned?.includes(e.id) ===
-                            (pending.act === "unassign"),
-                        )
-                        .map((e) => (
-                          <option key={e.id} value={e.id}>
-                            {e.name}
-                          </option>
-                        ))}
-                    </select>
-                  </label>
                 )}
                 <div className="ops-tools">
                   <label>

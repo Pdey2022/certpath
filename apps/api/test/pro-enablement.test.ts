@@ -838,6 +838,25 @@ it("protects administration and atomically applies reviewed sandbox decisions", 
   expect((await read("Directory", user)).rows.map((r) => r.id)).toEqual([user]);
   expect((await read("Directory", manager.userId)).rows).toHaveLength(0);
   expect((await read("Staff", manager.userId)).rows[0]?.status).toBe("manager");
+  const directory=(staff:import("@certpath/contracts").StaffFilters={},search="")=>readTools(database,{view:"Staff",page:1,staff,search},clock,exam,actor,staffPolicy)
+  const email="directory-masked@example.test"
+  await database.prepare("INSERT INTO staff_password_credentials(user_id,email,email_normalized,password_hash,created_at,updated_at) VALUES(?,?,?,?,?,?)").bind(manager.userId,email,email,"x".repeat(90),clock,clock).run()
+  const lookup=await directory({},email.toUpperCase())
+  expect(lookup.rows.map(r=>r.id)).toEqual([manager.userId])
+  expect(JSON.stringify(lookup)).not.toContain(email)
+  expect((await directory({},"@example.test")).rows).toHaveLength(0)
+  expect((await directory({},manager.userId.slice(0,8)+"…"+manager.userId.slice(-4))).rows[0]?.id).toBe(manager.userId)
+  expect(await database.prepare("SELECT subject_id FROM audit_events WHERE action='staff_contact_lookup' AND subject_type='staff' AND actor_user_id=?").bind(admin.userId).first()).toEqual({subject_id:manager.userId})
+  const self=await directory({member:admin.userId},"Global Admin")
+  expect(self.rows[0]).toMatchObject({editable:false,staff:{role:"global_admin",state:"active",self:true}})
+  expect(self.staffTotals?.matched).toBe(1)
+  expect(self.staffTotals!.total).toBeGreaterThanOrEqual(2)
+  expect((await directory({member:manager.userId,unassigned:true,mfa:"none"})).rows[0]?.staff?.sessions).toBeGreaterThan(0)
+  expect((await directory({member:manager.userId,examId:exam})).rows).toHaveLength(0)
+  expect((await directory({member:admin.userId,examId:exam})).rows).toHaveLength(1)
+  expect((await directory({member:user})).rows).toHaveLength(0)
+  expect((await directory({state:"disabled",member:manager.userId})).rows).toHaveLength(0)
+  expect(JSON.stringify(self)).not.toMatch(/secret|password_hash|token_digest|ciphertext/)
   expect((await read("Prices")).rows).toHaveLength(3);
   const price = {
     action: "price",
@@ -914,6 +933,8 @@ it("protects administration and atomically applies reviewed sandbox decisions", 
       reason: "staffing",
     }),
   ).toBe(true);
+  expect((await directory({member:manager.userId,examId:exam})).rows[0]?.assigned).toContain(exam)
+  expect((await directory({member:manager.userId,unassigned:true})).rows).toHaveLength(0)
   expect(
     await write({
       action: "unassign",

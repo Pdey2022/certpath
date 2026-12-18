@@ -1,3 +1,4 @@
+import StaffDirectory from "../components/staff-directory";
 import ExamManagement from "./exam-management";
 import { Learning } from "./operations-learning";
 import { Tools } from "./operations-tools";
@@ -521,7 +522,7 @@ export default function Operations({ children }: { children?: React.ReactNode } 
     staff.capabilities.includes("commerce.read");
   const links = staff
     ? sections.filter(
-        (x) => x.label === "Exam management" ? staff.role === "global_admin" : commercial || ["Students", "Question bank", "Learning"].includes(x.label),
+        (x) => x.label === "Staff" ? commercial && staff.capabilities.includes("staff.manage") : x.label === "Exam management" ? staff.role === "global_admin" : commercial || ["Students", "Question bank", "Learning"].includes(x.label),
       )
     : [];
   const section = order
@@ -654,7 +655,7 @@ export default function Operations({ children }: { children?: React.ReactNode } 
               )}
               {section === "Exam management" ? <ExamManagement /> : section === "Question bank" ? children : section === "Learning" ? <Learning request={request} /> : section === "Students" ? (
                 <Students order={order} staff={staff} />
-              ) : section === "Staff" ||
+              ) : section === "Staff" ? <StaffDirectory request={request} /> :
                 section === "Refunds" ||
                 section === "Prices" ||
                 section === "Audit" ? (

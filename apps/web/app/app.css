@@ -1924,3 +1924,24 @@ td {
 .bp .od-line{flex-wrap:wrap;gap:10px}
 @media(max-width:1050px){.bp-row,.bp-plan{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:600px){.bp-row,.bp-plan{grid-template-columns:minmax(0,1fr);gap:12px}.bp-domain .qb-nav a{width:100%}.bp .od-box{padding:14px}.bp-row input{max-width:140px}}
+
+/* Staff directory */
+.sd {overflow-wrap:anywhere}
+.od-shell .sd .sd-metric.od-box{display:flex;align-items:center;justify-content:flex-start;text-align:left;gap:12px;padding:16px;color:var(--muted);background:white;border:1px solid var(--line);font-size:13px}
+.od-shell .sd .sd-metric:hover{border-color:#08766c;background:#f1faf8}
+.sd .sd-metric:nth-child(2) .od-icon,.sd .sd-active{background:#dcf6f0;color:#075e54}
+.sd .sd-metric:nth-child(3) .od-icon{background:#f2edff;color:#7152b5}
+.sd .sd-metric:nth-child(4) .od-icon,.sd .sd-disabled,.sd .sd-inactive{background:#fff1d9;color:#805210}
+.sd-search,.sd-member,.sd-details{display:grid;align-items:center;gap:16px;grid-template-columns:repeat(3,minmax(0,1fr))}
+.sd-search{grid-template-columns:repeat(4,minmax(0,1fr));margin:18px 0 12px}
+.sd-search label:first-child{grid-column:1/-1}
+.sd label{display:grid;gap:6px;min-width:0}
+.sd input,.sd select{min-width:0;max-width:100%}
+.sd-member{grid-template-columns:1.2fr 1fr 1fr auto;font-size:14px}
+.sd .qb-nav{margin:12px 0;flex-wrap:wrap}
+.sd-details>div{padding:14px;background:#f4f8fa;border-radius:10px;min-width:0}
+.sd-details dt{font-size:13px;color:var(--muted)}
+.sd-details dd{margin:6px 0 0;font-weight:600}
+@media(max-width:1100px){.sd-search,.sd-details,.sd-member{grid-template-columns:repeat(2,minmax(0,1fr))}.od-shell .sd .sd-metric.od-box{flex-direction:column;align-items:flex-start;padding:12px}}
+@media(max-width:540px){.sd-member,.sd-details,.sd-search{grid-template-columns:minmax(0,1fr);gap:10px}.sd .qb-nav button{width:100%}}
+@media(min-width:360px) and (max-width:540px){.sd-search{grid-template-columns:repeat(2,minmax(0,1fr))}.sd-search label:first-child{grid-column:1/-1}}

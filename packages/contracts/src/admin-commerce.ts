@@ -139,6 +139,23 @@ export const operationsSchema = z
   .strict();
 export type OperationsReport = z.infer<typeof operationsSchema>;
 
+export const staffFiltersSchema=z.object({
+ role:z.enum(["manager","global_admin"]).optional(),
+ state:z.enum(["active","inactive","disabled","unavailable"]).optional(),
+ mfa:z.enum(["enrolled","pending","none"]).optional(),
+ examId:id.optional(),
+ unassigned:z.boolean().optional(),
+ member:id.optional()
+}).strict()
+export type StaffFilters=z.infer<typeof staffFiltersSchema>
+export const staffInfoSchema=z.object({
+ role:z.enum(["global_admin","manager"]),
+ state:z.enum(["active","inactive","disabled"]),
+ mfa:z.enum(["enrolled","pending","none"]),
+ joined:safeInteger,lastSession:safeInteger.nullable(),sessions:count,
+ self:z.boolean()
+}).strict()
+export const staffTotalsSchema=z.object({total:count,admins:count,managers:count,inactive:count,matched:count}).strict()
 export const toolReadSchema = z
   .object({
     view: z.enum([
@@ -149,10 +166,11 @@ export const toolReadSchema = z
       "Staff",
       "Audit",
     ]),
-    search: z.string().trim().max(128).default(""),
+    staff:staffFiltersSchema.optional(),
+    search: z.string().trim().max(254).default(""),
     page: z.number().int().min(1).max(100000).default(1),
   })
-  .strict();
+  .strict().refine(q=>q.view==="Staff"||(!q.staff&&q.search.length<=128));
 export const toolWriteSchema = z.intersection(
   z.object({
     target: id,
@@ -182,6 +200,7 @@ export const toolWriteSchema = z.intersection(
 );
 export const toolPageSchema = z
   .object({
+    staffTotals:staffTotalsSchema.optional(),
     rows: z
       .array(
         z
@@ -196,6 +215,7 @@ export const toolPageSchema = z
             cents: count.optional(),
             discount: count.optional(),
             assigned: z.array(z.string()).optional(),
+            staff:staffInfoSchema.optional(),
             editable: z.boolean().optional(),
           })
           .strict(),
