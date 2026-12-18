@@ -1,3 +1,4 @@
+import { StaffAccessEditor } from "./staff-access-editor";
 import { useEffect, useRef, useState } from "react";
 import {
   toolPageSchema,
@@ -348,8 +349,7 @@ export default function StaffDirectory({ request }: { request: Requester }) {
   );
 }
 const verbs = {
-  assign: "Assign exam",
-  unassign: "Remove exam",
+  access: "Edit access",
   logout: "End sessions",
 };
 function Profile({
@@ -371,25 +371,19 @@ function Profile({
 }) {
   const info = row.staff!;
   const [action, choose] = useState<keyof typeof verbs>();
-  const [exam, setExam] = useState(""),
-    [reason, setReason] = useState("");
+  const [reason, setReason] = useState("");
   const [busy, wait] = useState(false),
     [error, fail] = useState("");
-  const available = exams.filter((e) => !row.assigned?.includes(e.id));
-  const assigned = exams.filter((e) => row.assigned?.includes(e.id));
   const manage =
-    row.editable &&
-    !info.self &&
-    info.role === "manager" &&
-    info.state === "active";
+    row.editable && !info.self && info.state === "active" && !!info.revision;
   function begin(value?: keyof typeof verbs) {
     choose(value);
     setReason("");
-    setExam("");
+
     fail("");
   }
   async function save() {
-    if (!action || busy || !reason || (action !== "logout" && !exam)) return;
+    if (action !== "logout" || busy || !reason) return;
     wait(true);
     fail("");
     try {
@@ -397,7 +391,6 @@ function Profile({
         target: row.id,
         action,
         reason,
-        ...(action === "logout" ? {} : { examId: exam }),
       });
       if (!(
         result &&
@@ -407,11 +400,7 @@ function Profile({
       ))
         throw Error();
       begin();
-      saved(
-        action === "logout"
-          ? "Sessions ended and recorded in the audit log."
-          : "Exam access updated and recorded in the audit log.",
-      );
+      saved("Sessions ended and recorded in the audit log.");
     } catch (e) {
       fail(
         e instanceof Error && e.message === "403"
@@ -461,31 +450,19 @@ function Profile({
       <section className="od-box ot-panel">
         <h2>Exam access</h2>
         <p>{access(row, exams)}</p>
-        {manage && !available.length && (
-          <small>
-            {exams.length
-              ? "All available certifications are assigned."
-              : "No certifications are available to assign."}
-          </small>
+        {info.state === "active" && info.role === "manager" && (
+          <small>Learner support applies across all certifications.</small>
         )}
         {info.self && <p>Use Sign out to end your own session.</p>}
         {notice && !action && <p role="status">{notice}</p>}
         {!action ? (
           <div className="qb-nav">
-            {manage && available.length > 0 && (
+            {manage && (
               <button
                 className="button-primary"
-                onClick={() => begin("assign")}
+                onClick={() => begin("access")}
               >
-                Assign exam
-              </button>
-            )}
-            {manage && assigned.length > 0 && (
-              <button
-                className="button-secondary"
-                onClick={() => begin("unassign")}
-              >
-                Remove exam
+                Edit access
               </button>
             )}
             {row.editable && !info.self && info.sessions > 0 && (
@@ -497,6 +474,19 @@ function Profile({
               </button>
             )}
           </div>
+        ) : action === "access" ? (
+          <StaffAccessEditor
+            row={row}
+            exams={exams}
+            request={request}
+            cancel={() => begin()}
+            saved={(text) => {
+              begin();
+              saved(text);
+            }}
+            busy={busy}
+            wait={wait}
+          />
         ) : (
           <form
             className="ot-confirm"
@@ -508,32 +498,10 @@ function Profile({
             <strong>
               {verbs[action]} · {row.title} · {short(row.id)}
             </strong>
-            {action === "logout" ? (
-              <p>
-                End all open sessions for this account. The staff member will
-                need to sign in again.
-              </p>
-            ) : (
-              <label>
-                Certification
-                <select
-                  required
-                  disabled={busy}
-                  value={exam}
-                  onChange={(e) => setExam(e.target.value)}
-                >
-                  <option value="">Select certification</option>
-                  {(action === "assign" ? available : assigned).map((e) => (
-                    <option key={e.id} value={e.id}>
-                      {e.name}
-                    </option>
-                  ))}
-                </select>
-              </label>
-            )}
-            {action === "unassign" && assigned.length === 1 && (
-              <p>This will leave the Manager without any assigned exams.</p>
-            )}
+            <p>
+              End all open sessions for this account. The staff member will need
+              to sign in again.
+            </p>
             <label>
               Reason
               <select
@@ -551,17 +519,8 @@ function Profile({
               </select>
             </label>
             <div className="qb-nav">
-              <button
-                className="button-primary"
-                disabled={busy || !reason || (action !== "logout" && !exam)}
-              >
-                {busy
-                  ? "Saving…"
-                  : action === "logout"
-                    ? "Confirm sign-out"
-                    : action === "assign"
-                      ? "Confirm assignment"
-                      : "Confirm removal"}
+              <button className="button-primary" disabled={busy || !reason}>
+                {busy ? "Saving…" : "Confirm sign-out"}
               </button>
               <button
                 type="button"

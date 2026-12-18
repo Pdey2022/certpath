@@ -1354,7 +1354,7 @@ test("commercial settings reject invalid windows and excessive sample allowances
 })
 
 test("staff directory keeps filters and prevents empty or self-directed actions",async()=>{
- const member={id:"staff-one",title:"m***@e***.test",status:"manager",detail:"staff-one",at:1000,assigned:["exam"],editable:true,staff:{role:"manager",state:"active",mfa:"pending",joined:10,lastSession:null,sessions:0,self:false}}
+ const member={id:"staff-one",title:"m***@e***.test",status:"manager",detail:"staff-one",at:1000,assigned:["exam"],editable:true,staff:{revision:"rev1",role:"manager",state:"active",mfa:"pending",joined:10,lastSession:null,sessions:0,self:false}}
  const queries:Record<string,unknown>[]=[]
  const changes:unknown[]=[]
  globalThis.fetch=async(input,init)=>{
@@ -1362,23 +1362,31 @@ test("staff directory keeps filters and prevents empty or self-directed actions"
  if(path.endsWith("/capabilities"))return jsonResponse({role:"global_admin",capabilities:["staff.manage","commerce.read"]})
  if(path.endsWith("/csrf"))return jsonResponse({csrfToken:"v1."+"A".repeat(43)})
  const body=JSON.parse(String(init?.body))
- if(path.endsWith("/tools/change")){changes.push(body);member.assigned=[];return jsonResponse({applied:true})}
+ if(path.endsWith("/staff-access")){changes.push(body);member.assigned=[];return jsonResponse({applied:true})}
  queries.push(body)
  return jsonResponse({rows:[member],staffTotals:{total:3,admins:1,managers:1,inactive:1,matched:1},more:false,exams:[{id:"exam",name:"CISSP"}]})
  }
  workspace("/admin/staff")
  fireEvent.click(await screen.findByRole("button",{name:/Active Managers/}))
  fireEvent.click(await screen.findByRole("button",{name:/View profile/}))
- await screen.findByText("All available certifications are assigned.")
- assert.equal(screen.queryByText("Assign exam"),null)
+ fireEvent.click(await screen.findByRole("button",{name:"Edit access"}))
  assert.equal(screen.queryByText("End sessions"),null)
- fireEvent.click(screen.getByText("Remove exam"))
- await screen.findByText(/without any assigned exams/)
- fireEvent.change(screen.getByLabelText(/Certification/),{target:{value:"exam"}})
+ fireEvent.change(screen.getByLabelText(/Staff role/),{target:{value:"global_admin"}})
  fireEvent.change(screen.getByLabelText(/Reason/),{target:{value:"staffing"}})
- fireEvent.click(screen.getByText("Confirm removal"))
+ fireEvent.click(screen.getByText("Review changes"))
+ await screen.findByText(/This grants full administrative control/)
+ fireEvent.click(screen.getByRole("checkbox",{name:/I confirm/}))
+ fireEvent.click(screen.getByText("Back to edit"))
+ fireEvent.change(screen.getByLabelText(/Staff role/),{target:{value:"manager"}})
+ fireEvent.click(screen.getByRole("checkbox",{name:"CISSP"}))
+ await screen.findByText(/without any assigned exams/)
+ fireEvent.click(screen.getByText("Review changes"))
+ assert.equal((screen.getByText("Save access") as HTMLButtonElement).disabled,true)
+ assert.equal(changes.length,0)
+ fireEvent.click(screen.getByRole("checkbox",{name:/I confirm/}))
+ fireEvent.click(screen.getByText("Save access"))
  await screen.findByText(/Exam access updated/)
- assert.deepEqual(changes,[{action:"unassign",target:"staff-one",examId:"exam",reason:"staffing"}])
+ assert.deepEqual(changes,[{target:"staff-one",revision:"rev1",previousRole:"manager",role:"manager",exams:[],reason:"staffing",confirmed:true}])
  fireEvent.click(screen.getByText(/← Staff directory/))
  await screen.findByRole("button",{name:/View profile/})
  assert.deepEqual(queries.at(-1)?.staff,{role:"manager",state:"active"})
@@ -1387,5 +1395,5 @@ test("staff directory keeps filters and prevents empty or self-directed actions"
  fireEvent.click(screen.getByRole("button",{name:/View profile/}))
  await screen.findByText(/Use Sign out/)
  assert.equal(screen.queryByText("End sessions"),null)
- assert.equal(screen.queryByText("Assign exam"),null)
+ assert.equal(screen.queryByText("Edit access"),null)
 })

@@ -1,3 +1,4 @@
+import { accessRevision } from "./staff-access.ts";
 import { toolPageSchema, type ToolQuery } from "@certpath/contracts";
 import type { SecurityDatabase } from "./security/database.ts";
 import type { StaffRequester } from "./security/staff-request.ts";
@@ -90,7 +91,7 @@ export async function staffDirectory(
     .prepare(
       filtered +
         `
- SELECT p.*,c.email,
+ SELECT p.*,c.email,(SELECT ${accessRevision} FROM staff_roles s WHERE s.user_id=p.id) revision,
  (SELECT json_group_array(a.certification_id) FROM manager_certification_assignments a WHERE a.manager_user_id=p.id AND a.active=1 AND p.role='manager' AND p.state='active') assignments,
  (SELECT max(created_at) FROM app_sessions WHERE user_id=p.id) lastSession,
  (SELECT count(*) FROM app_sessions WHERE user_id=p.id AND revoked_at IS NULL AND expires_at>?) sessions
@@ -101,6 +102,7 @@ export async function staffDirectory(
       id: string;
       email: string | null;
       at: number;
+      revision: string | null;
       assignments: string;
       role: string;
       state: string;
@@ -133,7 +135,7 @@ export async function staffDirectory(
   if (!audit.meta.changes) throw Error("Session expired");
   const rows = data.results
     .slice(0, 20)
-    .map(({ id, email, at, assignments, ...info }) => ({
+    .map(({ id, email, at, assignments, revision, ...info }) => ({
       id,
       title: email ? maskEmail(email) : "Staff account",
       detail: id,
@@ -141,7 +143,11 @@ export async function staffDirectory(
       status: info.state === "active" ? info.role : "inactive",
       assigned: JSON.parse(assignments),
       editable: id !== actor.userId,
-      staff: { ...info, self: actor.userId === id },
+      staff: {
+        ...info,
+        ...(f.member && revision ? { revision } : {}),
+        self: actor.userId === id,
+      },
     }));
   return toolPageSchema.parse({
     staffTotals: totals,
