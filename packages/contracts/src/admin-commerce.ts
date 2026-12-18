@@ -149,6 +149,7 @@ export const staffFiltersSchema=z.object({
 }).strict()
 export type StaffFilters=z.infer<typeof staffFiltersSchema>
 export const staffInfoSchema=z.object({
+ revision:z.string().optional(),
  role:z.enum(["global_admin","manager"]),
  state:z.enum(["active","inactive","disabled"]),
  mfa:z.enum(["enrolled","pending","none"]),
@@ -228,3 +229,14 @@ export const toolPageSchema = z
 export type ToolQuery = z.infer<typeof toolReadSchema>;
 export type ToolAction = z.infer<typeof toolWriteSchema>;
 export type ToolPage = z.infer<typeof toolPageSchema>;
+
+export const staffAccessSchema = z.object({
+ target:id,
+ revision:z.string().min(1).max(256),
+ previousRole:z.enum(["global_admin","manager"]),
+ role:z.enum(["global_admin","manager"]),
+ exams:z.array(id).max(250),
+ reason:z.enum(["staffing","correction","security"]),
+ confirmed:z.literal(true)
+}).strict().refine(x=>new Set(x.exams).size===x.exams.length&&(x.role==="manager"||x.exams.length===0)&&(x.role!==x.previousRole||x.role==="manager"))
+export type StaffAccessChange=z.infer<typeof staffAccessSchema>

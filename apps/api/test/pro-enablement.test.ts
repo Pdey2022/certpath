@@ -999,3 +999,35 @@ it("protects administration and atomically applies reviewed sandbox decisions", 
     )?.status,
   ).toBe("paid");
 }, 30000);
+
+it("atomically reviews staff scope and role changes, protects admins and rejects stale submissions",async()=>{
+ const {changeStaffAccess}=await import("../src/staff-access.ts")
+ const {staffDirectory}=await import("../src/staff-directory.ts")
+ const admin=await staffActor("global_admin"),manager=await staffActor("manager")
+ const actor={userId:admin.userId,tokenDigest:await digestFor(admin),role:"global_admin" as const}
+ const a=(await createContentScope(database)).certificationId,b=(await createContentScope(database)).certificationId
+ const profile=async()=> (await staffDirectory(database,{view:"Staff",staff:{member:manager.userId},search:"",page:1},clock,actor,staffPolicy)).rows[0]!
+ const original=await profile()
+ const input={target:manager.userId,previousRole:"manager" as const,role:"manager" as const,revision:original.staff!.revision!,reason:"staffing" as const,confirmed:true as const,exams:[a,b]}
+ const save=(body:import("@certpath/contracts").StaffAccessChange)=>changeStaffAccess(database,actor,staffPolicy,clock,body)
+ const own=(await staffDirectory(database,{view:"Staff",staff:{member:admin.userId},search:"",page:1},clock,actor,staffPolicy)).rows[0]!
+ const demote={...input,target:admin.userId,previousRole:"global_admin" as const,revision:own.staff!.revision!}
+ expect(await save(demote)).toBe(false)
+ const restricted={userId:manager.userId,role:"manager" as const,tokenDigest:await digestFor(manager)}
+ expect(await changeStaffAccess(database,restricted,staffPolicy,clock,demote)).toBe(false)
+ expect(await changeStaffAccess(database,{...restricted,role:"global_admin"},staffPolicy,clock,demote)).toBe(false)
+ expect(await save({...input,exams:[a,"missing"]})).toBe(false)
+ expect(await save({...input,exams:[a,a]})).toBe(false)
+ expect(await save(input)).toBe(true)
+ expect((await profile()).assigned?.sort()).toEqual([a,b].sort())
+ expect(await save({...input,exams:[]})).toBe(false)
+ const current=await profile()
+ expect(await save({...input,revision:current.staff!.revision!})).toBe(false)
+ expect(await save({...input,revision:current.staff!.revision!,role:"global_admin",exams:[]})).toBe(true)
+ const promoted=await profile()
+ expect(promoted.staff).toMatchObject({role:"global_admin",sessions:0})
+ expect(await save({...input,previousRole:"global_admin",revision:promoted.staff!.revision!,exams:[b]})).toBe(true)
+ expect((await profile()).assigned).toEqual([b])
+ const events=await database.prepare("SELECT action FROM audit_events WHERE subject_id=? AND actor_user_id=?").bind(manager.userId,admin.userId).all<{action:string}>()
+ expect(events.results.map(e=>e.action)).toEqual(expect.arrayContaining(["staff_scope_changed","staff_promoted_to_global_admin","staff_demoted_to_manager","manager_assignment_granted","manager_assignment_revoked"]))
+})
