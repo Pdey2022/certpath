@@ -1,3 +1,4 @@
+import {engineSettings} from "@certpath/contracts";
 import { blueprintChangeSchema, blueprintResponseSchema, createDomainRequestSchema, createTopicRequestSchema } from "@certpath/contracts";
 import { examCatalogueSchema, examProfileSchema, createCertificationRequestSchema, createdIdResponseSchema, createExamVersionRequestSchema } from "@certpath/contracts";
 import { bankResponseSchema } from "@certpath/contracts";
@@ -466,6 +467,8 @@ export function blueprintApi(cert:string,version:string){
   const path="/certifications/"+safeId(cert)+"/exam-versions/"+safeId(version);
   return {
     read:(signal:AbortSignal)=>requestJson(path+"/blueprint",blueprintResponseSchema,{signal}),
+    engine:(signal:AbortSignal)=>requestJson(path+"/engine",engineSettings,{signal}),
+    configure:(input:z.input<typeof engineSettings>)=>postJson(path+"/engine",input,engineSettings,createdIdResponseSchema),
     save:(input:z.input<typeof blueprintChangeSchema>)=>postJson(path+"/blueprint",input,blueprintChangeSchema,createdIdResponseSchema),
     domain:(input:z.input<typeof createDomainRequestSchema>)=>postJson(path+"/domains",input,createDomainRequestSchema,createdIdResponseSchema),
     topic:(domain:string,input:z.input<typeof createTopicRequestSchema>)=>postJson(path+"/domains/"+safeId(domain)+"/topics",input,createTopicRequestSchema,createdIdResponseSchema),
