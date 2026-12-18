@@ -1,3 +1,5 @@
+import {staffSecuritySchema} from "@certpath/contracts"
+import {staffSecurity} from "./staff-security.ts"
 import {lifecycleSchema} from "@certpath/contracts"
 import {lifecycle} from "./staff-lifecycle.ts"
 import {staffAccessSchema} from "@certpath/contracts"
@@ -295,6 +297,20 @@ export function createAdminCommerceApi(now: () => number = Date.now) {
     }
     return context.json(await readTools(context.env.DB,query,time,context.env.STAGING_SANDBOX_EXAM,admin.requester,context.get("configuration").policy));
   });
+
+  api.post("/staff-security",async context=>{
+    const time=now()
+    const admin=await requireAdmin(context,"staff.manage",time)
+    if("response" in admin)return admin.response
+    const denied=await mutationProtection(context,admin.requester)
+    if(denied)return denied
+    if(context.env.PUBLIC_SITE_ORIGIN!==sandboxOrigin||context.env.verifiedPilotAccess!==true||context.env.STAGING_ADMIN_ACCESS!=="true")return errorResponse(context,403,"sandbox_only")
+    const parsed=await readJsonBody(context,staffSecuritySchema)
+    if("response" in parsed)return parsed.response
+    const result=await staffSecurity(context.env.DB,admin.requester,context.get("configuration").policy,time,parsed.value)
+    context.header("Cache-Control","no-store")
+    return result?context.json(result):errorResponse(context,409,"conflict")
+  })
 
   api.post("/staff-lifecycle",async context=>{
     const time=now()
