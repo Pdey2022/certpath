@@ -1,3 +1,6 @@
+import {salesSchema} from "@certpath/contracts";
+import {sandboxOrigin} from "./security/staging-gate.ts";
+import {adminSales,publishSales} from "./commerce/sales.ts";
 import {engineSettings,engineUpdate,launchRequest,launchReport} from "@certpath/contracts";
 import {readEngine, saveEngine,previewEngine} from "./security/blueprints.ts";
 import {blueprintChangeSchema,blueprintResponseSchema} from "@certpath/contracts";
@@ -90,6 +93,7 @@ import {
 } from "./security/http-session.ts";
 
 type ApiBindings = StaffSecurityBindings & {
+  PAYMENT_PROVIDER?:string; STAGING_SANDBOX_EXAM?:string;
   DB: SecurityDatabase;
 };
 
@@ -652,6 +656,26 @@ protectedApi.on(["GET","POST"],"/certifications/:certificationId/exam-versions/:
   if(!applied)return contentError(context,"conflict");
   return context.json(createdIdResponseSchema.parse({id:version}));
 });
+
+protectedApi.on(["GET","POST"],"/certifications/:certificationId/sales",async context=>{
+ const cert=validPathId(context,context.req.param("certificationId"))
+ if(cert instanceof Response)return cert
+ const {tokenDigest,configuration:{origin,policy}}=context.get("principal")
+ if(origin!==sandboxOrigin||context.env.PAYMENT_PROVIDER!=="stripe-test")return contentError(context,"not-found")
+ const now=Date.now()
+ const actor=await authorizeGlobalAdmin(context.env.DB,tokenDigest,now,policy)
+ if(!actor.allowed)return contentError(context,actor.reason)
+ const db=context.env.DB
+ if(!await db.prepare("SELECT id FROM certifications WHERE id=?").bind(cert).first())return contentError(context,"not-found")
+ if(context.req.method==="POST"){
+ const denied=await mutationProtection(context)
+ if(denied)return denied
+ const input=await readJsonBody(context,salesSchema,16384)
+ if("response" in input)return input.response
+ if(!await publishSales(db,cert,input.value,{token:tokenDigest,actor:actor.userId,policy,now}))return contentError(context,"conflict")
+ }
+ return context.json(await adminSales(db,cert,context.env.STAGING_SANDBOX_EXAM))
+})
 
 protectedApi.get("/exam-management", async (context) => {
   const {tokenDigest, configuration:{policy}}=context.get("principal");

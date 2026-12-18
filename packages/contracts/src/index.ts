@@ -15,3 +15,4 @@ export * from "./admin-commerce";
 export * from "./commerce";
 export * from "./analytics";
 export * from "./engine";
+export * from "./exam-sales";

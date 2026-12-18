@@ -1,3 +1,4 @@
+import {settings,open as salesOpen,sells} from "./sales.ts"
 import {sandboxPrices} from "./admin-prices.ts";
 import {sandboxOrigin} from "../security/staging-gate.ts";
 import { SandboxCheckoutError } from "./stripe-test.ts";
@@ -619,6 +620,7 @@ export async function createCheckout(
     certificationId: string;
     sku: Sku;
     clientCheckoutKey: string;
+    legacy?:string|undefined;
     origin: string;
     now: number;
   },
@@ -671,6 +673,11 @@ export async function createCheckout(
 
     const lines = linesForSku(input.sku);
     if (input.origin === sandboxOrigin && provider.name === "stripe-test" && lines.length === 1) {
+      const profile=await settings(database,input.certificationId,input.legacy)
+      if(!salesOpen(profile,input.now)||!sells(profile,input.sku))return {ok:false,failure:{code:"certification-not-found"}}
+      const exam=await database.prepare("SELECT slug FROM certifications WHERE id=?").bind(input.certificationId).first<{slug:string}>()
+      if(exam)lines[0]!.label=exam.slug.toUpperCase().slice(0,60)+" · "+lines[0]!.label
+      if(input.sku==="pro-3m") lines[0]!.amountMinor=profile.premiumCents
       const price = (await sandboxPrices(database,input.certificationId)).find(p=>p.id===input.sku);
       if (price) lines[0]!.amountMinor = price.amount;
     }
