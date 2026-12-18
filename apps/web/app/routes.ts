@@ -13,6 +13,7 @@ export default [
   route("app/practice/live", "routes/learner-practice.tsx"),
   route("app/mock/live", "routes/learner-timed-mock.tsx"),
   route("app/adaptive/live", "routes/learner-adaptive.tsx"),
+  route("app/exam/live", "routes/learner-engine.tsx"),
   route("app/*", "routes/learner.tsx"),
   route("admin/sign-in", "routes/admin-sign-in.tsx"),
   route("admin/mfa/verify", "routes/admin-mfa-verify.tsx"),

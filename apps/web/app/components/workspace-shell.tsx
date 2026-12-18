@@ -29,6 +29,7 @@ export function WorkspaceShell({
         { label: "Dashboard", to: "/app/home" },
         { label: "Practice", to: "/app/practice/live" },
         { label: "Timed mock", to: "/app/mock/live" },
+        { label: "Full exams", to: "/app/exam/live" },
         { label: "Adaptive · Pro", to: "/app/adaptive/live" },
         { label: "Practice demo", to: "/app/practice" },
       ]

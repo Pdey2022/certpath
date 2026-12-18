@@ -1,3 +1,5 @@
+import {engine} from "./engine.ts";
+import {engineCommand,engineResponse} from "@certpath/contracts";
 import { adaptive } from "./adaptive.ts";
 import { adaptiveCommandSchema, adaptiveResponseSchema } from "@certpath/contracts";
 import { Hono, type Context } from "hono";
@@ -260,6 +262,18 @@ api.post("/adaptive", async (context) => {
   if (typeof result === "string") return operationFailure(context,result);
   return context.json(adaptiveResponseSchema.parse(result));
 });
+
+api.post("/engine", async (context) => {
+  const denied = await protectMutation(context);
+  if (denied) return denied;
+  const parsed = await readJson(context, engineCommand);
+  if ("response" in parsed) return parsed.response;
+  const {userId,tokenDigest} = context.get("principal");
+  const result = await engine(context.env.DB,userId,tokenDigest,parsed.value);
+  if (typeof result === "string") return operationFailure(context,result);
+  return context.json(engineResponse.parse(result));
+});
+
 
 api.get("/scopes", async (context) => {
   const principal = context.get("principal");

@@ -10,16 +10,8 @@ import {
 
 type Editing = { parent: BlueprintItem | null; item?: BlueprintItem };
 
-// Largest remainder keeps the sum equal to the target even with fractional quotas.
-export function allocateQuestions(points: number[], target: number) {
-  const counts = points.map((p) => Math.floor((p * target) / 10000));
-  const remaining = target - counts.reduce((a, b) => a + b, 0);
-  const order = points
-    .map((p, i) => ({ i, remainder: (p * target) % 10000 }))
-    .sort((a, b) => b.remainder - a.remainder);
-  for (const { i } of order.slice(0, remaining)) counts[i] = counts[i]! + 1;
-  return counts;
-}
+import {allocateQuestions} from "@certpath/contracts";
+export {allocateQuestions};
 
 export default function ExamBlueprint({
   cert,

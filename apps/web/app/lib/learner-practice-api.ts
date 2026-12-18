@@ -1,3 +1,4 @@
+import {engineCommand,engineResponse,type EngineCommand} from "@certpath/contracts";
 import {adaptiveCommandSchema, adaptiveResponseSchema,type AdaptiveCommand} from "@certpath/contracts";
 import {
   csrfResponseSchema,
@@ -254,4 +255,8 @@ export function submitTimedMock(
 
 export function adaptiveRequest(command: AdaptiveCommand) {
   return postJson("/adaptive", command, adaptiveCommandSchema, adaptiveResponseSchema);
+}
+
+export function engineRequest(command: EngineCommand) {
+  return postJson("/engine", command, engineCommand, engineResponse);
 }

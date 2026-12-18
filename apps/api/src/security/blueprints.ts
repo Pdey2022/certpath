@@ -146,3 +146,90 @@ export async function saveBlueprint(
   ]);
   return saved?.meta.changes === 1;
 }
+
+import {
+  blueprintResponseSchema,
+  quotas,
+  type Settings,
+} from "@certpath/contracts";
+export async function readEngine(db: SecurityDatabase, s: Scope) {
+  const guard = globalAdminGuard(s.token, s.now, s.policy);
+  const row = await db
+    .withSession("first-primary")
+    .prepare(
+      `SELECT p.payload FROM exam_versions v LEFT JOIN exam_engine_profiles p ON p.version_id=v.id WHERE v.certification_id=? AND v.id=? AND ${guard.sql} ORDER BY p.revision DESC LIMIT 1`,
+    )
+    .bind(s.cert, s.version, ...guard.values)
+    .first<{ payload: string | null }>();
+  if (!row) return null;
+  return row.payload
+    ? JSON.parse(row.payload)
+    : {
+        revision: 0,
+        enabled: false,
+        adaptive: false,
+        weighted: false,
+        review: true,
+        backtrack: true,
+        count: 100,
+        minutes: 180,
+        benchmark: 70,
+        readiness: 80,
+        attempts: 2,
+      };
+}
+export async function saveEngine(
+  db: SecurityDatabase,
+  s: Scope,
+  input: Settings,
+) {
+  const guard = globalAdminGuard(s.token, s.now, s.policy);
+  if (input.enabled) {
+    const plan = blueprintResponseSchema.parse(await readBlueprint(db, s));
+    const domains = plan.items.filter((x) => x.parentId === null);
+    if (domains.reduce((n, d) => n + d.published, 0) < input.count)
+      return false;
+    if (
+      input.weighted &&
+      (plan.weights.length !== domains.length ||
+        quotas(plan.weights, input.count).some(
+          (q) =>
+            !domains.some(
+              (d) => d.itemId === q.domain && d.published >= q.needed,
+            ),
+        ))
+    )
+      return false;
+  }
+  const op = crypto.randomUUID(),
+    revision = input.revision + 1;
+  const [saved] = await db.batch([
+    db
+      .prepare(
+        `INSERT INTO exam_engine_profiles SELECT ?,?,?,?,?,?,? WHERE ${guard.sql}
+AND EXISTS(SELECT 1 FROM exam_versions WHERE certification_id=? AND id=?)
+AND COALESCE((SELECT max(revision) FROM exam_engine_profiles WHERE version_id=?),0)=? ON CONFLICT DO NOTHING`,
+      )
+      .bind(
+        s.cert,
+        s.version,
+        revision,
+        JSON.stringify({ ...input, revision }),
+        op,
+        s.actor,
+        s.now,
+        ...guard.values,
+        s.cert,
+        s.version,
+        s.version,
+        input.revision,
+      ),
+    db
+      .prepare(
+        `INSERT INTO audit_events(operation_id,actor_user_id,action,subject_type,subject_id,certification_id,reason,occurred_at)
+SELECT operation_id,actor_id,'exam_engine_updated','exam_version',version_id,certification_id,'Exam settings revision '||revision,recorded_at FROM exam_engine_profiles WHERE operation_id=?`,
+      )
+      .bind(op),
+  ]);
+  return saved?.meta.changes === 1;
+}

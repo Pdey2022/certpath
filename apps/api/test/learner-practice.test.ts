@@ -1645,3 +1645,49 @@ it("rotates domains and prefers less exposed questions at equal difficulty", () 
   expect(selectAdaptive(pool,[first])?.revision).toBe("2");
   expect(selectAdaptive(pool,[first,{...first,revision:"2",right:false}])?.revision).toBe("3");
 });
+
+it("pins full exam settings, checks access and scores unanswered items on expiry",async()=>{
+ const scope=await createContentScope(database)
+ const {certificationId,examVersionId}=scope
+ const learner=await createLearner(certificationId)
+ const runId=crypto.randomUUID()
+ const send=(action:string,extra:object={})=>request(learner,"/engine",{method:"POST",body:{certificationId,examVersionId,mode:"fixed",action,runId,...extra}})
+ expect((await send("start")).status).toBe(409)
+ const profile=(revision:number,enabled:boolean)=>database.prepare("INSERT INTO exam_engine_profiles VALUES(?,?,?,?,?,?,?)").bind(certificationId,examVersionId,revision,JSON.stringify({revision,enabled,adaptive:true,weighted:true,review:true,backtrack:true,count:2,minutes:30,benchmark:70,readiness:80,attempts:2}),crypto.randomUUID(),learner.userId,Date.now()).run()
+ await profile(1,true)
+ expect((await send("start",{mode:"adaptive"})).status).toBe(403)
+ await database.prepare("INSERT INTO exam_blueprint_revisions VALUES(?,?,'plan',?,1,?,?,?,?)").bind(certificationId,examVersionId,examVersionId,JSON.stringify({weights:[{domainId:scope.domainId,points:10000}]}),crypto.randomUUID(),learner.userId,Date.now()).run()
+ await publishQuestion(scope,"engine-a")
+ expect((await send("start")).status).toBe(409)
+ await publishQuestion(scope,"engine-b")
+ const first=await (await send("start")).json()
+ expect(first).toMatchObject({state:"active",position:0})
+ expect(JSON.stringify(first)).not.toMatch(/explanation|correct|right|difficulty/)
+ await profile(2,false)
+ const answer={position:1,key:"A",stamp:0}
+ expect(await (await send("answer",answer)).json()).toMatchObject({answered:1,stamp:1,settings:{revision:1}})
+ expect((await send("answer",answer)).status).toBe(409)
+ await database.prepare("UPDATE exam_engine_runs SET started=1,deadline=2 WHERE id=?").bind(runId).run()
+ expect(await (await send("view")).json()).toMatchObject({state:"complete",expired:true,score:50,answered:1})
+})
+
+it("adapts full exams, locks the sequence and respects score-only review",async()=>{
+const scope=await createContentScope(database)
+const {certificationId,examVersionId}=scope
+const learner=await createLearner(certificationId)
+const now=Date.now()
+await database.prepare("INSERT INTO learner_access_grants(id,user_id,certification_id,feature,starts_at,expires_at,created_at) VALUES(?,?,?,'pro',?,?,?)").bind(crypto.randomUUID(),learner.userId,certificationId,now-100,now+3000000,now).run()
+await database.prepare("INSERT INTO exam_engine_profiles VALUES(?,?,?,?,?,?,?)").bind(certificationId,examVersionId,1,JSON.stringify({revision:1,enabled:true,adaptive:true,weighted:false,review:false,backtrack:true,count:2,minutes:30,benchmark:70,readiness:80,attempts:2}),crypto.randomUUID(),learner.userId,now).run()
+await publishQuestion(scope,"engine-hard","hard")
+await publishQuestion(scope,"engine-medium","medium")
+await publishQuestion(scope,"engine-easy","easy")
+const runId=crypto.randomUUID()
+const send=(action:string,extra:object={})=>request(learner,"/engine",{method:"POST",body:{certificationId,examVersionId,mode:"adaptive",action,runId,...extra}})
+expect(await (await send("start")).json()).toMatchObject({state:"active",position:0})
+expect((await send("answer",{stamp:0,position:1,key:"A"})).status).toBe(409)
+expect(await (await send("answer",{stamp:0,position:0,key:"A"})).json()).toMatchObject({position:1})
+expect(await (await send("view",{position:0})).json()).toMatchObject({position:1})
+const row=await database.prepare("SELECT difficulty FROM question_revisions WHERE id=(SELECT json_extract(data,'$.sequence[1]') FROM exam_engine_runs WHERE id=?)").bind(runId).first<{difficulty:string}>()
+expect(row?.difficulty).toBe("hard")
+expect(await (await send("answer",{stamp:1,position:1,key:"A"})).json()).toMatchObject({state:"complete",score:100,item:null})
+})
