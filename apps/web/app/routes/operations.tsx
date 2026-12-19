@@ -179,7 +179,7 @@ function Students({ order, staff }: { order: string; staff: Staff }) {
               Return to search
             </button>
           )}
-          <StudentProfile canViewProgress={staff.role === "global_admin" && staff.capabilities.includes("commerce.read")} key={student.userId} student={student} request={request} />
+          <StudentProfile canViewProgress={staff.role === "global_admin"} key={student.userId} student={student} request={request} />
           <div className="button-row">
             <button
               className="button-secondary"

@@ -525,8 +525,12 @@ adminLearnersApi.get("/learners/:learnerId/subscriptions", async (context) => {
   if (version && !progress) return errorResponse(context, 400, "validation_error");
   if (progress) {
     // Keep cross-exam performance restricted to platform administrators.
-    const platform = await requireStaff(context, "commerce.read", { kind: "platform" });
-    if ("response" in platform) return platform.response;
+    const principal = context.get("principal");
+    const authorization = await authorizeStaffSession(
+      context.env.DB, principal.tokenDigest, now, principal.configuration.policy,
+    );
+    if (!authorization.allowed) return staffFailureResponse(context, authorization.reason);
+    if (authorization.role !== "global_admin") return errorResponse(context, 403, "forbidden");
   }
   const record = await readStudentProfile(context.env.DB, learnerId, now, page ?? 1, exam, progress ? { version } : undefined);
   const audited = await recordLearnerView(context.env.DB, {
