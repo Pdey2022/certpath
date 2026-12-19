@@ -1394,6 +1394,14 @@ describe("protected learner practice Worker/D1 boundary", () => {
         source_attempt_id: string;
         formula_version: string;
       }>();
+    const {readStudentProgress} = await import("../src/security/student-progress.ts");
+    const progress = await readStudentProgress(database, learner.userId, Date.now(), scope.examVersionId, []);
+    expect(progress.summary).toMatchObject({
+      completed: 1, assigned: 10, answered: 1, correct: 1,
+      attempts: [{kind:"Timed mock", score:10}],
+      domains: [{answered:1, correct:1, uniqueQuestions:1, firstCorrect:1}],
+      readiness: {mocks:1},
+    });
     expect(snapshot.results).toHaveLength(1);
     expect(snapshot.results[0]).toMatchObject({
       mocks_count: 1,
@@ -1669,6 +1677,21 @@ it("pins full exam settings, checks access and scores unanswered items on expiry
  expect((await send("answer",answer)).status).toBe(409)
  await database.prepare("UPDATE exam_engine_runs SET started=1,deadline=2 WHERE id=?").bind(runId).run()
  expect(await (await send("view")).json()).toMatchObject({state:"complete",expired:true,score:50,answered:1})
+ const {readStudentProgress} = await import("../src/security/student-progress.ts")
+ const progress = await readStudentProgress(database,learner.userId,Date.now(),examVersionId,[])
+ expect(progress.summary).toMatchObject({
+   completed:1, answered:1, assigned:2, correct:1,
+   attempts:[{kind:"Fixed exam",score:50}],
+   domains:[{answered:1,correct:1,uniqueQuestions:1}],
+ })
+ const revision = await database.prepare("SELECT json_extract(data,'$.sequence[1]') AS id FROM exam_engine_runs WHERE id=?")
+   .bind(runId).first<{id:string}>()
+ const later = Date.now()+10000
+ await database.prepare("INSERT INTO adaptive_runs(id,user_id,certification_id,exam_version_id,started,deadline,pool,answers,finished) VALUES(?,?,?,?,?,?,?,?,?)")
+   .bind(crypto.randomUUID(),learner.userId,certificationId,examVersionId,later,later+10000,"[]",
+     JSON.stringify([{revision:revision!.id,key:"B",right:false}]),later+1000).run()
+ const repeated = await readStudentProgress(database,learner.userId,later+2000,examVersionId,[])
+ expect(repeated.summary?.domains).toMatchObject([{answered:2,correct:1,uniqueQuestions:1,firstCorrect:1}])
 })
 
 it("adapts full exams, locks the sequence and respects score-only review",async()=>{

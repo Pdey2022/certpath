@@ -1570,6 +1570,12 @@ test("student profile keeps identity visible, retries safely and filters period 
       asOf: 6000,
       lastSession: 1000,
       lastExamActivity: null,
+      progress: {versions:[{version:"v1",label:"CISSP 2026"}],summary:{
+        version:"v1",total:2,completed:1,correct:3,answered:4,assigned:5,latest:5000,
+        pro:"standard-too-short",readiness:null,
+        domains:[{name:"Risk",answered:4,correct:3,uniqueQuestions:3,firstCorrect:2}],
+        attempts:[{kind:"Timed mock",updated:5000,finished:5000,deadline:5000,assigned:5,answered:4,score:60}],
+      }},
       fullExams: 2,
       exams: [
         {
@@ -1587,14 +1593,21 @@ test("student profile keeps identity visible, retries safely and filters period 
       total: path.includes("exam=") ? 1 : 11,
     };
   };
-  render(createElement(Profile, { student, request }));
+  render(createElement(Profile, { student, request, canViewProgress:true }));
   await screen.findByRole("alert");
   assert.equal(screen.queryByText("CISSP"), null);
   fireEvent.click(screen.getByText("Retry"));
   await screen.findByText("Read-only");
   assert.ok(screen.getByText(/Results and explanations remain available/));
   assert.ok(screen.getByText("Verified"));
+  fireEvent.click(screen.getByRole("button",{name:"Learning progress"}));
+  await screen.findByText("Risk");
+  assert.ok(screen.getByText(/Insufficient timed mock evidence/));
+  assert.ok(screen.getByText(/75% .*3 correct/));
+  assert.ok(screen.getByText("60%"));
+  assert.ok(screen.getByText(/Standard coverage too short/));
   fireEvent.click(screen.getByRole("button", { name: "Subscription history" }));
+  await screen.findByText("Extension");
   assert.ok(screen.getByText(student.maskedContact));
   assert.ok(screen.getByText("Extension"));
   fireEvent.click(screen.getByRole("button", { name: "Next" }));

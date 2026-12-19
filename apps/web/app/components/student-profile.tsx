@@ -105,11 +105,16 @@ function ExamAccess({
 export default function StudentProfile({
   student,
   request,
+  canViewProgress = false,
 }: {
+  canViewProgress?: boolean;
   student: MaskedLearnerRecord;
   request: (path: string) => Promise<unknown>;
 }) {
-  const [history, showHistory] = useState(false);
+  const [tab, setTab] = useState("overview");
+  const progress = tab === "progress" && canViewProgress;
+  const history = tab === "history";
+  const [version, setVersion] = useState("");
   const [exam, selectExam] = useState("");
   const [page, setPage] = useState(1);
   const [revision, refresh] = useState(0);
@@ -121,7 +126,10 @@ export default function StudentProfile({
     setData(undefined);
     setFailed(false);
     const params = new URLSearchParams({ page: String(page) });
-    if (exam) params.set("exam", exam);
+    if (progress) {
+      params.set("progress","1");
+      if (version) params.set("version",version);
+    } else if (exam) params.set("exam", exam);
     request(
       "/learners/" +
         encodeURIComponent(student.userId) +
@@ -132,6 +140,7 @@ export default function StudentProfile({
         if (!current) return;
         const result = studentProfileSchema.parse(raw);
         if (result.userId !== student.userId) throw Error();
+        if (progress && (!result.progress || (version && result.progress.summary?.version !== version))) throw Error();
         setData(result);
       })
       .catch(() => {
@@ -140,7 +149,7 @@ export default function StudentProfile({
     return () => {
       current = false;
     };
-  }, [request, student.userId, page, exam, revision]);
+  }, [request, student.userId, page, exam, revision, progress, version]);
   const last = Math.max(
     student.lastActivityAt ?? 0,
     data?.lastExamActivity ?? 0,
@@ -156,21 +165,23 @@ export default function StudentProfile({
       <small>Student ID · {student.userId}</small>
       <div className="qb-nav" role="group" aria-label="Student profile">
         <button
-          className={history ? "button-secondary" : "button-primary"}
-          aria-pressed={!history}
-          onClick={() => showHistory(false)}
+          className={history || progress ? "button-secondary" : "button-primary"}
+          aria-pressed={!history && !progress}
+          onClick={() => setTab("overview")}
         >
           Overview
         </button>
         <button
           className={history ? "button-primary" : "button-secondary"}
           aria-pressed={history}
-          onClick={() => showHistory(true)}
+          onClick={() => setTab("history")}
         >
           Subscription history
         </button>
+        {canViewProgress && <button className={progress ? "button-primary" : "button-secondary"}
+          aria-pressed={progress} onClick={()=>setTab("progress")}>Learning progress</button>}
       </div>
-      {!history && (
+      {!history && !progress && (
         <dl className="sd-details">
           <div>
             <dt>Joined</dt>
@@ -220,7 +231,7 @@ export default function StudentProfile({
       )}
       {failed ? (
         <p role="alert">
-          Could not load subscription details.{" "}
+          {progress ? "Could not load learning progress." : "Could not load subscription details."}{" "}
           <button
             className="button-secondary"
             onClick={() => refresh((n) => n + 1)}
@@ -229,7 +240,10 @@ export default function StudentProfile({
           </button>
         </p>
       ) : !data ? (
-        <p role="status">Loading access details…</p>
+        <p role="status">{progress ? "Loading learning progress…" : "Loading access details…"}</p>
+      ) : progress ? (
+        data.progress && <LearningProgress info={data.progress} session={data.lastSession}
+          now={data.asOf} disabled={disabled} select={setVersion}/>
       ) : history ? (
         <section>
           <div className="sp-title">
@@ -340,4 +354,66 @@ export default function StudentProfile({
       )}
     </div>
   );
+}
+
+const eligibility = {
+  eligible:"Eligible for the Pro add-on",
+  "standard-too-short":"Standard coverage too short for the Pro term",
+  "pro-window-active":"Existing Pro access overlaps the proposed term",
+  "pro-not-offered":"Pro unavailable for this exam",
+};
+function ratio(correct:number, total:number) {
+  return total ? Math.round(100*correct/total)+"%" : "—";
+}
+function LearningProgress({info,session,now,disabled,select}:{
+  info:NonNullable<StudentProfileData["progress"]>;
+  session:number|null; now:number; disabled:boolean; select:(value:string)=>void;
+}) {
+  const s=info.summary;
+  const readiness=s?.readiness;
+  return <section>
+    <div className="sp-title">
+      <h3>Learning progress</h3>
+      {s && <label>Exam version{" "}
+        <select value={s.version} onChange={e=>select(e.target.value)}>
+          {info.versions.map(v=><option key={v.version} value={v.version}>{v.label}</option>)}
+        </select>
+      </label>}
+    </div>
+    <p>Latest sign-in session · {date(session)}</p>
+    {!s ? <p>No study records available.</p> : <>
+      <dl className="sd-details">
+        <div><dt>Completed attempts</dt><dd>{s.completed} of {s.total}</dd></div>
+        <div><dt>Questions answered</dt><dd>{s.answered} of {s.assigned}</dd></div>
+        <div><dt>Answer accuracy</dt><dd>{ratio(s.correct,s.answered)} ({s.correct} correct)</dd></div>
+        <div><dt>Latest recorded study</dt><dd>{date(s.latest)}</dd></div>
+      </dl>
+      <small>Question totals include repeats in completed attempts. Skipped questions do not count towards answer accuracy.</small>
+      <h4>Readiness and Pro access</h4>
+      <p>{!readiness || !readiness.mocks ? "Insufficient timed mock evidence" :
+        !readiness.current ? "Outdated assessment · complete another timed mock" :
+        readiness.ready ? "Ready for advanced practice" : "Further practice recommended"}
+        {readiness && <> · {readiness.mocks} timed mocks · {date(readiness.computed)}</>}
+      </p>
+      <small>Readiness estimates study progress and cannot predict an official result.</small>
+      <p>Standard to Pro · {disabled ? "Account deactivated" : eligibility[s.pro]}</p>
+      <h4>Domain accuracy</h4>
+      {!s.domains.length ? <p>No completed answers yet.</p> :
+        <><small>Lowest accuracy first. First answers use the earliest completed attempt for each question.</small>
+        {s.domains.map((d,i)=><article className="card" key={i}>
+          <div className="sp-title"><strong>{d.name}</strong>
+          <span>{ratio(d.correct,d.answered)} · {d.correct}/{d.answered} correct</span></div>
+          <progress style={{width:"100%"}} aria-label={d.name} max={d.answered} value={d.correct}/>
+          <small>First answers · {ratio(d.firstCorrect,d.uniqueQuestions)} ({d.uniqueQuestions} unique)</small>
+        </article>)}</>}
+      <h4>Recent attempts · latest 10</h4>
+      {!s.total && <p>No attempts recorded for this version.</p>}
+      {s.attempts.map((a,i)=><div key={i} className="sp-title">
+        <div><strong>{a.kind}</strong><br/><small>{date(a.updated)}</small></div>
+        <span>{a.answered}/{a.assigned} answered</span>
+        <strong>{a.finished!==null ? a.score===null ? "Completed" : a.score+"%" :
+          a.deadline!==null && a.deadline<=now ? "Time elapsed" : "In progress"}</strong>
+      </div>)}
+    </>}
+  </section>;
 }

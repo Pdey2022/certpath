@@ -1,3 +1,4 @@
+import { readStudentProgress } from "./student-progress.ts";
 import {
   studentProfileSchema,
   type StudentProfileData,
@@ -91,6 +92,7 @@ export async function readStudentProfile(
   now: number,
   page: number,
   exam?: string,
+  progress?: {version: string | undefined},
 ) {
   const session = db.withSession("first-primary");
   const { results } = await session
@@ -128,6 +130,7 @@ export async function readStudentProfile(
     userId,
     asOf: now,
     ...activity,
+    ...(progress ? { progress: await readStudentProgress(db, userId, now, progress.version, results) } : {}),
     exams: Array.from(groups.values(), (rows) => summarise(rows, now)).sort(
       (a, b) => a.name.localeCompare(b.name),
     ),
