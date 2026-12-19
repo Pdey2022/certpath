@@ -81,7 +81,8 @@ export default {
     const rejected = stagingTesterGate(request, scoped);
     if (rejected) return rejected;
     const pathname = new URL(request.url).pathname;
-    if (studentMobility(env) && pathname.startsWith("/app/") &&
+    if (studentMobility(env) &&
+      (pathname === "/app" || pathname === "/app.data" || pathname.startsWith("/app/")) &&
       !await activeStudentPage(env.DB, request.headers.get("Cookie"))) {
       return new Response(null, { status: 302, headers: {
         Location: "/sign-in", "Cache-Control": "private, no-store",

@@ -488,8 +488,41 @@ it("opens only the student routes on the exact staging host", () => {
   expect(stagingTesterGate(req("/app/adaptive/live", "POST"), env)?.status).toBe(403);
   for (const path of ["/admin/sign-in","/admin.data","/api/admin/auth/sign-in","/api/admin",
     "/api/auth/local/test-inbox","/api/commerce/dev/fake-pay",
-    "/api/commerce/webhooks/stripe-test","/api/health","/api/practice-extra","/app/home/admin","/app/adaptive/live/admin","/app/adaptive/live-extra"]) {
+    "/api/commerce/webhooks/stripe-test","/api/health","/api/practice-extra","/app/home/admin","/app/prototype/reset","/app/exam/live/admin","/app/exams/cism/admin","/app/adaptive/live/admin","/app/adaptive/live-extra"]) {
     for (const method of ["GET","POST"]) expect(stagingTesterGate(req(path, method), env)?.status).toBe(403);
   }
   expect(stagingTesterGate(new Request("https://other.example/sign-in"), env)?.status).toBe(403);
+});
+
+it("keeps verified learner navigation available across network changes without a tester IP list", () => {
+  const env = {
+    PUBLIC_SITE_ORIGIN: stagingLearnerAuthOrigin,
+    STAGING_LEARNER_AUTH_ENABLED: "true",
+    STAGING_GENERATED_ACCOUNTS: "true",
+    STAGING_STUDENT_MOBILITY: "true",
+    verifiedPilotAccess: true,
+  };
+  const paths = [
+    "/", "/_root.data", "/exams", "/sign-in", "/app", "/app/home",
+    "/app/practice/live", "/app/mock/live", "/app/adaptive/live", "/app/exam/live",
+    "/app/practice", "/app/practice/setup", "/app/practice/session",
+    "/app/progress", "/app/account", "/app/exams", "/app/exams/cissp",
+    "/app/exams/cism/mock/active", "/app/exams/cissp/pro/preview/session",
+    "/api/practice/dashboard", "/api/commerce/shop", "/api/commerce/offers",
+  ];
+  for (const path of paths) {
+    for (const ip of ["192.0.2.21", "2001:db8::1"]) {
+      const headers = { "cf-connecting-ip": ip };
+      const url = stagingLearnerAuthOrigin + path;
+      const request = new Request(url, { headers });
+      expect(stagingTesterGate(request, env), path).toBeNull();
+      expect(stagingTesterGate(request, { ...env, verifiedPilotAccess: false })?.status).toBe(403);
+      if (path.startsWith("/app")) {
+        const data = new Request(url + ".data?_routes=learner", { headers, method: "HEAD" });
+        expect(stagingTesterGate(data, env), path).toBeNull();
+      }
+    }
+  }
+  const post = new Request(stagingLearnerAuthOrigin + "/app/exam/live", { method: "POST" });
+  expect(stagingTesterGate(post, env)).not.toBeNull();
 });
