@@ -843,6 +843,9 @@ describe("what settlement refuses to do", () => {
     const delivery = await deliver(event);
     expect(delivery.status).toBe(200);
     expect((await checkoutRow(checkout.checkoutId))?.status).toBe("failed");
+    const {readStudentPayments}=await import("../src/security/student-payments.ts");
+    const failedHistory=await readStudentPayments(database,actor.userId,clock,1,"failed");
+    expect(failedHistory.orders).toMatchObject([{event:"matched",receipt:false,issues:[]}]);
     expect(await grantsFor(actor.userId)).toHaveLength(0);
     expect(await receiptFor(checkout.checkoutId)).toBeNull();
     expect((await eventRow(event.eventId))?.outcome).toBe("applied");
@@ -882,6 +885,11 @@ describe("what settlement refuses to do", () => {
     const row = await eventRow(event.eventId);
     expect(row?.outcome).toBe("ignored-inconsistent");
     expect(row?.checkout_id).toBe(checkout.checkoutId);
+    const {readStudentPayments}=await import("../src/security/student-payments.ts");
+    const flagged=await readStudentPayments(database,actor.userId,clock,1,"needs_support");
+    expect(flagged.orders).toMatchObject([{
+      event:"conflict",issues:expect.arrayContaining(["payment","support","access"]),
+    }]);
   });
 
   it("parks a second overlapping Pro window in needs_support, granting only the first", async () => {

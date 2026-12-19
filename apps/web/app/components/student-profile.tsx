@@ -477,6 +477,7 @@ function Payments({data,info,disabled,page,move,status,filter}:{
       return <article className="card" key={o.orderId} style={{overflowWrap:"anywhere",marginBlock:"1rem"}}>
         <div className="sp-title"><h4>{o.exam} · {o.sku}</h4>
           <strong>{money(o.amount)} · {orderStates[o.status]}</strong></div>
+        {o.paid===null && <small>Order value only · no payment recorded<br/></small>}
         <small>Order {o.orderId} · Created {date(o.created)}</small>
         {o.issues.length>0 && <p role="alert"><strong>Review required</strong> · {o.issues.map(x=>issueText[x]).join(" · ")}</p>}
         <dl className="sd-details">
@@ -492,6 +493,7 @@ function Payments({data,info,disabled,page,move,status,filter}:{
             <strong>{plans[line.feature]}</strong> · Order grant {line.state==="missing"?"not issued":line.state}
             {line.start!==null && <small> · {date(line.start)} to {date(line.end)}</small>}
             <p>Current account access · {disabled ? "Account deactivated" :
+              line.feature==="pro" && current?.state==="active" && !exam?.adaptive ? "Pro requires active Standard access" :
               current?.state==="grace" ? "Read-only" : current?.state??"None"}</p>
           </div>;
         })}

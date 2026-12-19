@@ -41,7 +41,7 @@ SELECT o.id AS orderId,o.certification_id AS examId,c.display_name AS exam,o.sku
  o.currency,o.total_minor AS amount,o.status,o.created_at AS created,o.paid_at AS paid,o.expires_at AS expires,
  EXISTS(SELECT 1 FROM commerce_provider_events e WHERE e.checkout_id=o.id AND e.provider=o.provider
  AND e.outcome='applied' AND (
- (o.status='failed' AND e.kind='checkout.failed' AND (e.amount_minor IS NULL OR e.amount_minor=o.total_minor)
+ (o.status='failed' AND e.kind='checkout.failed' AND (e.amount_minor IS NULL OR e.amount_minor=0 OR e.amount_minor=o.total_minor)
  AND (e.currency IS NULL OR upper(e.currency)=upper(o.currency))) OR
  (o.paid_at IS NOT NULL AND e.kind='checkout.completed' AND e.amount_minor=o.total_minor AND upper(e.currency)=upper(o.currency))
  )) AS matched,
