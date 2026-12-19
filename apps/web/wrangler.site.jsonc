@@ -7,7 +7,7 @@
 	"preview_urls": false,
 	"vars": {
 		"INDEXING_ENABLED": "false",
-		"PUBLIC_SITE_ORIGIN": "https://certpath-site.certpath.workers.dev"
+		"PUBLIC_SITE_ORIGIN": "https://certpath.uk"
 	},
 	"observability": {
 		"enabled": false

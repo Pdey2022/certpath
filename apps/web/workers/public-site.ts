@@ -2,6 +2,7 @@ import { createRequestHandler, RouterContextProvider } from "react-router";
 import { cloudflareContext } from "../app/lib/cloudflare-context";
 import {
   pathMatchesPrefix,
+  publicSiteRedirect,
   publicReleaseExcludedPaths,
 } from "../app/lib/worker-routes";
 
@@ -24,7 +25,8 @@ function withPreviewHeaders(response: Response) {
 // scheduled handler, or secrets are bound.
 export default {
   async fetch(request, env, ctx) {
-    const { pathname } = new URL(request.url);
+    const url = new URL(request.url);
+    const { pathname } = url;
     if (pathMatchesPrefix(pathname, publicReleaseExcludedPaths)) {
       return withPreviewHeaders(
         Response.json(
@@ -33,6 +35,9 @@ export default {
         ),
       );
     }
+
+    const destination = publicSiteRedirect(url);
+    if (destination) return Response.redirect(destination, 308);
 
     const loadContext = new RouterContextProvider();
     loadContext.set(cloudflareContext, { env, ctx });

@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import {
   pathMatchesPrefix,
+  publicSiteRedirect,
   pilotExcludedPaths,
   publicReleaseExcludedPaths,
 } from "./worker-routes";
@@ -61,4 +62,15 @@ test("prefix matching does not treat lookalike paths as excluded", () => {
   assert.equal(pathMatchesPrefix("/api/auth/locale", pilotExcludedPaths), false);
   assert.equal(pathMatchesPrefix("/adminx", pilotExcludedPaths), false);
   assert.equal(pathMatchesPrefix("/apps", publicReleaseExcludedPaths), false);
+});
+
+test("public aliases redirect to the fixed HTTPS apex without losing the path or query", () => {
+  for (const origin of ["http://certpath.uk", "http://www.certpath.uk", "https://www.certpath.uk"]) {
+    for (const path of ["/", "/exams?exam=CISM", "//example.org/a%20b"]) {
+      assert.equal(publicSiteRedirect(new URL(origin + path)), "https://certpath.uk" + path);
+    }
+  }
+  for (const origin of ["https://certpath.uk", "http://localhost:8791", "https://certpath-site.certpath.workers.dev"]) {
+    assert.equal(publicSiteRedirect(new URL(origin)), null);
+  }
 });
