@@ -1,3 +1,4 @@
+import {holdUntil} from "./student-hold.ts";
 import type {
   MaskedLearnerRecord,
   StaffRole,
@@ -328,9 +329,9 @@ export async function readMaskedLearnerRecord(
 ): Promise<MaskedLearnerRecord | null> {
   const primary = database.withSession("first-primary");
   const user = await primary
-    .prepare("SELECT id, status, created_at FROM users WHERE id = ?")
+    .prepare(`SELECT id,status,created_at,${holdUntil("?1")} AS held FROM users WHERE id=?1`)
     .bind(learnerUserId)
-    .first<{ id: string; status: "active" | "disabled"; created_at: number }>();
+    .first<{ id: string; status: "active" | "disabled"; created_at: number; held:number }>();
   if (!user) return null;
 
   const contact = await readContact(database, learnerUserId);
@@ -369,6 +370,7 @@ export async function readMaskedLearnerRecord(
 
   return {
     userId: user.id,
+    ...(user.status==="active" && user.held>now ? {suspendedUntil:user.held}:{}),
     accountStatus: user.status === "disabled" ? "deactivated" : "active",
     maskedContact: contact ? maskEmail(contact.email) : null,
     contactKind: contact?.kind ?? null,

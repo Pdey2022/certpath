@@ -48,7 +48,7 @@ function Comparison({student,request}:{student:MaskedLearnerRecord;request:Reque
     {match && <div style={{display:"grid",gridTemplateColumns:"repeat(auto-fit,minmax(min(100%,16rem),1fr))",gap:"1rem"}}>
       {[student,match].map((s,i)=><article className="card" key={s.userId} style={{overflowWrap:"anywhere"}}>
         <h4>{i?kind==="checkoutId"?"Order owner":"Comparison account":"Selected student"}</h4>
-        <strong>{s.maskedContact??"No contact"} · {s.accountStatus}</strong>
+        <strong>{s.maskedContact??"No contact"} · {s.suspendedUntil?"Suspended until "+date(s.suspendedUntil):s.accountStatus}</strong>
         <p>{s.userId}</p><p>Joined {date(s.createdAt)}</p>
         <p>Last activity · {s.lastActivityAt?date(s.lastActivityAt):"Not recorded"}</p>
         {s.memberships.map((m,j)=><p key={j}>{m.certificationId} · {m.feature} · {m.state}</p>)}

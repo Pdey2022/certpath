@@ -58,6 +58,7 @@ export const maskedLearnerRecordSchema = z
   .object({
     userId: id,
     accountStatus: z.enum(["active", "deactivated"]),
+    suspendedUntil: safeInteger.optional(),
     maskedContact: z.string().max(254).nullable(),
     contactKind: z
       .enum(["password-credential", "sign-in-invite"])

@@ -1598,3 +1598,21 @@ it("restricts student cases, preserves note revisions and isolates learner sessi
   expect((await get("?filter=outstanding")).events).toHaveLength(0);
   expect((await adminRequest("POST","/admin/learners/"+admin.userId+"/case",{cookie:admin.cookie,token:admin.token,body:suspend})).status).toBe(409);
 });
+
+it("blocks email link issue and redemption during a hold without recording a false sign-in",async()=>{
+  const {issueEmailSignInToken,isEmailSignInTokenUsable,redeemEmailSignInToken}=await import("../src/security/email-sign-in-links.ts");
+  const invited=await createInviteOnly();
+  const admin=await staffActor("global_admin");
+  const link=await issueEmailSignInToken(database,invited.email,clock);
+  expect(link).not.toBeNull();
+  const path="/admin/learners/"+invited.userId;
+  const response=await adminRequest("POST",path+"/case",{cookie:admin.cookie,token:admin.token,
+    body:{action:"suspend",days:1,reason:"Review duplicate account"}});
+  expect(response.status).toBe(200);
+  expect(await (await adminRequest("GET",path,{cookie:admin.cookie})).json()).toMatchObject({suspendedUntil:expect.any(Number)});
+  const before=await auditRows(invited.userId);
+  expect(await issueEmailSignInToken(database,invited.email,clock+1)).toBeNull();
+  expect(await isEmailSignInTokenUsable(database,link!.token,clock+1)).toBe(false);
+  expect(await redeemEmailSignInToken(database,link!.token,clock+1)).toBeNull();
+  expect(await auditRows(invited.userId)).toBe(before);
+});
