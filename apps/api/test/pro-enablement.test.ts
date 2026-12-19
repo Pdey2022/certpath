@@ -834,6 +834,13 @@ it("protects administration and atomically applies reviewed sandbox decisions", 
   expect((await route(manager, true)).status).toBe(403);
   expect((await route(admin, false, "invalid")).status).toBe(400);
   expect((await route(admin, true)).status).toBe(403);
+  const students = (students: import("@certpath/contracts").StudentFilters) =>
+    readTools(database, {view:"Directory", students, search:user, page:1}, clock, exam, actor, staffPolicy);
+  expect((await students({access:"expiring",exam})).rows[0]?.student?.memberships)
+    .toMatchObject([{plan:"standard",state:"active",end:until}]);
+  expect((await students({access:"expired"})).studentTotals?.matched).toBe(0);
+  expect((await students({expiresUntil:until})).rows).toHaveLength(0);
+  expect((await students({expiresFrom:until})).rows).toHaveLength(1);
   expect((await route(admin)).status).toBe(200);
   expect((await read("Directory", user)).rows.map((r) => r.id)).toEqual([user]);
   expect((await read("Directory", manager.userId)).rows).toHaveLength(0);
@@ -922,6 +929,10 @@ it("protects administration and atomically applies reviewed sandbox decisions", 
   expect(await write(extend)).toBe(false);
   const extra = (await read("Access", user)).rows[0]!;
   expect(extra.at).toBe(until + 30 * 86400000);
+  expect((await students({access:"expiring"})).rows).toHaveLength(0);
+  expect((await students({payment:"pending"})).rows).toHaveLength(0);
+  expect((await students({sort:"expiry"})).rows[0]?.student?.memberships)
+    .toMatchObject([{plan:"standard",state:"active",end:extra.at}]);
   expect(
     await write({ action: "cancel", target: extra.id, reason: "correction" }),
   ).toBe(true);
@@ -1096,3 +1107,86 @@ it("limits staff reviews to admins, redacts failures and ends only the selected 
  const after=await run({action:"review"}) as import("@certpath/contracts").StaffReview
  expect(after.sessions.some(s=>s.key===user.key)).toBe(false)
 })
+
+it("separates student accounts from trial, expired and missing plans across pages", async () => {
+  const admin = await staffActor("global_admin");
+  const actor = {
+    userId: admin.userId,
+    tokenDigest: await digestFor(admin),
+    role: "global_admin" as const,
+  };
+  const { readTools } = await import("../src/admin-tools.ts");
+  const { certificationId: exam } = await createContentScope(database);
+  const { certificationId: other } = await createContentScope(database);
+  const user = await createTestLearnerUser(database);
+  const page = (
+    students: import("@certpath/contracts").StudentFilters = {},
+    search = user,
+    page = 1,
+  ) =>
+    readTools(
+      database,
+      { view: "Directory", students, search, page },
+      clock,
+      exam,
+      actor,
+      staffPolicy,
+    );
+  expect(
+    (await page({ access: "none", account: "active" })).rows[0]?.student
+      ?.memberships,
+  ).toEqual([]);
+  await grantTestLearnerAccess(database, user, exam, {
+    startsAt: clock - 10000,
+    expiresAt: clock - 100,
+  });
+  await database
+    .prepare("INSERT INTO exam_trials VALUES (?,?,?,?,?)")
+    .bind(user, other, clock - 10, clock + 1000, "[]")
+    .run();
+  expect((await page({ access: "active", plan: "trial" })).rows).toHaveLength(
+    1,
+  );
+  expect((await page({ access: "active", paidOnly: true })).rows).toHaveLength(
+    0,
+  );
+  expect((await page({ access: "expired", exam: other })).rows).toHaveLength(0);
+  expect((await page({ access: "expired", exam })).rows).toHaveLength(1);
+  expect((await page({ review: "duplicate" })).rows).toHaveLength(0);
+  const contact = "shared-test@example.test";
+  const alias = "shared-test+study@example.test";
+  const otherLearner = await createTestLearnerUser(database);
+  await database
+    .prepare(
+      "INSERT INTO learner_email_sign_in_invites(email_normalized,user_id,created_at) VALUES(?,?,?)",
+    )
+    .bind(contact, user, clock)
+    .run();
+  await database
+    .prepare(
+      "INSERT INTO learner_password_credentials(user_id,email,email_normalized,subject,created_at,updated_at) VALUES(?,?,?,?,?,?)",
+    )
+    .bind(otherLearner, alias, alias, crypto.randomUUID(), clock, clock)
+    .run();
+  const flagged = await page({ review: "duplicate" });
+  expect(flagged.rows[0]?.student?.attention).toBe(true);
+  expect(JSON.stringify(flagged)).not.toContain(contact);
+  expect(
+    (await page({ joinedFrom: (await page()).rows[0]!.at! + 1 })).rows,
+  ).toHaveLength(0);
+  const prefix = "student-page-" + crypto.randomUUID();
+  await database.batch(
+    Array.from({ length: 21 }, (_, i) =>
+      database
+        .prepare("INSERT INTO users(id,created_at,updated_at) VALUES(?,?,?)")
+        .bind(prefix + i, clock + i, clock + i),
+    ),
+  );
+  const first = await page({ sort: "oldest" }, prefix);
+  const second = await page({ sort: "oldest" }, prefix, 2);
+  expect(first.more).toBe(true);
+  expect(first.studentTotals?.matched).toBe(21);
+  expect(first.rows).toHaveLength(20);
+  expect(second.rows.map((r) => r.id)).toEqual([prefix + "20"]);
+  expect(second.more).toBe(false);
+});

@@ -5,12 +5,10 @@ import {
   type ToolPage,
   type ToolQuery,
 } from "@certpath/contracts";
-type View = Exclude<ToolQuery["view"], "Staff">;
+type View = Exclude<ToolQuery["view"], "Staff" | "Directory">;
 type Row = ToolPage["rows"][number];
 type Requester = (path: string, body?: object) => Promise<unknown>;
 const descriptions = {
-  Directory:
-    "Search by student ID or status. Open a masked account for support or use exact email lookup above. Views are logged.",
   Access:
     "Search by student ID, exam or status. Extend the last Standard grant by 30 days or cancel one grant. Cancellation is immediate and does not refund payments.",
   Refunds:
@@ -38,12 +36,10 @@ type Choice = { row: Row; act: Exclude<ToolAction["action"], "assign" | "unassig
 export function Tools({
   view,
   request,
-  open,
   initial = "",
 }: {
   view: View;
   request: Requester;
-  open?: (id: string) => void;
   initial?: string;
 }) {
   const [term, setTerm] = useState(initial),
@@ -130,7 +126,6 @@ export function Tools({
     }
   }
   const heading = {
-    Directory: "Student directory",
     Access: "Access grants",
     Refunds: "Refund reviews",
     Prices: "Pricing & discounts",
@@ -221,7 +216,6 @@ export function Tools({
                   <small>
                     {
                       {
-                        Directory: "Joined",
                         Access: "Ends",
                         Refunds: "Paid",
                         Prices: "Published",
@@ -233,14 +227,6 @@ export function Tools({
                 )}
               </div>
               <div className="ops-tools">
-                {view === "Directory" && open && (
-                  <button
-                    className="button-secondary"
-                    onClick={() => open(row.id)}
-                  >
-                    Open student
-                  </button>
-                )}
                 {view === "Access" &&
                   ["active", "scheduled"].includes(row.status) && (
                     <>

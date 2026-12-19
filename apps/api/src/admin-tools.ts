@@ -12,7 +12,7 @@ import type {
   D1PreparedStatement,
 } from "./security/database.ts";
 import { globalAdminGuard } from "./security/capabilities.ts";
-import { maskEmail } from "./security/learner-access.ts";
+import { studentDirectory } from "./student-directory.ts";
 import {
   assignManagerCertification,
   revokeManagerCertification,
@@ -22,10 +22,6 @@ import type { StaffMfaPolicy } from "./security/mfa.ts";
 
 type Row = ToolPage["rows"][number];
 const queries = {
-  Directory: `SELECT u.id,COALESCE(p.email,i.email_normalized,'') AS contact,u.status,u.created_at AS at,
- u.id AS detail FROM users u LEFT JOIN learner_password_credentials p ON p.user_id=u.id
- LEFT JOIN learner_email_sign_in_invites i ON i.user_id=u.id
- WHERE NOT EXISTS(SELECT 1 FROM staff_roles s WHERE s.user_id=u.id)`,
   Access: `SELECT g.id,c.display_name||' · '||g.feature AS title,g.expires_at AS at,
  g.user_id AS detail, CASE WHEN g.revoked_at IS NOT NULL THEN 'cancelled' WHEN g.expires_at<=?1 THEN 'expired'
  WHEN g.starts_at>?1 THEN 'scheduled' ELSE 'active' END AS status
@@ -52,6 +48,7 @@ export async function readTools(
   actor: StaffRequester,
   policy: StaffMfaPolicy,
 ) {
+  if (q.view === "Directory") return studentDirectory(db, q, now, actor, policy);
   if(q.view==="Staff")return staffDirectory(db,q,now,actor,policy);
   const primary = db.withSession("first-primary");
   const exams =
@@ -79,17 +76,13 @@ export async function readTools(
     return toolPageSchema.parse({ rows, exams: [], more: false });
   }
   const guard = globalAdminGuard(actor.tokenDigest, now, policy);
-  // Contact search uses the existing exact, audited lookup. Never filter on a hidden address.
-  const fields =
-    q.view === "Directory"
-      ? "id||' '||status"
-      : "id||' '||status||' '||title||' '||detail";
+  const fields = "id||' '||status||' '||title||' '||detail";
   const query = `SELECT * FROM (${queries[q.view]}) WHERE instr(lower(${fields}),lower(?))>0 ORDER BY at DESC,id LIMIT 21 OFFSET ?`;
   const result = await primary
     .prepare(query)
     .bind(...(q.view === "Access" ? [now] : []), q.search, (q.page - 1) * 20)
-    .all<Row & { contact?: string; assignments?: string }>();
-  if (q.view === "Directory" || q.view === "Access") {
+    .all<Row & { assignments?: string }>();
+  if (q.view === "Access") {
     const audit = await db
       .prepare(
         `INSERT INTO audit_events(operation_id,actor_user_id,action,subject_type,subject_id,reason,occurred_at)
@@ -101,11 +94,8 @@ export async function readTools(
   }
   const rows = result.results
     .slice(0, 20)
-    .map(({ contact, assignments, ...row }) => ({
+    .map(({ assignments, ...row }) => ({
       ...row,
-      ...(contact !== undefined
-        ? { title: contact ? maskEmail(contact) : "Account" }
-        : {}),
       ...(assignments
         ? {
             assigned: JSON.parse(assignments),
