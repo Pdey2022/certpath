@@ -44,8 +44,16 @@ function studentRoute(url: URL, method: string | undefined): boolean {
   if (url.origin !== sandboxOrigin) return false;
   const p = url.pathname;
   if (method === "GET" || method === "HEAD") {
-    if (/^\/(sign-in|app\/(home|practice\/live|mock\/live|adaptive\/live|practice))(\.data)?$/.test(p)) return true;
-    if (p === "/__manifest") return true;
+    // Match the learner navigation and React Router data requests. Keep
+    // development controls and unknown subpaths out of the mobile surface.
+    const path = p.replace(/\.data$/, "");
+    const page = path.length > 1 && path.endsWith("/") ? path.slice(0, -1) : path;
+    if (["/", "/sign-in", "/exams", "/app", "/app/home",
+      "/app/practice", "/app/practice/setup", "/app/practice/session",
+      "/app/progress", "/app/account"].includes(page)) return true;
+    if (/^\/app\/(practice|mock|adaptive|exam)\/live$/.test(page)) return true;
+    if (/^\/app\/exams(?:\/(cissp|cism)(?:\/(practice|mock(?:\/active)?|history|pro(?:\/preview(?:\/session)?)?))?)?$/.test(page)) return true;
+    if (p === "/__manifest" || p === "/_root.data") return true;
     if (["/api/auth/staging/preflight", "/api/auth/staging/csrf",
       "/api/auth/google/preflight", "/api/auth/session/csrf"].includes(p)) return true;
     if (/^\/api\/commerce\/(shop|offers|receipts(\/[a-zA-Z0-9_-]+)?|checkouts\/[a-zA-Z0-9_-]+)$/.test(p)) return true;
