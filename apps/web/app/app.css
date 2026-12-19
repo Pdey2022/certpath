@@ -1981,3 +1981,13 @@ td {
 @media(max-width:1150px){.students .od-metrics{grid-template-columns:repeat(3,minmax(0,1fr))}.students .stu-row{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:760px){.students .od-metrics,.students .stu-search,.students .stu-filters{grid-template-columns:repeat(2,minmax(0,1fr))}.students .stu-search label{grid-column:1/-1}.students .od-line{flex-wrap:wrap}}
 @media(max-width:500px){.students .stu-row,.students .stu-filters{grid-template-columns:minmax(0,1fr)}.students .od-box{padding:14px}.students .od-metrics{gap:8px}}
+
+.sp{overflow-wrap:anywhere;margin:16px 0}
+.sp .sp-title{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:12px;margin:16px 0 8px}
+.sp .sp-title :is(h2,h3),.sp h4{margin:0}
+.sp .sp-period{display:grid;grid-template-columns:1fr 1.2fr 1fr;gap:12px;align-items:center;font-size:14px;padding:14px 0}
+.sp small{display:block;color:var(--muted);margin-top:4px;font-size:13px}
+.sp .sp-period+.sp-period{border-top:1px solid var(--line)}
+.sp .sd-details dd{font-size:14px}
+.sp .sp-title label{max-width:100%}
+@media(max-width:760px){.sp .sp-period{grid-template-columns:minmax(0,1fr);gap:8px}.sp .sd-details{grid-template-columns:minmax(0,1fr)}}
