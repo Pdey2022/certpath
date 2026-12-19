@@ -106,13 +106,18 @@ export default function StudentProfile({
   student,
   request,
   canViewProgress = false,
+  canViewPayments = false,
 }: {
   canViewProgress?: boolean;
+  canViewPayments?: boolean;
   student: MaskedLearnerRecord;
   request: (path: string) => Promise<unknown>;
 }) {
   const [tab, setTab] = useState("overview");
   const progress = tab === "progress" && canViewProgress;
+  const payments = tab === "payments" && canViewPayments;
+  const [orderPage, setOrderPage] = useState(1);
+  const [status, setStatus] = useState("");
   const history = tab === "history";
   const [version, setVersion] = useState("");
   const [exam, selectExam] = useState("");
@@ -126,7 +131,11 @@ export default function StudentProfile({
     setData(undefined);
     setFailed(false);
     const params = new URLSearchParams({ page: String(page) });
-    if (progress) {
+    if (payments) {
+      params.set("payments","1");
+      params.set("page",String(orderPage));
+      if (status) params.set("status",status);
+    } else if (progress) {
       params.set("progress","1");
       if (version) params.set("version",version);
     } else if (exam) params.set("exam", exam);
@@ -141,6 +150,7 @@ export default function StudentProfile({
         const result = studentProfileSchema.parse(raw);
         if (result.userId !== student.userId) throw Error();
         if (progress && (!result.progress || (version && result.progress.summary?.version !== version))) throw Error();
+        if (payments && !result.payments) throw Error();
         setData(result);
       })
       .catch(() => {
@@ -149,7 +159,7 @@ export default function StudentProfile({
     return () => {
       current = false;
     };
-  }, [request, student.userId, page, exam, revision, progress, version]);
+  }, [request, student.userId, page, exam, revision, progress, version, payments, orderPage, status]);
   const last = Math.max(
     student.lastActivityAt ?? 0,
     data?.lastExamActivity ?? 0,
@@ -165,8 +175,8 @@ export default function StudentProfile({
       <small>Student ID · {student.userId}</small>
       <div className="qb-nav" role="group" aria-label="Student profile">
         <button
-          className={history || progress ? "button-secondary" : "button-primary"}
-          aria-pressed={!history && !progress}
+          className={history || progress || payments ? "button-secondary" : "button-primary"}
+          aria-pressed={!history && !progress && !payments}
           onClick={() => setTab("overview")}
         >
           Overview
@@ -180,8 +190,10 @@ export default function StudentProfile({
         </button>
         {canViewProgress && <button className={progress ? "button-primary" : "button-secondary"}
           aria-pressed={progress} onClick={()=>setTab("progress")}>Learning progress</button>}
+        {canViewPayments && <button className={payments ? "button-primary" : "button-secondary"}
+          aria-pressed={payments} onClick={()=>setTab("payments")}>Payments</button>}
       </div>
-      {!history && !progress && (
+      {!history && !progress && !payments && (
         <dl className="sd-details">
           <div>
             <dt>Joined</dt>
@@ -231,7 +243,7 @@ export default function StudentProfile({
       )}
       {failed ? (
         <p role="alert">
-          {progress ? "Could not load learning progress." : "Could not load subscription details."}{" "}
+          {payments ? "Could not load payments." : progress ? "Could not load learning progress." : "Could not load subscription details."}{" "}
           <button
             className="button-secondary"
             onClick={() => refresh((n) => n + 1)}
@@ -240,7 +252,11 @@ export default function StudentProfile({
           </button>
         </p>
       ) : !data ? (
-        <p role="status">{progress ? "Loading learning progress…" : "Loading access details…"}</p>
+        <p role="status">{payments ? "Loading payments…" : progress ? "Loading learning progress…" : "Loading access details…"}</p>
+      ) : payments ? (
+        data.payments && <Payments data={data} info={data.payments} disabled={disabled}
+          page={orderPage} move={setOrderPage} status={status}
+          filter={value=>{setStatus(value);setOrderPage(1)}}/>
       ) : progress ? (
         data.progress && <LearningProgress info={data.progress} session={data.lastSession}
           now={data.asOf} disabled={disabled} select={setVersion}/>
@@ -415,5 +431,76 @@ function LearningProgress({info,session,now,disabled,select}:{
           a.deadline!==null && a.deadline<=now ? "Time elapsed" : "In progress"}</strong>
       </div>)}
     </>}
+  </section>;
+}
+
+const orderStates = {
+  paid:"Paid",pending:"Pending",failed:"Failed",expired:"Expired",
+  needs_support:"Needs support",refunded:"Refunded",
+};
+const issueText = {
+  payment:"Check provider event against order",
+  receipt:"Check receipt and line totals",
+  access:"Purchased access differs from grant records",
+  refund:"Check refund and reversal records",
+  support:"Payment requires support",
+  timeout:"Checkout deadline passed while pending",
+};
+const events = {
+  matched:"Matched",missing:"No matching event",conflict:"Conflicting event",waiting:"No confirmed payment",
+};
+type PaymentData = NonNullable<StudentProfileData["payments"]>;
+function Payments({data,info,disabled,page,move,status,filter}:{
+  data:StudentProfileData; info:PaymentData; disabled:boolean; page:number;
+  move:(page:number)=>void;status:string;filter:(value:string)=>void;
+}) {
+  const pages=Math.max(1,Math.ceil(info.total/10));
+  return <section>
+    <div className="sp-title">
+      <h3>Payment history ({info.total})</h3>
+      <label>Order status{" "}
+        <select value={status} onChange={e=>filter(e.target.value)}>
+          <option value="">All statuses</option>
+          {Object.entries(orderStates).map(([value,label])=>
+            <option key={value} value={value}>{label}</option>)}
+        </select>
+      </label>
+    </div>
+    <p>Checked against recorded provider events and receipts at {date(data.asOf)}.</p>
+    {info.possibleDuplicate && <p role="alert"><strong>Possible duplicate account.</strong>{" "}
+      A sign-in address or plus alias matches another learner. Verify the order ID before changing access.</p>}
+    {!info.orders.length && <p>{status ? "No orders match this status." :
+      "No orders for this student. Search by order ID to check which account made the purchase."}</p>}
+    {info.orders.map(o=>{
+      const money=(amount:number)=>o.currency.toUpperCase()+" "+(amount/100).toFixed(2);
+      const exam=data.exams.find(e=>e.id===o.examId);
+      return <article className="card" key={o.orderId} style={{overflowWrap:"anywhere",marginBlock:"1rem"}}>
+        <div className="sp-title"><h4>{o.exam} · {o.sku}</h4>
+          <strong>{money(o.amount)} · {orderStates[o.status]}</strong></div>
+        <small>Order {o.orderId} · Created {date(o.created)}</small>
+        {o.issues.length>0 && <p role="alert"><strong>Review required</strong> · {o.issues.map(x=>issueText[x]).join(" · ")}</p>}
+        <dl className="sd-details">
+          <div><dt>Provider event</dt><dd>{o.provider} · {events[o.event]}</dd></div>
+          <div><dt>Purchase receipt</dt><dd>{o.receipt ? "Matched" : "No matching receipt"}</dd></div>
+          <div><dt>{o.paid===null?"Checkout deadline":"Paid"}</dt><dd>{date(o.paid??o.expires)}</dd></div>
+          <div><dt>Latest refund</dt><dd>{o.refund ?
+            <>{o.refund.state} · {money(o.refund.amount)}<br/>{date(o.refund.at)}</> : "None recorded"}</dd></div>
+        </dl>
+        {o.lines.map((line,index)=>{
+          const current=exam?.plans.find(p=>p.plan===line.feature);
+          return <div key={index}>
+            <strong>{plans[line.feature]}</strong> · Order grant {line.state==="missing"?"not issued":line.state}
+            {line.start!==null && <small> · {date(line.start)} to {date(line.end)}</small>}
+            <p>Current account access · {disabled ? "Account deactivated" :
+              current?.state==="grace" ? "Read-only" : current?.state??"None"}</p>
+          </div>;
+        })}
+      </article>;
+    })}
+    {pages>1 && <div className="button-row">
+      <button className="button-secondary" disabled={page<=1} onClick={()=>move(page-1)}>Previous orders</button>
+      <span>Page {page} of {pages}</span>
+      <button className="button-secondary" disabled={page>=pages} onClick={()=>move(page+1)}>Next orders</button>
+    </div>}
   </section>;
 }

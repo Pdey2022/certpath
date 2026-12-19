@@ -521,9 +521,15 @@ adminLearnersApi.get("/learners/:learnerId/subscriptions", async (context) => {
   const query = parseQuery(context, studentProfileQuerySchema);
   if ("response" in query) return query.response;
   const now = Date.now();
-  const { progress, version, page, exam } = query.value;
+  const { progress, version, page, exam, payments, status } = query.value;
+  if ((payments && (progress || exam)) || (status && !payments))
+    return errorResponse(context, 400, "validation_error");
+  if (payments) {
+    const commercial = await requireStaff(context, "commerce.read", { kind: "platform" });
+    if ("response" in commercial) return commercial.response;
+  }
   if (version && !progress) return errorResponse(context, 400, "validation_error");
-  if (progress) {
+  if (progress || payments) {
     // Keep cross-exam performance restricted to platform administrators.
     const principal = context.get("principal");
     const authorization = await authorizeStaffSession(
@@ -532,11 +538,11 @@ adminLearnersApi.get("/learners/:learnerId/subscriptions", async (context) => {
     if (!authorization.allowed) return staffFailureResponse(context, authorization.reason);
     if (authorization.role !== "global_admin") return errorResponse(context, 403, "forbidden");
   }
-  const record = await readStudentProfile(context.env.DB, learnerId, now, page ?? 1, exam, progress ? { version } : undefined);
+  const record = await readStudentProfile(context.env.DB, learnerId, now, page ?? 1, exam, progress ? { version } : undefined, payments ? { status } : undefined);
   const audited = await recordLearnerView(context.env.DB, {
     actor: staff.requester,
     learnerUserId: learnerId,
-    operationId: `api:${progress ? "progress" : "subscriptions"}:${crypto.randomUUID()}`,
+    operationId: `api:${payments ? "payments" : progress ? "progress" : "subscriptions"}:${crypto.randomUUID()}`,
     now,
     policy: context.get("principal").configuration.policy,
   });

@@ -1515,3 +1515,41 @@ it("scopes learning progress to the selected learner and version without disclos
   expect(await auditRows(learner.userId)).toBe(before+1);
   expect(await (await read(admin.cookie,"&version=unrelated")).json()).toMatchObject({progress:{summary:null}});
 });
+
+it("keeps payment history audited, masked, paginated and scoped to the order owner",async()=>{
+  const {createContentScope}=await import("./content-fixtures.ts");
+  const {certificationId}=await createContentScope(database);
+  const stem=crypto.randomUUID();
+  const owner=await createLedger({email:stem+"@example.test"});
+  const alias=await createLedger({email:stem+"+old@example.test"});
+  const admin=await staffActor("global_admin");
+  const manager=await staffActor("manager");
+  const path="/admin/learners/"+owner.userId+"/subscriptions?payments=1";
+  const read=(suffix="",cookie=admin.cookie)=>adminRequest("GET",path+suffix,{cookie});
+  expect((await read("",manager.cookie)).status).toBe(403);
+  expect((await read("&progress=1")).status).toBe(400);
+  expect((await read("&status=bogus")).status).toBe(400);
+  for (let i=0;i<12;i++) {
+    const order="chk_"+crypto.randomUUID();
+    await database.prepare(`INSERT INTO commerce_checkouts
+      (id,user_id,certification_id,sku,client_checkout_key,request_fingerprint,currency,total_minor,status,provider,provider_session_id,created_at,updated_at,expires_at)
+      VALUES(?,?,?,'standard-3m',?,?,'USD',5900,'pending','stripe-test',?,?,?,?)`)
+      .bind(order,i===11?alias.userId:owner.userId,certificationId,crypto.randomUUID(),"a".repeat(64),
+        "private-session-"+order,clock+i,clock+i,clock+86400000).run();
+    await database.prepare(`INSERT INTO commerce_checkout_lines
+      (checkout_id,position,sku,label,amount_minor,grants_feature,grants_unit,grants_months,price_source)
+      VALUES(?,0,'standard-3m','Standard',5900,'standard','calendar_months',3,'price-list')`).bind(order).run();
+  }
+  const before=await auditRows(owner.userId);
+  const response=await read("&status=pending");
+  expect(response.status).toBe(200);
+  expect(response.headers.get("cache-control")).toContain("no-store");
+  const body=await response.json() as import("@certpath/contracts").StudentProfileData;
+  expect(body.payments).toMatchObject({possibleDuplicate:true,total:11});
+  expect(body.payments?.orders).toHaveLength(10);
+  expect(body.payments?.orders[0]).toMatchObject({created:clock+10,event:"waiting",issues:[]});
+  for (const value of [alias.userId,stem,"private-session-"]) expect(JSON.stringify(body)).not.toContain(value);
+  expect(await auditRows(owner.userId)).toBe(before+1);
+  expect(await (await read("&page=2")).json()).toMatchObject({payments:{orders:[{created:clock}]}});
+  expect(await (await read("&status=failed")).json()).toMatchObject({payments:{total:0,orders:[]}});
+});
