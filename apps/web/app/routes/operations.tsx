@@ -1,3 +1,4 @@
+import StudentDirectory from "../components/student-directory";
 import {staffRedirect} from "../lib/staff-return"
 import StaffDirectory from "../components/staff-directory";
 import ExamManagement from "./exam-management";
@@ -125,7 +126,9 @@ function Students({ order, staff }: { order: string; staff: Staff }) {
   const path = "/learners/" + encodeURIComponent(student?.userId ?? "");
   return (
     <>
-      <form onSubmit={lookup} className="card">
+      {!order && staff.role === "global_admin" ? (
+        <StudentDirectory request={request} open={find} busy={busy} hidden={!!student} />
+      ) : <form onSubmit={lookup} className="card">
         <h2>Find a student</h2>
         <p>Exact matches only. Opening a student record is audited.</p>
         <div className="ops-tools">
@@ -166,15 +169,8 @@ function Students({ order, staff }: { order: string; staff: Staff }) {
             Find student
           </button>
         </div>
-      </form>
+      </form>}
       <p role="status">{busy ? "Checking…" : notice}</p>
-      {!student && !busy && !order && staff.role === "global_admin" && (
-        <Tools
-          view="Directory"
-          request={request}
-          open={(id) => find("userId", id)}
-        />
-      )}
       {student && (
         <section className="card">
           {!order && (
@@ -655,7 +651,7 @@ export default function Operations({ children }: { children?: React.ReactNode } 
                 </button>
               )}
               {section === "Exam management" ? <ExamManagement /> : section === "Question bank" ? children : section === "Learning" ? <Learning request={request} /> : section === "Students" ? (
-                <Students order={order} staff={staff} />
+                <Students key={order} order={order} staff={staff} />
               ) : section === "Staff" ? <StaffDirectory request={request} /> :
                 section === "Refunds" ||
                 section === "Prices" ||

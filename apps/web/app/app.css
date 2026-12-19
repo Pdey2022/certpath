@@ -1965,3 +1965,19 @@ td {
 .sg label{display:grid;gap:6px;max-width:440px;min-width:0}
 .sg .qb-nav{align-items:end}
 .sa-checks .cert-group{display:grid;grid-column:1/-1;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}.cert-group>strong{grid-column:1/-1}.sa-checks .cert-group+.cert-group{padding-top:12px;border-top:1px solid var(--line)}@media(max-width:650px){.sa-checks .cert-group{grid-template-columns:minmax(0,1fr)}}
+
+/* Students share the staff console's cards, spacing and status colours. */
+.students .od-metrics{grid-template-columns:repeat(5,minmax(0,1fr))}
+.od-shell .students .sd-metric[aria-pressed=true]{border-color:#08766c;background:#f1faf8;box-shadow:inset 0 -3px #08766c}
+.students .stu-search,.stu-filters,.stu-row{display:grid;gap:14px;align-items:end;grid-template-columns:minmax(125px,1fr) minmax(0,3fr) auto auto;margin:16px 0}
+.students .stu-filters{grid-template-columns:repeat(4,minmax(0,1fr))}
+.students select,.students input{width:100%;min-height:40px}
+.students summary{cursor:pointer;color:#076c66;font-weight:600}
+.students .button-row{margin-top:14px}
+.students .stu-row{grid-template-columns:1.4fr 1fr 1.35fr .85fr auto;align-items:center;font-size:14px;margin:0}
+.stu-row>div{min-width:0;overflow-wrap:anywhere}
+.stu-row small{margin-bottom:5px}
+.stu-row .od-tag{white-space:normal}
+@media(max-width:1150px){.students .od-metrics{grid-template-columns:repeat(3,minmax(0,1fr))}.students .stu-row{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:760px){.students .od-metrics,.students .stu-search,.students .stu-filters{grid-template-columns:repeat(2,minmax(0,1fr))}.students .stu-search label{grid-column:1/-1}.students .od-line{flex-wrap:wrap}}
+@media(max-width:500px){.students .stu-row,.students .stu-filters{grid-template-columns:minmax(0,1fr)}.students .od-box{padding:14px}.students .od-metrics{gap:8px}}

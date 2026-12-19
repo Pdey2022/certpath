@@ -157,6 +157,31 @@ export const staffInfoSchema=z.object({
  self:z.boolean()
 }).strict()
 export const staffTotalsSchema=z.object({total:count,admins:count,managers:count,inactive:count,matched:count}).strict()
+const studentFilters = z.object({
+  paidOnly: z.literal(true).optional(),
+  account: z.enum(["active", "disabled"]).optional(),
+  access: z.enum(["active", "expiring", "expired", "scheduled", "none", "cancelled"]).optional(),
+  plan: z.enum(["standard", "pro", "trial"]).optional(),
+  exam: id.optional(),
+  payment: commerceCheckoutStatusSchema.optional(),
+  activity: z.enum(["recent", "inactive", "never"]).optional(),
+  review: z.enum(["attention", "duplicate"]).optional(),
+  joinedFrom: safeInteger.optional(),
+  joinedUntil: safeInteger.optional(),
+  expiresFrom: safeInteger.optional(),
+  expiresUntil: safeInteger.optional(),
+  sort: z.enum(["newest", "oldest", "activity", "expiry"]).optional(),
+}).strict();
+export type StudentFilters = z.infer<typeof studentFilters>;
+const studentInfo = z.object({
+  activity: safeInteger.nullable(),
+  duplicate: z.boolean(),
+  attention: z.boolean(),
+  lastPayment: commerceCheckoutStatusSchema.nullable(),
+  memberships: z.array(z.object({
+    exam: z.string(), plan: z.string(), state: z.string(), end: safeInteger.nullable()
+  }).strict()),
+}).strict();
 export const toolReadSchema = z
   .object({
     view: z.enum([
@@ -167,11 +192,12 @@ export const toolReadSchema = z
       "Staff",
       "Audit",
     ]),
+    students: studentFilters.optional(),
     staff:staffFiltersSchema.optional(),
     search: z.string().trim().max(254).default(""),
     page: z.number().int().min(1).max(100000).default(1),
   })
-  .strict().refine(q=>q.view==="Staff"||(!q.staff&&q.search.length<=128));
+  .strict().refine(q=>q.view==="Directory"||!q.students).refine(q=>q.view==="Staff"||(!q.staff&&q.search.length<=128));
 export const toolWriteSchema = z.intersection(
   z.object({
     target: id,
@@ -201,6 +227,7 @@ export const toolWriteSchema = z.intersection(
 );
 export const toolPageSchema = z
   .object({
+    studentTotals: z.object({total:count,active:count,expiring:count,expired:count,attention:count,matched:count}).strict().optional(),
     staffTotals:staffTotalsSchema.optional(),
     rows: z
       .array(
@@ -216,6 +243,7 @@ export const toolPageSchema = z
             cents: count.optional(),
             discount: count.optional(),
             assigned: z.array(z.string()).optional(),
+            student: studentInfo.optional(),
             staff:staffInfoSchema.optional(),
             editable: z.boolean().optional(),
           })

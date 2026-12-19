@@ -1473,3 +1473,76 @@ test("exam profiles distinguish draft metadata from publication and filter test 
  assert.ok(screen.getByText("Synthetic smoke"))
  assert.equal(screen.queryByText("CISSP"),null)
 })
+
+test("Students combines directory filters and keeps exact email searches out of list requests", async () => {
+  const { default: Directory } =
+    await import("../components/student-directory");
+  const reads: object[] = [];
+  const opened: string[][] = [];
+  const request = async (_: string, body?: object) => {
+    reads.push(body!);
+    return {
+      more: false,
+      studentTotals: {
+        total: 1,
+        matched: 1,
+        active: 0,
+        expiring: 0,
+        expired: 1,
+        attention: 0,
+      },
+      exams: [{ id: "cissp", name: "CISSP" }],
+      rows: [
+        {
+          title: "s***@example.test",
+          id: "student1",
+          detail: "student1",
+          status: "active",
+          at: 1000,
+          student: {
+            activity: null,
+            duplicate: false,
+            attention: false,
+            lastPayment: "paid",
+            memberships: [
+              { exam: "CISSP", plan: "standard", state: "expired", end: 2000 },
+            ],
+          },
+        },
+      ],
+    };
+  };
+  render(
+    createElement(Directory, {
+      request,
+      open: (k: string, v: string) => opened.push([k, v]),
+      busy: false,
+      hidden: false,
+    }),
+  );
+  await screen.findByText("CISSP · Standard");
+  assert.ok(screen.getByText(/Expired · Ended/));
+  fireEvent.click(screen.getByRole("button", { name: /Expired plans/ }));
+  await screen.findByText("CISSP · Standard");
+  assert.deepEqual(reads.at(-1), {
+    view: "Directory",
+    students: { access: "expired", paidOnly: true },
+    search: "",
+    page: 1,
+  });
+  fireEvent.change(screen.getByLabelText("Exam"), {
+    target: { value: "cissp" },
+  });
+  fireEvent.click(screen.getByText("Apply filters"));
+  await screen.findByText("CISSP · Standard");
+  assert.equal(JSON.stringify(reads.at(-1)).includes('"exam":"cissp"'), true);
+  fireEvent.change(screen.getByLabelText("Search by"), {
+    target: { value: "email" },
+  });
+  fireEvent.change(screen.getByLabelText("Exact value"), {
+    target: { value: "student@example.test" },
+  });
+  fireEvent.click(screen.getByText("Find student"));
+  assert.deepEqual(opened, [["email", "student@example.test"]]);
+  assert.ok(!JSON.stringify(reads).includes("@"));
+});
