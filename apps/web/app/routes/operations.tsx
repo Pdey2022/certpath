@@ -1,3 +1,4 @@
+import StudentProfile from "../components/student-profile";
 import StudentDirectory from "../components/student-directory";
 import {staffRedirect} from "../lib/staff-return"
 import StaffDirectory from "../components/staff-directory";
@@ -178,29 +179,7 @@ function Students({ order, staff }: { order: string; staff: Staff }) {
               Return to search
             </button>
           )}
-          <h2>{student.maskedContact ?? "Student record"}</h2>
-          <p>
-            {student.userId} · <strong>{student.accountStatus}</strong>
-          </p>
-          <p>
-            Joined {date(student.createdAt)} UTC · Last activity{" "}
-            {date(student.lastActivityAt)} UTC
-          </p>
-          <p>
-            {student.attemptCounts.practice} practice attempts ·{" "}
-            {student.attemptCounts.mock} mock attempts
-          </p>
-          <h3>Exam access</h3>
-          {!student.memberships.length && <p>No memberships recorded.</p>}
-          {student.memberships.map((m) => (
-            <p key={m.certificationId + m.feature}>
-              {m.certificationId} · {m.feature} · {m.state} · Ends{" "}
-              {date(m.endsAt)} UTC
-            </p>
-          ))}
-          {student.membershipsTruncated && (
-            <p>Showing the first 20 memberships.</p>
-          )}
+          <StudentProfile key={student.userId} student={student} request={request} />
           <div className="button-row">
             <button
               className="button-secondary"

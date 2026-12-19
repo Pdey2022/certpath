@@ -1,3 +1,4 @@
+import { readStudentProfile } from "./security/student-profile.ts";
 import { Hono, type Context } from "hono";
 import {
   adminCapabilitiesResponseSchema,
@@ -13,6 +14,7 @@ import {
   learnerSupportHistoryQuerySchema,
   learnerSupportHistoryResponseSchema,
   maskedLearnerRecordSchema,
+  studentProfileQuerySchema,
 } from "@certpath/contracts";
 import type { SecurityDatabase } from "./security/database.ts";
 import {
@@ -505,6 +507,30 @@ adminLearnersApi.get("/learners/:learnerId", async (context) => {
   });
   if (!audited) return errorResponse(context, 401, "unauthenticated");
   return context.json(maskedLearnerRecordSchema.parse(record));
+});
+
+adminLearnersApi.get("/learners/:learnerId/subscriptions", async (context) => {
+  const learnerId = validPathId(context, context.req.param("learnerId"));
+  if (learnerId instanceof Response) return learnerId;
+  const staff = await requireStaff(context, "learner.read", {
+    kind: "learner",
+    learnerUserId: learnerId,
+  });
+  if ("response" in staff) return staff.response;
+
+  const query = parseQuery(context, studentProfileQuerySchema);
+  if ("response" in query) return query.response;
+  const now = Date.now();
+  const record = await readStudentProfile(context.env.DB, learnerId, now, query.value.page ?? 1, query.value.exam);
+  const audited = await recordLearnerView(context.env.DB, {
+    actor: staff.requester,
+    learnerUserId: learnerId,
+    operationId: `api:subscriptions:${crypto.randomUUID()}`,
+    now,
+    policy: context.get("principal").configuration.policy,
+  });
+  if (!audited) return errorResponse(context, 401, "unauthenticated");
+  return context.json(record);
 });
 
 adminLearnersApi.post(

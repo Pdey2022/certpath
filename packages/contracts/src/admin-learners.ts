@@ -182,3 +182,77 @@ export type LearnerContactCorrectionResponse = z.infer<
 export type LearnerSupportHistoryResponse = z.infer<
   typeof learnerSupportHistoryResponseSchema
 >;
+
+export const studentProfileQuerySchema = z
+  .object({
+    page: z
+      .string()
+      .regex(/^[1-9]\d{0,5}$/)
+      .transform(Number)
+      .optional(),
+    exam: id.optional(),
+  })
+  .strict();
+
+const studentPeriod = z
+  .object({
+    examId: id,
+    exam: z.string(),
+    plan: z.enum(["standard", "pro", "trial"]),
+    start: safeInteger,
+    end: safeInteger,
+    cancelled: safeInteger.nullable(),
+    source: z.enum([
+      "purchase",
+      "grant",
+      "extension",
+      "bundle",
+      "migration",
+      "trial",
+      "unknown",
+    ]),
+  })
+  .strict();
+
+export const studentProfileSchema = z
+  .object({
+    userId: id,
+    asOf: safeInteger,
+    lastSession: safeInteger.nullable(),
+    fullExams: safeInteger,
+    lastExamActivity: safeInteger.nullable(),
+    exams: z.array(
+      z
+        .object({
+          id,
+          name: z.string(),
+          study: z.boolean(),
+          adaptive: z.boolean(),
+          review: z.boolean(),
+          plans: z.array(
+            z
+              .object({
+                plan: studentPeriod.shape.plan,
+                state: z.enum([
+                  "active",
+                  "grace",
+                  "expired",
+                  "scheduled",
+                  "cancelled",
+                ]),
+                start: safeInteger,
+                end: safeInteger,
+                graceEnd: safeInteger.nullable(),
+                cancelled: safeInteger.nullable(),
+                nextStart: safeInteger.nullable(),
+              })
+              .strict(),
+          ),
+        })
+        .strict(),
+    ),
+    history: z.array(studentPeriod).max(10),
+    total: safeInteger,
+  })
+  .strict();
+export type StudentProfileData = z.infer<typeof studentProfileSchema>;
