@@ -8,7 +8,7 @@ const args = process.argv.slice(2);
 assert.ok(!args.length || (args.length === 1 && args[0] === "--live"),
   "Expected no arguments or --live");
 const origin = args.length
-  ? "https://certpath-site.certpath.workers.dev"
+  ? "https://certpath.uk"
   : "http://127.0.0.1:8791";
 
 async function read(path, status) {
@@ -38,4 +38,12 @@ for (const path of ["/sign-in", "/app/home", "/admin/sign-in", "/api/health", "/
   assert.match(result.headers.get("cache-control") ?? "", /no-store/);
   assert.match(result.headers.get("x-robots-tag") ?? "", /noindex/);
   console.log("Excluded", path);
+}
+
+if (args.length) {
+  const response = await fetch("https://www.certpath.uk/exams?exam=CISM", {
+    redirect: "manual", signal: AbortSignal.timeout(20000),
+  });
+  assert.equal(response.status, 308);
+  assert.equal(response.headers.get("location"), origin + "/exams?exam=CISM");
 }

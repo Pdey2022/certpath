@@ -111,20 +111,20 @@ test("the published site config turns indexing off for every page", () => {
 
   const robots = buildRobotsTxt({
     indexingEnabled,
-    sitemapUrl: "https://certpath-site.certpath.workers.dev/sitemap.xml",
+    sitemapUrl: "https://certpath.uk/sitemap.xml",
   });
   assert.equal(robots, "User-agent: *\nDisallow: /\n");
 
   const sitemap = buildSitemapXml({
-    origin: "https://certpath-site.certpath.workers.dev",
+    origin: "https://certpath.uk",
     indexingEnabled,
   });
   assert.doesNotMatch(sitemap, /<url>/);
 
   for (const path of ["/", "/exams"]) {
     const metadata = buildPublicMetadata({
-      requestUrl: `https://certpath-site.certpath.workers.dev${path}`,
-      canonicalOrigin: "https://certpath-site.certpath.workers.dev",
+      requestUrl: `https://certpath.uk${path}`,
+      canonicalOrigin: "https://certpath.uk",
       path,
       title: "CertPath",
       description: "Exam preparation.",

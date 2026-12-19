@@ -32,3 +32,10 @@ export function pathMatchesPrefix(
     (prefix) => pathname === prefix || pathname.startsWith(`${prefix}/`),
   );
 }
+
+// Only the public Worker calls this. Never resolve user paths as hostnames.
+export function publicSiteRedirect(url: URL): string | null {
+  if (url.hostname !== "www.certpath.uk" &&
+      !(url.hostname === "certpath.uk" && url.protocol === "http:")) return null;
+  return "https://certpath.uk" + url.pathname + url.search;
+}
