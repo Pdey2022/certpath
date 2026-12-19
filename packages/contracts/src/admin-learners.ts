@@ -211,6 +211,28 @@ const progressSchema = z.object({
   }).strict().nullable(),
 }).strict();
 
+const paymentState = z.enum(["pending","paid","failed","expired","needs_support","refunded"]);
+const paymentsSchema = z.object({
+  possibleDuplicate: z.boolean(),
+  total: count,
+  orders: z.array(z.object({
+    orderId: id, examId: id, exam: z.string(), sku: z.string(), provider: z.string(),
+    currency: z.string().regex(/^[A-Za-z]{3}$/), amount: count, status: paymentState,
+    created: safeInteger, paid: safeInteger.nullable(), expires: safeInteger,
+    event: z.enum(["matched","missing","conflict","waiting"]),
+    receipt: z.boolean(),
+    refund: z.object({
+      state:z.enum(["requested","settled","failed"]), amount:count, at:safeInteger,
+    }).strict().nullable(),
+    lines:z.array(z.object({
+      feature:z.enum(["standard","pro"]),
+      state:z.enum(["missing","active","scheduled","expired","revoked"]),
+      start:safeInteger.nullable(), end:safeInteger.nullable(),
+    }).strict()).max(4),
+    issues:z.array(z.enum(["payment","receipt","access","refund","support","timeout"])),
+  }).strict()).max(10),
+}).strict();
+
 export const studentProfileQuerySchema = z
   .object({
     page: z
@@ -219,6 +241,8 @@ export const studentProfileQuerySchema = z
       .transform(Number)
       .optional(),
     exam: id.optional(),
+    payments: z.literal("1").optional(),
+    status: paymentState.optional(),
     progress: z.literal("1").optional(),
     version: id.optional(),
   })
@@ -250,6 +274,7 @@ export const studentProfileSchema = z
     asOf: safeInteger,
     lastSession: safeInteger.nullable(),
     fullExams: safeInteger,
+    payments: paymentsSchema.optional(),
     progress: progressSchema.optional(),
     lastExamActivity: safeInteger.nullable(),
     exams: z.array(

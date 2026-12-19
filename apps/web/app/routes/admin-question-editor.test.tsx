@@ -1576,6 +1576,11 @@ test("student profile keeps identity visible, retries safely and filters period 
         domains:[{name:"Risk",answered:4,correct:3,uniqueQuestions:3,firstCorrect:2}],
         attempts:[{kind:"Timed mock",updated:5000,finished:5000,deadline:5000,assigned:5,answered:4,score:60}],
       }},
+      payments:{possibleDuplicate:true,total:1,orders:[{
+        orderId:"chk_demo",examId:"exam",exam:"CISSP",sku:"standard-3m",provider:"stripe-test",currency:"USD",
+        amount:5900,status:"paid",created:1000,paid:1200,expires:2000,event:"matched",receipt:true,refund:null,
+        lines:[{feature:"standard",state:"missing",start:null,end:null}],issues:["access"],
+      }]},
       fullExams: 2,
       exams: [
         {
@@ -1593,7 +1598,7 @@ test("student profile keeps identity visible, retries safely and filters period 
       total: path.includes("exam=") ? 1 : 11,
     };
   };
-  render(createElement(Profile, { student, request, canViewProgress:true }));
+  render(createElement(Profile, { student, request, canViewProgress:true, canViewPayments:true }));
   await screen.findByRole("alert");
   assert.equal(screen.queryByText("CISSP"), null);
   fireEvent.click(screen.getByText("Retry"));
@@ -1606,6 +1611,13 @@ test("student profile keeps identity visible, retries safely and filters period 
   assert.ok(screen.getByText(/75% .*3 correct/));
   assert.ok(screen.getByText("60%"));
   assert.ok(screen.getByText(/Standard coverage too short/));
+  fireEvent.click(screen.getByRole("button",{name:"Payments"}));
+  await screen.findByText("USD 59.00 · Paid");
+  assert.ok(screen.getByText(/Possible duplicate account/));
+  assert.ok(screen.getByText(/Purchased access differs/));
+  fireEvent.change(screen.getByLabelText("Order status"),{target:{value:"paid"}});
+  await screen.findByText("USD 59.00 · Paid");
+  assert.equal(requests.at(-1),"/learners/learner-test/subscriptions?page=1&payments=1&status=paid");
   fireEvent.click(screen.getByRole("button", { name: "Subscription history" }));
   await screen.findByText("Extension");
   assert.ok(screen.getByText(student.maskedContact));

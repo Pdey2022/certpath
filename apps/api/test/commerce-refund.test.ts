@@ -339,6 +339,13 @@ describe("refunds", () => {
     const checkoutId = await buy(actor, certificationId, "standard-3m", now);
     const paidAt = (await checkoutRow(checkoutId))!.paid_at!;
 
+    const { readStudentPayments } = await import("../src/security/student-payments.ts");
+    const purchases = await readStudentPayments(database,actor.userId,now,1,"paid");
+    expect(purchases.orders).toMatchObject([{
+      orderId:checkoutId,amount:5900,event:"matched",receipt:true,refund:null,
+      lines:[{feature:"standard",state:"active"}],issues:[],
+    }]);
+
     // Before the refund: the exam is on the dashboard and an attempt is refused
     // only for want of content, which is what makes the "after" pair below about
     // the revocation rather than about an empty fixture.
@@ -381,6 +388,11 @@ describe("refunds", () => {
     const checkout = await checkoutRow(checkoutId);
     expect(checkout!.status).toBe("refunded");
     expect(checkout!.paid_at).toBe(paidAt);
+    const reversed = await readStudentPayments(database,actor.userId,now,1,"refunded");
+    expect(reversed.orders).toMatchObject([{
+      orderId:checkoutId,event:"matched",refund:{state:"settled",amount:5900},
+      lines:[{feature:"standard",state:"revoked"}],issues:[],
+    }]);
 
     const rows = await grants(actor.userId, certificationId);
     expect(rows.results).toHaveLength(1);
