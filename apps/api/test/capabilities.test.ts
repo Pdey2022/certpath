@@ -247,6 +247,7 @@ describe("admin learner route surface", () => {
     "/api/admin/learners/lookup",
     "/api/admin/learners/:learnerId",
     "/api/admin/learners/:learnerId/subscriptions",
+    "/api/admin/learners/:learnerId/case",
     "/api/admin/learners/:learnerId/contact-reveal",
     "/api/admin/learners/:learnerId/deactivate",
     "/api/admin/learners/:learnerId/contact",

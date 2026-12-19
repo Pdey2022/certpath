@@ -1,3 +1,4 @@
+import {holdUntil} from "./security/student-hold.ts";
 import { Hono, type Context } from "hono";
 import type { SecurityDatabase } from "./security/database.ts";
 import {
@@ -568,7 +569,7 @@ async function createSession(
        )
        SELECT ?, users.id, ?, ?, NULL, NULL
        FROM users
-       WHERE users.id = ? AND users.status = 'active'
+       WHERE users.id = ? AND users.status = 'active' AND ${holdUntil("users.id")}<=?2
          AND NOT EXISTS (
            SELECT 1 FROM staff_roles WHERE staff_roles.user_id = users.id
          )

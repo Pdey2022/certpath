@@ -1,3 +1,4 @@
+import {holdUntil} from "./student-hold.ts";
 import type { SecurityDatabase } from "./database.ts";
 import { createOpaqueToken } from "./local-learner-request.ts";
 import { sessionDigest } from "./http-session.ts";
@@ -111,7 +112,7 @@ export async function redeemEmailSignInToken(
          JOIN users AS u ON u.id = t.user_id
          WHERE t.consumed_operation_id = ?
            AND t.token_digest = ?
-           AND u.status = 'active'
+           AND u.status = 'active' AND ${holdUntil("u.id")}<=?2
            AND NOT EXISTS (
              SELECT 1 FROM staff_roles
              WHERE user_id = u.id AND active = 1

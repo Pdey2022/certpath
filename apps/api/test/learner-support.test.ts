@@ -340,6 +340,8 @@ function learnerRoutes(learnerId: string) {
       path: `/admin/learners/${learnerId}/resend-verification`,
       body: {},
     },
+    { method: "GET" as const, path: `/admin/learners/${learnerId}/case` },
+    { method: "POST" as const, path: `/admin/learners/${learnerId}/case`,body:{action:"revoke",reason:"Support review"} },
     { method: "GET" as const, path: `/admin/learners/${learnerId}/subscriptions` },
     { method: "GET" as const, path: `/admin/learners/${learnerId}/support-history` },
   ];
@@ -1552,4 +1554,47 @@ it("keeps payment history audited, masked, paginated and scoped to the order own
   expect(await auditRows(owner.userId)).toBe(before+1);
   expect(await (await read("&page=2")).json()).toMatchObject({payments:{orders:[{created:clock}]}});
   expect(await (await read("&status=failed")).json()).toMatchObject({payments:{total:0,orders:[]}});
+});
+
+it("restricts student cases, preserves note revisions and isolates learner sessions",async()=>{
+  const learner=await createLedger(), other=await createLedger();
+  const admin=await staffActor("global_admin"), manager=await staffActor("manager");
+  for(const user of [learner,other]) await createTestSessionCredentials(database,user.userId,{now:clock,expiresAt:clock+3600000});
+  const path="/admin/learners/"+learner.userId+"/case";
+  const get=async(suffix="")=>{
+    const response=await adminRequest("GET",path+suffix,{cookie:admin.cookie});
+    expect(response.status).toBe(200);
+    return await response.json() as import("@certpath/contracts").StudentCaseData;
+  };
+  const post=(body:object,actor=admin)=>adminRequest("POST",path,{cookie:actor.cookie,token:actor.token,body});
+  const suspend={action:"suspend",days:7,reason:"Investigating account ownership"};
+  expect((await adminRequest("GET",path,{cookie:manager.cookie})).status).toBe(403);
+  expect((await post(suspend,manager)).status).toBe(403);
+  expect((await adminRequest("POST",path,{cookie:admin.cookie,body:suspend})).status).toBe(403);
+  expect((await get()).sessions).toBe(1);
+  expect((await post(suspend)).status).toBe(200);
+  const held=await get();
+  expect(held.sessions).toBe(0);
+  expect(held.hold!.until).toBeGreaterThan(clock);
+  const {holdUntil}=await import("../src/security/student-hold.ts");
+  const allowed=async(id:string,at:number)=>database.prepare("SELECT "+holdUntil("?1")+"<=?2 AS permitted").bind(id,at).first<{permitted:number}>();
+  expect((await allowed(learner.userId,clock))?.permitted).toBe(0);
+  expect((await allowed(learner.userId,held.hold!.until))?.permitted).toBe(1);
+  expect((await allowed(other.userId,clock))?.permitted).toBe(1);
+  expect((await post(suspend)).status).toBe(409);
+  expect((await post({action:"resume",previous:held.hold!.key,reason:"Ownership confirmed"})).status).toBe(200);
+  expect((await get()).hold).toBeNull();
+  expect((await get()).sessions).toBe(0);
+  const note={text:"Check order ownership",category:"billing",priority:"high",status:"open",followUp:"2027-01-12"};
+  expect((await post({action:"note",previous:null,note:{...note,text:learner.email}})).status).toBe(400);
+  expect((await post({action:"note",previous:null,note})).status).toBe(200);
+  const pending=await get("?filter=outstanding");
+  expect(pending.events).toHaveLength(1);
+  expect(pending.events[0]).toMatchObject({actor:admin.userId,note,current:true});
+  const update={action:"note",previous:pending.events[0]!.key,note:{...note,status:"resolved",followUp:null}};
+  expect((await post(update)).status).toBe(200);
+  expect((await post(update)).status).toBe(409);
+  expect((await get("?filter=notes")).events).toHaveLength(2);
+  expect((await get("?filter=outstanding")).events).toHaveLength(0);
+  expect((await adminRequest("POST","/admin/learners/"+admin.userId+"/case",{cookie:admin.cookie,token:admin.token,body:suspend})).status).toBe(409);
 });
