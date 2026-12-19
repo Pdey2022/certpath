@@ -50,7 +50,7 @@ Not in this phase (refused, not absorbed): any admin learner UI; payments,
 prices, discounts, coupons, refunds, credits, checkout; access grants,
 extensions, Pro enablement (learner support may **read** membership state, never
 write it); staff and role management; security, secrets, integrations, audit
-export (`audit.read` exists in the matrix and has no route); reactivation; hard
+export (`audit.read` allows individual case review only); reactivation; hard
 delete; bulk learner export; transactional email; real MFA; deployment or
 provisioning; per-actor rate limiting on reveal/lookup (follow-up issue).
 
@@ -491,3 +491,23 @@ is edited to undo any of it.
    those routes arrive in Phase 4. The guarantee is held here at the capability
    layer (matrix denial, `requireCapability`, the `/capabilities` report and the
    forbidden-route test).
+
+## Student account management and support (9G.5)
+
+Global Admins open Students, select an exact match, then choose **Account management and support**.
+GET /api/admin/learners/:learnerId/case requires audit.read. POST requires security.manage,
+a current staff session with MFA and a valid origin and CSRF token. Staff accounts are excluded.
+The existing commerce and contact endpoints keep their own permission checks.
+
+- Confirm identity and ownership before correcting an email. Verify the new address independently.
+  Never copy addresses, credentials or payment details into notes. Use the order lookup to establish
+  which account owns a purchase. A match does not establish settlement or authorise a transfer.
+- Suspension revokes current sessions and blocks new learner sessions for 1, 7 or 30 days.
+  Restoring sign-in ends only that hold. It cannot restore revoked sessions or reactivate
+  a permanently deactivated user. Subscription dates and billing continue unchanged.
+- Each note version is a separate audit event under the existing 12-month retention policy.
+  Update a current version to resolve or reopen an action. Refresh if another admin updated it first.
+  Follow-up dates are UTC calendar dates. The outstanding filter shows the latest unresolved versions.
+  Search covers loaded events. Use Load older events to include earlier records.
+- Session history shows the ten latest recorded sessions. It excludes tokens and device identifiers.
+  Order comparison and account management are separate. Only the selected account can be changed.

@@ -1570,7 +1570,7 @@ it("restricts student cases, preserves note revisions and isolates learner sessi
   const suspend={action:"suspend",days:7,reason:"Investigating account ownership"};
   expect((await adminRequest("GET",path,{cookie:manager.cookie})).status).toBe(403);
   expect((await post(suspend,manager)).status).toBe(403);
-  expect((await adminRequest("POST",path,{cookie:admin.cookie,body:suspend})).status).toBe(403);
+  expect((await adminRequest("POST",path,{cookie:admin.cookie,body:suspend})).status).toBe(400);
   expect((await get()).sessions).toBe(1);
   expect((await post(suspend)).status).toBe(200);
   const held=await get();

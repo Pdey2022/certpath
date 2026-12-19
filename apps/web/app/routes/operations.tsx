@@ -1,3 +1,4 @@
+import StudentCase from "../components/student-case";
 import StudentProfile from "../components/student-profile";
 import StudentDirectory from "../components/student-directory";
 import {staffRedirect} from "../lib/staff-return"
@@ -13,6 +14,7 @@ import {
   csrfResponseSchema,
   learnerDeactivateResponseSchema,
   learnerLookupResponseSchema,
+  maskedLearnerRecordSchema,
   learnerSupportHistoryResponseSchema,
   operationsSchema,
   type MaskedLearnerRecord,
@@ -82,6 +84,8 @@ function failure(error: unknown) {
 function Students({ order, staff }: { order: string; staff: Staff }) {
   const [term, setTerm] = useState(order);
   const [kind, setKind] = useState(order ? "checkoutId" : "email");
+  const [caseOpen,setCaseOpen]=useState(false);
+  const [revision,setRevision]=useState(0);
   const [student, setStudent] = useState<MaskedLearnerRecord>();
   const [history, setHistory] = useState<History>();
   const [busy, setBusy] = useState(false);
@@ -89,6 +93,7 @@ function Students({ order, staff }: { order: string; staff: Staff }) {
   const [confirm, setConfirm] = useState(false);
   const [reason, setReason] = useState("");
   function clear() {
+    setCaseOpen(false);
     setStudent(undefined);
     setHistory(undefined);
     setConfirm(false);
@@ -179,7 +184,18 @@ function Students({ order, staff }: { order: string; staff: Staff }) {
               Return to search
             </button>
           )}
-          <StudentProfile canViewPayments={staff.role === "global_admin" && staff.capabilities.includes("commerce.read")} canViewProgress={staff.role === "global_admin"} key={student.userId} student={student} request={request} />
+          <StudentProfile canViewPayments={staff.role === "global_admin" && staff.capabilities.includes("commerce.read")} canViewProgress={staff.role === "global_admin"} key={student.userId+":"+revision} student={student} request={request} />
+          {staff.role==="global_admin" && staff.capabilities.includes("audit.read") && <>
+            <button className="button-secondary" aria-expanded={caseOpen} disabled={busy} onClick={()=>setCaseOpen(!caseOpen)}>
+              {caseOpen?"Close account tools":"Account management and support"}
+            </button>
+            {caseOpen && <StudentCase key={student.userId} student={student} request={request}
+              refresh={()=>void run(async()=>{
+                const result=maskedLearnerRecordSchema.parse(await request(path));
+                if(result.userId!==student.userId)throw Error();
+                setStudent(result);setRevision(n=>n+1);setHistory(undefined);
+              })}/>}
+          </>}
           <div className="button-row">
             <button
               className="button-secondary"
