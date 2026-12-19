@@ -1546,3 +1546,65 @@ test("Students combines directory filters and keeps exact email searches out of 
   assert.deepEqual(opened, [["email", "student@example.test"]]);
   assert.ok(!JSON.stringify(reads).includes("@"));
 });
+
+test("student profile keeps identity visible, retries safely and filters period history", async () => {
+  const { default: Profile } = await import("../components/student-profile");
+  const student = {
+    userId: "learner-test",
+    accountStatus: "active" as const,
+    maskedContact: "m***@e***.test",
+    emailVerified: true,
+    contactKind: "password-credential" as const,
+    createdAt: 1000,
+    lastActivityAt: null,
+    attemptCounts: { practice: 2, mock: 1 },
+    memberships: [],
+    membershipsTruncated: false,
+  };
+  const requests: string[] = [];
+  const request = async (path: string) => {
+    requests.push(path);
+    const plan = { start: 1, end: 5000, plan: "standard", cancelled: null };
+    return {
+      userId: requests.length === 1 ? "different" : student.userId,
+      asOf: 6000,
+      lastSession: 1000,
+      lastExamActivity: null,
+      fullExams: 2,
+      exams: [
+        {
+          id: "exam",
+          name: "CISSP",
+          study: false,
+          adaptive: false,
+          review: true,
+          plans: [{ ...plan, state: "grace", graceEnd: 7000, nextStart: null }],
+        },
+      ],
+      history: [
+        { ...plan, exam: "CISSP", examId: "exam", source: "extension" },
+      ],
+      total: path.includes("exam=") ? 1 : 11,
+    };
+  };
+  render(createElement(Profile, { student, request }));
+  await screen.findByRole("alert");
+  assert.equal(screen.queryByText("CISSP"), null);
+  fireEvent.click(screen.getByText("Retry"));
+  await screen.findByText("Read-only");
+  assert.ok(screen.getByText(/Results and explanations remain available/));
+  assert.ok(screen.getByText("Verified"));
+  fireEvent.click(screen.getByRole("button", { name: "Subscription history" }));
+  assert.ok(screen.getByText(student.maskedContact));
+  assert.ok(screen.getByText("Extension"));
+  fireEvent.click(screen.getByRole("button", { name: "Next" }));
+  await screen.findByText(/Page 2 of 2/);
+  fireEvent.change(screen.getByLabelText("Filter by exam"), {
+    target: { value: "exam" },
+  });
+  await screen.findByText(/Page 1 of 1/);
+  assert.equal(
+    requests.at(-1),
+    "/learners/learner-test/subscriptions?page=1&exam=exam",
+  );
+});

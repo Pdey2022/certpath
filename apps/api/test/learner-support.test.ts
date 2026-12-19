@@ -340,6 +340,7 @@ function learnerRoutes(learnerId: string) {
       path: `/admin/learners/${learnerId}/resend-verification`,
       body: {},
     },
+    { method: "GET" as const, path: `/admin/learners/${learnerId}/subscriptions` },
     { method: "GET" as const, path: `/admin/learners/${learnerId}/support-history` },
   ];
 }
@@ -1395,5 +1396,93 @@ describe("admin learner support", () => {
     expect((await inbox.json()) as { messages: unknown[] }).toEqual({
       messages: [],
     });
+  });
+});
+
+it("audits the masked student profile and distinguishes continuous, read-only, scheduled and trial periods", async () => {
+  const { createContentScope } = await import("./content-fixtures.ts");
+  const { grantTestLearnerAccess } = await import("./factories.ts");
+  const learner = await createLedger(),
+    manager = await staffActor("manager"),
+    admin = await staffActor("global_admin");
+  const path = "/admin/learners/" + learner.userId + "/subscriptions";
+  const get = (suffix = "", cookie = manager.cookie) =>
+    adminRequest("GET", path + suffix, { cookie });
+  const exam = (await createContentScope(database)).certificationId;
+  const other = (await createContentScope(database)).certificationId;
+  const day = 86400000;
+  for (const [start, end] of [
+    [-2, 1],
+    [1, 30],
+    [32, 40],
+  ] as const)
+    await grantTestLearnerAccess(database, learner.userId, exam, {
+      startsAt: clock + start * day,
+      expiresAt: clock + end * day,
+    });
+  for (let i = 1; i <= 11; i++)
+    await grantTestLearnerAccess(database, learner.userId, other, {
+      startsAt: clock - (i + 1) * day,
+      expiresAt: clock - i * day,
+    });
+  await database
+    .prepare("INSERT INTO exam_trials VALUES(?,?,?,?,?)")
+    .bind(
+      learner.userId,
+      other,
+      clock - 10000,
+      clock + day,
+      '["private-question"]',
+    )
+    .run();
+  const before = await auditRows(learner.userId);
+  const response = await get();
+  expect(response.status).toBe(200);
+  expect(response.headers.get("cache-control")).toContain("no-store");
+  const body =
+    (await response.json()) as import("@certpath/contracts").StudentProfileData;
+  expect(JSON.stringify(body)).not.toContain(learner.email);
+  expect(JSON.stringify(body)).not.toContain("private-question");
+  expect(body.exams.find((x) => x.id === exam)).toMatchObject({
+    study: true,
+    adaptive: false,
+    plans: [
+      { state: "active", end: clock + 30 * day, nextStart: clock + 32 * day },
+    ],
+  });
+  expect(body.exams.find((x) => x.id === other)).toMatchObject({
+    study: false,
+    review: true,
+    plans: [
+      { state: "grace", graceEnd: clock + 14 * day },
+      { plan: "trial", state: "active" },
+    ],
+  });
+  expect(body.total).toBe(15);
+  expect(body.history).toHaveLength(10);
+  expect(await auditRows(learner.userId)).toBe(before + 1);
+  const second = await get("?page=2&exam=" + other, admin.cookie);
+  expect(await second.json()).toMatchObject({
+    total: 12,
+    history: [{ examId: other }, { examId: other }],
+  });
+  expect((await get("?page=0")).status).toBe(400);
+  expect((await get("?page=1&page=2")).status).toBe(400);
+});
+
+it("does not count cancelled grants as current or read-only access", async () => {
+  const { createContentScope } = await import("./content-fixtures.ts");
+  const { grantTestLearnerAccess } = await import("./factories.ts");
+  const learner = await createLedger();
+  const admin = await staffActor("global_admin");
+  const { certificationId } = await createContentScope(database);
+  const grant = await grantTestLearnerAccess(database, learner.userId, certificationId);
+  await database.prepare(
+    "UPDATE learner_access_grants SET revoked_at=?,revocation_operation_id=?,revoked_by_user_id=? WHERE id=?",
+  ).bind(Date.now(), crypto.randomUUID(), admin.userId, grant).run();
+  const r = await adminRequest("GET", "/admin/learners/"+learner.userId+"/subscriptions", {cookie:admin.cookie});
+  expect(await r.json()).toMatchObject({
+    exams: [{study:false, review:false, adaptive:false, plans:[{state:"cancelled"}]}],
+    history: [{cancelled:expect.any(Number)}],
   });
 });
