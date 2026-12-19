@@ -1526,7 +1526,7 @@ describe("protected learner practice Worker/D1 boundary", () => {
   });
 });
 
-it("activates Standard exactly once for a verified buyer through the Stripe test webhook", async () => {
+it("activates Standard exactly once for a verified buyer through the Stripe test webhook and completes the pilot journey", async () => {
   const scope = await createContentScope(database);
   await publishTimedMockQuestions(scope);
   const { certificationId, examVersionId, domainId } = scope;
@@ -1590,16 +1590,69 @@ it("activates Standard exactly once for a verified buyer through the Stripe test
   expect((await mock()).status).toBe(403);
   expect((await deliver("paid")).status).toBe(200);
   expect(await (await deliver("paid")).json()).toMatchObject({ duplicate: true });
-  expect((await practice()).status).toBe(201);
-  expect((await mock()).status).toBe(201);
-  expect(await (await call("practice/dashboard")).json()).toMatchObject({ groups: [{ certificationId }] });
+  // Continue with the buyer's own session and paid entitlement. No seeded
+  // grants, session substitutions or direct database writes in this journey.
+  const secondExam = await createContentScope(database);
+  expect((await call("practice/attempts", {
+    certificationId: secondExam.certificationId, examVersionId: secondExam.examVersionId,
+    domainId: secondExam.domainId, questionCount: 1, requestId: crypto.randomUUID(),
+  })).status).toBe(403);
+  expect((await call("practice/adaptive", {
+    action: "start", certificationId, examVersionId, runId: crypto.randomUUID(),
+  })).status).toBe(403);
+
+  const started = await practice();
+  expect(started.status).toBe(201);
+  const set = await started.json() as {attempt:{id:string},items:unknown[]};
+  expect(set.items[0]).not.toHaveProperty("correctOptionKey");
+  const practicePath = "practice/attempts/" + set.attempt.id;
+  const input = {expectedVersion:1, requestId:crypto.randomUUID(), selectedOptionKey:"A"};
+  const answered = await call(practicePath + "/answers", input);
+  expect(await answered.json()).toMatchObject({
+    attempt:{state:"completed", correctCount:1}, items:[{selectedOptionKey:"A", correctOptionKey:"A"}],
+  });
+  expect(await (await call(practicePath)).json()).toMatchObject({attempt:{state:"completed"}});
+
+  const timed = await mock();
+  expect(timed.status).toBe(201);
+  const test = await timed.json() as {attempt:{id:string},items:unknown[]};
+  expect(test.items[0]).not.toHaveProperty("correctOptionKey");
+  const mockPath = "practice/mocks/" + test.attempt.id;
+  const answer = {...input, position:0, requestId:crypto.randomUUID()};
+  for (let retry=0; retry<2; retry++) {
+    const saved = await call(mockPath + "/answers",answer);
+    expect(saved.status).toBe(200);
+    const data = await saved.json() as {items:unknown[]};
+    expect(data).toMatchObject({attempt:{answeredCount:1,version:2}});
+    expect(data.items[0]).not.toHaveProperty("correctOptionKey");
+  }
+  expect(await (await call("practice/dashboard")).json()).toMatchObject({
+    groups:[{certificationId,readiness:null,resumable:[{id:test.attempt.id,answeredCount:1}]}],
+  });
+  csrfToken = (await (await call("auth/session/csrf")).json() as {csrfToken:string}).csrfToken;
+  expect((await call("auth/session/logout",{})).status).toBe(204);
+  expect((await call(mockPath)).status).toBe(401);
+  cookie = "";
+  csrfToken = "";
+  const returned = await call("auth/local/sign-in",{email,password});
+  expect(returned.status).toBe(200);
+  cookie = returned.headers.get("set-cookie")!.split(";")[0]!;
+  csrfToken = (await (await call("practice/csrf")).json() as {csrfToken:string}).csrfToken;
+  expect(await (await call(mockPath)).json()).toMatchObject({attempt:{version:2,answeredCount:1}});
+  const submitted = await call(mockPath + "/submit",{expectedVersion:2,requestId:crypto.randomUUID()});
+  expect(submitted.status).toBe(200);
+  expect(await (await call("practice/dashboard")).json()).toMatchObject({
+    groups:[{certificationId,examVersionId,resumable:[],completed:expect.arrayContaining([
+      expect.objectContaining({id:set.attempt.id}),expect.objectContaining({id:test.attempt.id}),
+    ]),readiness:{isCurrent:true,isReady:false,proPrompt:false,basis:{mocks:1}}}],
+  });
   const other = await createTestIdentity(database);
   const credentials = await createTestSessionCredentials(database, other.userId);
   cookie = "certpath_session=" + credentials.rawToken;
   csrfToken = (await (await call("practice/csrf")).json() as { csrfToken: string }).csrfToken;
   expect((await practice()).status).toBe(403);
   expect((await mock()).status).toBe(403);
-}, 30000);
+}, 60000);
 
 it("requires both grants and locks adaptive answers, deadlines and reports", async () => {
   const scope = await createContentScope(database);
