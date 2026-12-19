@@ -168,8 +168,8 @@ export default function StudentProfile({
     <div className="sd sp">
       <div className="sp-title">
         <h2>{student.maskedContact ?? "Student record"}</h2>
-        <span className={"od-tag " + (disabled ? "sd-disabled" : "sd-active")}>
-          {disabled ? "Deactivated" : "Active account"}
+        <span className={"od-tag " + (disabled || student.suspendedUntil ? "sd-disabled" : "sd-active")}>
+          {disabled ? "Deactivated" : student.suspendedUntil ? "Suspended until "+date(student.suspendedUntil) : "Active account"}
         </span>
       </div>
       <small>Student ID · {student.userId}</small>

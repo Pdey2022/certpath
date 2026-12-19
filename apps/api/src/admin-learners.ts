@@ -1,3 +1,5 @@
+import {readCase,changeCase} from "./security/student-case.ts";
+import {studentCaseCommandSchema,studentCaseQuerySchema} from "@certpath/contracts";
 import { readStudentProfile } from "./security/student-profile.ts";
 import { Hono, type Context } from "hono";
 import {
@@ -769,5 +771,31 @@ adminLearnersApi.get(
     return context.json(learnerSupportHistoryResponseSchema.parse(result.value));
   },
 );
+
+adminLearnersApi.get("/learners/:learnerId/case",async context=>{
+  const userId=validPathId(context,context.req.param("learnerId"));
+  if(userId instanceof Response) return userId;
+  const staff=await requireStaff(context,"audit.read",{kind:"platform"});
+  if("response" in staff) return staff.response;
+  const query=parseQuery(context,studentCaseQuerySchema);
+  if("response" in query) return query.response;
+  const data=await readCase(context.env.DB,{actor:staff.requester,userId,now:Date.now(),
+    policy:context.get("principal").configuration.policy},query.value);
+  return data ? context.json(data) : errorResponse(context,404,"not_found");
+});
+
+adminLearnersApi.post("/learners/:learnerId/case",async context=>{
+  const userId=validPathId(context,context.req.param("learnerId"));
+  if(userId instanceof Response) return userId;
+  const staff=await requireStaff(context,"security.manage",{kind:"platform"});
+  if("response" in staff) return staff.response;
+  const csrf=await mutationProtection(context);
+  if(csrf) return csrf;
+  const body=await readJsonBody(context,studentCaseCommandSchema);
+  if("response" in body) return body.response;
+  const applied=await changeCase(context.env.DB,{actor:staff.requester,userId,now:Date.now(),
+    policy:context.get("principal").configuration.policy},body.value);
+  return applied ? context.json({userId,applied}) : errorResponse(context,409,"conflict");
+});
 
 export { adminLearnersApi };

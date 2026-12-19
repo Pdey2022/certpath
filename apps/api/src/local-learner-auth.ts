@@ -1,3 +1,4 @@
+import {holdUntil} from "./security/student-hold.ts";
 import { Hono, type Context } from "hono";
 import {
   learnerEmailRequestSchema,
@@ -388,7 +389,7 @@ function registerSignInRoute(
            AND c.password_hash = ?
            AND c.updated_at = ?
            AND c.email_verified_at IS NOT NULL
-           AND u.status = 'active'
+           AND u.status = 'active' AND ${holdUntil("u.id")}<=?2
            AND EXISTS (
              SELECT 1 FROM auth_identities
              WHERE issuer = ? AND subject = c.subject AND user_id = c.user_id

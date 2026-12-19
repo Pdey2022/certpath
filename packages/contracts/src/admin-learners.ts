@@ -58,6 +58,7 @@ export const maskedLearnerRecordSchema = z
   .object({
     userId: id,
     accountStatus: z.enum(["active", "deactivated"]),
+    suspendedUntil: safeInteger.optional(),
     maskedContact: z.string().max(254).nullable(),
     contactKind: z
       .enum(["password-credential", "sign-in-invite"])
@@ -312,3 +313,39 @@ export const studentProfileSchema = z
   })
   .strict();
 export type StudentProfileData = z.infer<typeof studentProfileSchema>;
+
+const caseText = boundedText(4,400).refine(value =>
+  !/@|https?:\/\/|\b(?:password|secret|token|cvv)\b|(?:\d[ -]?){10}/i.test(value));
+const noteFields = z.object({
+  category:z.enum(["access","billing","learning","security","other"]),
+  priority:z.enum(["normal","high","urgent"]),
+  status:z.enum(["open","waiting","resolved"]),
+  followUp:z.string().regex(/^\d{4}-\d{2}-\d{2}$/).refine(value=>{
+    const time=Date.parse(value);
+    return Number.isFinite(time) && new Date(time).toISOString().slice(0,10)===value;
+  }).nullable(),
+  text:caseText,
+}).strict();
+export const studentCaseCommandSchema=z.discriminatedUnion("action",[
+  z.object({action:z.literal("note"),note:noteFields,previous:id.nullable()}).strict(),
+  z.object({action:z.literal("suspend"),days:z.union([z.literal(1),z.literal(7),z.literal(30)]),reason:caseText}).strict(),
+  z.object({action:z.literal("resume"),previous:id,reason:caseText}).strict(),
+  z.object({action:z.literal("revoke"),reason:caseText}).strict(),
+]);
+export const studentCaseQuerySchema=z.object({
+  before:z.string().regex(/^[1-9]\d{0,14}$/).transform(Number).optional(),
+  filter:z.enum(["notes","outstanding","account","access","views"]).optional(),
+}).strict();
+export const studentCaseSchema=z.object({
+  userId:id,
+  hold:z.object({key:id,until:safeInteger}).strict().nullable(),
+  sessions:count,
+  recent:z.array(z.object({start:safeInteger,end:safeInteger,revoked:safeInteger.nullable()}).strict()).max(10),
+  grants:z.array(z.object({key:z.string(),exam:z.string(),feature:z.enum(["standard","pro"]),start:safeInteger,end:safeInteger}).strict()),
+  events:z.array(z.object({
+    seq:count,key:z.string(),at:safeInteger,actor:z.string().nullable(),action:z.string(),reason:z.string(),
+    note:noteFields.nullable(),current:z.boolean(),change:z.string().nullable(),
+  }).strict()).max(40),
+  next:count.nullable(),
+}).strict();
+export type StudentCaseData=z.infer<typeof studentCaseSchema>;

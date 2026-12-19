@@ -1633,3 +1633,40 @@ test("student profile keeps identity visible, retries safely and filters period 
     "/learners/learner-test/subscriptions?page=1&exam=exam",
   );
 });
+
+test("account tools compare an order without changing the selected learner and keep updates explicit",async()=>{
+  const {default:StudentCase}=await import("../components/student-case");
+  const student={userId:"learner-case",accountStatus:"active" as const,maskedContact:"m***@e***.test",
+    contactKind:"password-credential" as const,emailVerified:true,createdAt:10,lastActivityAt:null,
+    memberships:[],membershipsTruncated:false,attemptCounts:{practice:0,mock:0}};
+  const writes:object[]=[];
+  const request=async(path:string,body?:object)=>{
+    if(path==="/learners/lookup"){
+      assert.deepEqual(body,{checkoutId:"chk_other"});
+      return {items:[{...student,userId:"other-account"}]};
+    }
+    if(body){writes.push(body);return {applied:true,userId:student.userId}}
+    return {userId:student.userId,sessions:1,hold:null,grants:[],recent:[],next:null,events:[{
+      key:"case:test",at:100,seq:1,actor:"staff-1",action:"student_note",reason:"Internal support note",current:true,change:null,
+      note:{category:"billing",text:"Check purchase owner",priority:"urgent",status:"open",followUp:null},
+    }]};
+  };
+  render(createElement(StudentCase,{student,request,refresh:()=>{}}));
+  await screen.findByText("Check purchase owner");
+  fireEvent.click(screen.getByText("Compare accounts and check purchase ownership"));
+  fireEvent.change(screen.getByLabelText("Exact reference"),{target:{value:"chk_other"}});
+  fireEvent.click(screen.getByText("Compare"));
+  await screen.findByText("other-account");
+  assert.ok(screen.getByText("learner-case"));
+  fireEvent.click(screen.getByText("Suspend sign-in"));
+  assert.ok(screen.getByText("Confirm change"));
+  assert.equal(writes.length,0);
+  fireEvent.click(screen.getByText("Go back"));
+  fireEvent.click(screen.getByText("Update note"));
+  fireEvent.change(screen.getByLabelText("Resolution"),{target:{value:"resolved"}});
+  fireEvent.click(screen.getByText("Save note"));
+  await screen.findByText("Support note saved.");
+  assert.equal(writes.length,1);
+  assert.ok(JSON.stringify(writes).includes('"previous":"case:test"'));
+  assert.ok(JSON.stringify(writes).includes('"status":"resolved"'));
+});
