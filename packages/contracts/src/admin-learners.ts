@@ -183,6 +183,34 @@ export type LearnerSupportHistoryResponse = z.infer<
   typeof learnerSupportHistoryResponseSchema
 >;
 
+const count = z.number().int().nonnegative().safe();
+const percentage = count.max(100);
+const progressSchema = z.object({
+  versions: z.array(z.object({ version: id, label: z.string() }).strict()),
+  summary: z.object({
+    version: id,
+    total: count,
+    completed: count,
+    answered: count,
+    correct: count,
+    assigned: count,
+    latest: safeInteger.nullable(),
+    pro: z.enum(["eligible","standard-too-short","pro-window-active","pro-not-offered"]),
+    readiness: z.object({
+      current: z.boolean(), ready: z.boolean(), computed: safeInteger,
+      band: z.enum(["low","medium","ready"]), mocks: count,
+    }).strict().nullable(),
+    domains: z.array(z.object({
+      name: z.string(), answered: count, correct: count, uniqueQuestions: count, firstCorrect: count,
+    }).strict()),
+    attempts: z.array(z.object({
+      kind: z.enum(["Practice","Timed mock","Fixed exam","Adaptive exam","Adaptive drill"]),
+      updated: safeInteger, finished: safeInteger.nullable(), deadline: safeInteger.nullable(),
+      answered: count, assigned: count, score: percentage.nullable(),
+    }).strict()).max(10),
+  }).strict().nullable(),
+}).strict();
+
 export const studentProfileQuerySchema = z
   .object({
     page: z
@@ -191,6 +219,8 @@ export const studentProfileQuerySchema = z
       .transform(Number)
       .optional(),
     exam: id.optional(),
+    progress: z.literal("1").optional(),
+    version: id.optional(),
   })
   .strict();
 
@@ -220,6 +250,7 @@ export const studentProfileSchema = z
     asOf: safeInteger,
     lastSession: safeInteger.nullable(),
     fullExams: safeInteger,
+    progress: progressSchema.optional(),
     lastExamActivity: safeInteger.nullable(),
     exams: z.array(
       z

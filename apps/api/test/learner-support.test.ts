@@ -1486,3 +1486,32 @@ it("does not count cancelled grants as current or read-only access", async () =>
     history: [{cancelled:expect.any(Number)}],
   });
 });
+
+it("scopes learning progress to the selected learner and version without disclosing answer data", async () => {
+  const { createContentScope } = await import("./content-fixtures.ts");
+  const learner = await createLedger();
+  const other = await createLedger();
+  const admin = await staffActor("global_admin");
+  const manager = await staffActor("manager");
+  const path = "/admin/learners/"+learner.userId+"/subscriptions?progress=1";
+  const read = (cookie=admin.cookie, suffix="") => adminRequest("GET",path+suffix,{cookie});
+  expect((await read(manager.cookie)).status).toBe(403);
+  const {certificationId,examVersionId} = await createContentScope(database);
+  const now = Date.now();
+  for (const owner of [learner,other]) {
+    await database.prepare("INSERT INTO adaptive_runs(id,user_id,certification_id,exam_version_id,started,deadline,pool,answers,finished) VALUES(?,?,?,?,?,?,?,?,?)")
+      .bind(crypto.randomUUID(),owner.userId,certificationId,examVersionId,now-1000,now+5000,"[]",
+        JSON.stringify([{revision:"private-revision",key:"private-answer",right:true}]),now).run();
+  }
+  const before = await auditRows(learner.userId);
+  const response = await read(admin.cookie,"&version="+examVersionId);
+  expect(response.status).toBe(200);
+  const body = await response.json();
+  expect(body).toMatchObject({progress:{summary:{
+    version:examVersionId,total:1,completed:1,correct:1,answered:1,assigned:10,
+    readiness:null,attempts:[{kind:"Adaptive drill",score:null}],
+  }}});
+  expect(JSON.stringify(body)).not.toContain("private-");
+  expect(await auditRows(learner.userId)).toBe(before+1);
+  expect(await (await read(admin.cookie,"&version=unrelated")).json()).toMatchObject({progress:{summary:null}});
+});

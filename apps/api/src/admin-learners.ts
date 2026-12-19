@@ -521,11 +521,18 @@ adminLearnersApi.get("/learners/:learnerId/subscriptions", async (context) => {
   const query = parseQuery(context, studentProfileQuerySchema);
   if ("response" in query) return query.response;
   const now = Date.now();
-  const record = await readStudentProfile(context.env.DB, learnerId, now, query.value.page ?? 1, query.value.exam);
+  const { progress, version, page, exam } = query.value;
+  if (version && !progress) return errorResponse(context, 400, "validation_error");
+  if (progress) {
+    // Keep cross-exam performance restricted to platform administrators.
+    const platform = await requireStaff(context, "commerce.read", { kind: "platform" });
+    if ("response" in platform) return platform.response;
+  }
+  const record = await readStudentProfile(context.env.DB, learnerId, now, page ?? 1, exam, progress ? { version } : undefined);
   const audited = await recordLearnerView(context.env.DB, {
     actor: staff.requester,
     learnerUserId: learnerId,
-    operationId: `api:subscriptions:${crypto.randomUUID()}`,
+    operationId: `api:${progress ? "progress" : "subscriptions"}:${crypto.randomUUID()}`,
     now,
     policy: context.get("principal").configuration.policy,
   });
