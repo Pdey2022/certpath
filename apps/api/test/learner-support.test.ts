@@ -1534,7 +1534,7 @@ it("keeps payment history audited, masked, paginated and scoped to the order own
     await database.prepare(`INSERT INTO commerce_checkouts
       (id,user_id,certification_id,sku,client_checkout_key,request_fingerprint,currency,total_minor,status,provider,provider_session_id,created_at,updated_at,expires_at)
       VALUES(?,?,?,'standard-3m',?,?,'USD',5900,'pending','stripe-test',?,?,?,?)`)
-      .bind(order,i===11?alias.userId:owner.userId,certificationId,crypto.randomUUID(),"a".repeat(64),
+      .bind(order,i===11?alias.userId:owner.userId,certificationId,crypto.randomUUID(),i.toString(16).padStart(64,"a"),
         "private-session-"+order,clock+i,clock+i,clock+86400000).run();
     await database.prepare(`INSERT INTO commerce_checkout_lines
       (checkout_id,position,sku,label,amount_minor,grants_feature,grants_unit,grants_months,price_source)
