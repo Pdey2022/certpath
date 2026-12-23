@@ -32,7 +32,7 @@ function siteConfig() {
     name: "certpath-site",
     main: "index.js",
     compatibility_date: "2026-11-10",
-    vars: { INDEXING_ENABLED: "false", DEPLOYED_COMMIT: "280d53b" },
+    vars: { PUBLIC_SITE_ORIGIN: "https://certpath.uk", INDEXING_ENABLED: "false", DEPLOYED_COMMIT: "280d53b" },
     d1_databases: [],
   };
 }
@@ -64,6 +64,15 @@ test("the site guard accepts the site build and returns what it verified", () =>
 
 test("the site guard refuses every artefact that is not the site build", () => {
   const cases = [
+    ...["services", "kv_namespaces", "r2_buckets", "send_email"].map(
+      (key) => [{ ...siteConfig(), [key]: [{}] }, "site_private_binding"],
+    ),
+    [{ ...siteConfig(), d1_databases: {} }, "site_private_binding"],
+    ...[{ INDEXING_ENABLED: "true" }, { PUBLIC_SITE_ORIGIN: "https://example.test" },
+      { REGISTRATION_ENABLED: "true" }].map((change) => [
+        { ...siteConfig(), vars: { ...siteConfig().vars, ...change } },
+        "site_launch_settings",
+      ]),
     // The cross-target row this guard exists for: build:pilot then deploy:site.
     [pilotArtefact(), "site_wrong_config"],
     [{ ...siteConfig(), configPath: "C:\\repo\\apps\\web\\wrangler.staging.jsonc" }, "site_wrong_config"],

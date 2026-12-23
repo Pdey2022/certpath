@@ -5,6 +5,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { CliError } from "./lib/d1-targets.mjs";
 import {
+  assertClosedSite,
   assertSiteDeployConfig,
   readSiteGeneratedConfig,
 } from "./lib/site-deploy.mjs";
@@ -57,6 +58,7 @@ if (action === "build") {
   if (generatedConfig.name !== "certpath-site") {
     throw new Error("Public release build did not use the certpath-site Worker");
   }
+  assertClosedSite(generatedConfig);
   const sourceMap = JSON.parse(
     await readFile(new URL("index.js.map", outputDirectory), "utf8"),
   );
