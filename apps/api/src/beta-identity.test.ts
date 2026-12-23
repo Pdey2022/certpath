@@ -1,3 +1,4 @@
+import {sessionDigest} from "./security/http-session.ts";
 import {brake,intake,safetyReport} from "./beta-safety.ts";
 import {existsSync,mkdtempSync,unlinkSync,rmdirSync} from "node:fs";
 import {tmpdir} from "node:os";
@@ -171,13 +172,27 @@ test("managed sign-in, challenge, signed callback, replay protection and logout"
     assert.equal((await betaRequest(request(pathSample,session,"position=1"),env)).status,403);
     assert.equal((await betaRequest(request(pathSample,session,"position=1&revision=1&choice=0"),env)).status,303);
     assert.equal((await betaRequest(request(pathSample,session,"position=1&revision=1&choice=1"),env)).status,409);
-    const another=session.split(";")[0];
+    const browserSession=async(n:number)=>{
+      const raw=Buffer.alloc(32,n).toString("base64url");
+      db.prepare("INSERT INTO app_sessions(token_digest,user_id,created_at,expires_at) SELECT ?,user_id,?,? FROM beta_members LIMIT 1")
+        .run(await sessionDigest(raw),Date.now(),Date.now()+3600000);
+      return "__Host-certpath_session="+raw;
+    };
+    const another=await browserSession(2);
     assert.equal((await betaRequest(request("/devices",another,"action=claim"),env)).status,409);
     const devicePage=await (await betaRequest(request("/devices",another),env)).text();
     const lease=devicePage.match(/name="lease" value="([^"]+)"/)?.[1];
     assert.ok(lease);
     const transfer=await betaRequest(request("/devices",another,"action=transfer&lease="+lease),env);
     assert.equal(transfer.status,303);
+    assert.equal((await betaRequest(request(pathSample,another),env)).status,200);
+    const third=await browserSession(3);
+    const current=await (await betaRequest(request("/devices",third),env)).text();
+    const latest=current.match(/name="lease" value="([^"]+)"/)?.[1];
+    assert.ok(latest);
+    const blocked=await betaRequest(request("/devices",third,"action=transfer&lease="+latest),env);
+    assert.equal(blocked.status,409);
+    assert.match(await blocked.text(),/Two browsers/);
     assert.equal((await betaRequest(request(pathSample,session),env)).status,409);
     const stats=await insights(env.BETA_DB,Date.now()+700000);
     assert.equal(stats.counts?.starts,2);
