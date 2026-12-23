@@ -133,6 +133,9 @@ export default function StudentCase({student,request,refresh}:{
     {data && <>
       {data.hold && active && <p role="alert">Sign-in suspended until {date(data.hold.until)}. Subscription dates continue to run.</p>}
       <details><summary>Sign-in history · {data.sessions} active sessions</summary>
+        <h4>Registered study browsers · {data.browsers.length} of 2</h4>
+        {data.browsers.map((browser,i)=><p key={i}>{browser.label} · Registered {date(browser.registered)}
+          {" · "}Last active {date(browser.last)}{browser.until && " · Reserved until "+date(browser.until)}</p>)}
         <p>Latest 10 recorded sessions</p>
         {data.recent.map((s,i)=><p key={i}>{date(s.start)} · {s.revoked?"Revoked "+date(s.revoked):s.end>Date.now()?"Expires "+date(s.end):"Expired "+date(s.end)}</p>)}
         {!data.recent.length && <p>No recorded sessions</p>}

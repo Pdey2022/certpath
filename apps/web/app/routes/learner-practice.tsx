@@ -1,3 +1,4 @@
+import StudyDevices from "../components/study-devices";
 import { Link } from "react-router";
 import type { Route } from "./+types/learner-practice";
 import { LearnerPractice } from "../components/learner-practice";
@@ -31,7 +32,7 @@ export default function LearnerPracticeRoute() {
       mobileNavigation="learner"
       links={links}
     >
-      <LearnerPractice />
+      <StudyDevices><LearnerPractice /></StudyDevices>
       <p className="privacy-note">
         This protected route is separate from the{" "}
         <Link to="/app/practice">synthetic browser-storage prototype</Link>.

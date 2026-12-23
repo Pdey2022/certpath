@@ -681,11 +681,9 @@ function AccountPage() {
       </section>
       <section className="card-grid section-block">
         <article className="card">
-          <h2>Device-management preview</h2>
-          <p>Demo browser · this page · no real device registration or session revocation.</p>
-          <button className="button-secondary" type="button" disabled>
-            Manage devices unavailable
-          </button>
+          <h2>Study devices</h2>
+          <p>Manage registered browsers and transfer study access on your learner dashboard.</p>
+          <Link to="/app/home#devices">Manage devices</Link>
         </article>
         <article className="card">
           <h2>Privacy and preferences</h2>

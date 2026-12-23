@@ -1,3 +1,4 @@
+import StudyDevices from "../components/study-devices";
 import { useRef, useState, useEffect } from "react";
 import type { EngineCommand, EngineResponse } from "@certpath/contracts";
 import { WorkspaceShell } from "../components/workspace-shell";
@@ -20,6 +21,9 @@ export function meta() {
   ];
 }
 export default function Exams() {
+ return <StudyDevices><LiveExams/></StudyDevices>
+}
+function LiveExams() {
   const [items, set] = useState<PracticeScope[]>();
   const [idx, pick] = useState(0);
   const [mode, choose] = useState<"fixed" | "adaptive">("fixed");

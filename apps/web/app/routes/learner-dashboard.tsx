@@ -1,3 +1,4 @@
+import StudyDevices from "../components/study-devices";
 import { shopSchema, trialResponse } from "@certpath/contracts";
 import { useRef, useState, useEffect } from "react";
 import {
@@ -42,6 +43,7 @@ export default function LearnerDashboardRoute({
       links={links}
     >
       <LearnerDashboard />
+      <StudyDevices />
       {"staging" in loaderData && loaderData.staging === true ? (
         <Shop />
       ) : (
@@ -425,7 +427,7 @@ function Trial({
       )}
       {error && (
         <p role="alert">
-          Trial expired or unavailable. Refresh to check current plans.
+          Trial unavailable. Check Study devices for an active session elsewhere and refresh to check your plan.
         </p>
       )}
     </div>

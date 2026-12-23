@@ -1,3 +1,4 @@
+import StudyDevices from "../components/study-devices";
 import { Link } from "react-router";
 import type { Route } from "./+types/learner-timed-mock";
 import { LearnerTimedMock } from "../components/learner-timed-mock";
@@ -31,7 +32,7 @@ export default function LearnerTimedMockRoute() {
       mobileNavigation="learner"
       links={links}
     >
-      <LearnerTimedMock />
+      <StudyDevices><LearnerTimedMock /></StudyDevices>
       <p className="privacy-note">
         This protected mock uses server-saved answers and a server-enforced
         deadline. It is not an official certification exam.

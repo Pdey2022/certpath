@@ -1,3 +1,4 @@
+import {studyDeviceSchema,studyDeviceCommand,type StudyDeviceCommand} from "@certpath/contracts";
 import {engineCommand,engineResponse,type EngineCommand} from "@certpath/contracts";
 import {adaptiveCommandSchema, adaptiveResponseSchema,type AdaptiveCommand} from "@certpath/contracts";
 import {
@@ -83,6 +84,8 @@ async function requestJson<T>(
     throw new LearnerPracticeApiError(503, "service_unavailable");
   }
   if (!response.ok) {
+    if(response.status===409 && typeof window!=="undefined" && path!=="/devices")
+      window.dispatchEvent(new Event("certpath-study-check"));
     const error = body as { error?: { code?: unknown } };
     throw new LearnerPracticeApiError(
       response.status,
@@ -259,4 +262,9 @@ export function adaptiveRequest(command: AdaptiveCommand) {
 
 export function engineRequest(command: EngineCommand) {
   return postJson("/engine", command, engineCommand, engineResponse);
+}
+
+export function deviceStatus(){return requestJson("/devices",studyDeviceSchema)}
+export function deviceAction(command:StudyDeviceCommand){
+  return postJson("/devices",command,studyDeviceCommand,studyDeviceSchema);
 }

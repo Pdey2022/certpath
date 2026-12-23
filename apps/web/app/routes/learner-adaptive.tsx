@@ -1,3 +1,4 @@
+import StudyDevices from "../components/study-devices";
 import { useEffect, useState, useRef } from "react";
 import { Link } from "react-router";
 import type { AdaptiveCommand, AdaptiveResponse } from "@certpath/contracts";
@@ -94,6 +95,9 @@ function Report({ result }: { result: Result }) {
   );
 }
 export default function Adaptive() {
+ return <StudyDevices><LiveAdaptive/></StudyDevices>
+}
+function LiveAdaptive() {
   const [scopes, setScopes] = useState<PracticeScope[]>([]);
   const [selected, select] = useState("");
   const [state, set] = useState<AdaptiveResponse>();
