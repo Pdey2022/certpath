@@ -143,16 +143,16 @@ test("managed sign-in, challenge, signed callback, replay protection and logout"
   assert.equal(await edit("create",0),true);
 
     env.BETA_REDEMPTION="open";
-    const claim=()=>betaRequest(request("/redeem",session,"code=FOUNDING100"),env);
+    const redeemOffer=()=>betaRequest(request("/redeem",session,"code=FOUNDING100"),env);
     const get=(url:string)=>betaRequest(request(url,session),env);
-    assert.equal((await claim()).status,403);
+    assert.equal((await redeemOffer()).status,403);
     env.BETA_STANDARD_ENABLED="true";
     assert.equal((await get("/api/practice/csrf")).status,403);
     assert.equal((await get("/app/mock/live")).status,403);
-    assert.equal((await claim()).status,303);
-    assert.equal((await claim()).status,409);
+    assert.equal((await redeemOffer()).status,303);
+    assert.equal((await redeemOffer()).status,409);
     assert.match(await (await get("/account")).text(),/Standard practice/);
-    for(const route of ["/app/mock/live","/app/practice/live","/api/practice/csrf","/api/practice/devices"]){
+    for(const route of ["/app/mock/live","/app/practice/live","/api/practice/csrf","/api/practice/devices","/api/practice/scopes"]){
       const res=await get(route);
       assert.equal(res.status,200,route);
       assert.match(res.headers.get("cache-control")!,/no-store/);
