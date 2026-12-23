@@ -243,3 +243,24 @@ jobs:
             echo "- commit: \`${DEPLOYED_COMMIT:-unknown}\`"
             echo "- status: ${{ job.status }}"
           } >> "$GITHUB_STEP_SUMMARY"
+
+  beta-bootstrap:
+    needs: verify
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && startsWith(github.event.head_commit.message, 'Phase 11L - Bootstrap closed beta')
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci --include=optional
+      - run: npm run build:beta --workspace @certpath/api -- beta-worker.mjs
+      - name: Upload closed Worker without routes or migrations
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          set -euo pipefail
+          test "$CLOUDFLARE_ACCOUNT_ID" = ef67137c4d1556f7f51f1cb3f1f420f3
+          node node_modules/wrangler/bin/wrangler.js deploy --config apps/api/wrangler.beta.json

@@ -33,6 +33,7 @@ export interface BetaEnv {
   BETA_REGISTRATION: string;
   BETA_ISSUER: string;
   BETA_DOMAIN: string;
+  BETA_GOOGLE?:string;
   BETA_CLIENT: string;
   BETA_POLICY: string;
   BETA_APPROVED_POLICY?:string;
@@ -137,7 +138,7 @@ async function handle(req: Request, env: BetaEnv, send: typeof fetch) {
     return page('<h1>Join the CISSP beta</h1><form method="post" action="/identity/start">' +
       (accepting ? '<label><input required type="checkbox" name="policy" value="'+env.BETA_POLICY+'"> I accept the <a href="https://certpath.uk/terms">beta terms and acceptable use rules</a>. See our <a href="https://certpath.uk/privacy">privacy notice</a> and <a href="https://certpath.uk/cookies">cookie information</a>.</label>' : '<p>Registration is closed. Existing learners can still sign in.</p>') +
       (accepting && measuring ? invitation : "")+
-      '<script src="https://challenges.cloudflare.com/turnstile/v0/api.js" async defer></script><div class="cf-turnstile" data-action="identity" data-sitekey="'+env.TURNSTILE_SITE+'"></div><button name="method" value="email">Continue with email</button><button name="method" value="google">Continue with Google</button></form><p>Choose email to reset a forgotten password.</p>');
+      '<script src="https://challenges.cloudflare.com/turnstile/v0/api.js" async defer></script><div class="cf-turnstile" data-action="identity" data-sitekey="'+env.TURNSTILE_SITE+'"></div><button name="method" value="email">Continue with email</button>'+(env.BETA_GOOGLE==="on"?'<button name="method" value="google">Continue with Google</button>':'')+'</form><p>Choose email to reset a forgotten password.</p>');
   }
   if (req.method === "POST" && req.headers.get("Origin") !== origin) return denied();
   if(path==="/privacy" && ["GET","POST"].includes(req.method)){
@@ -276,7 +277,7 @@ async function handle(req: Request, env: BetaEnv, send: typeof fetch) {
     const form = new URLSearchParams(await req.text());
     const token = form.get("cf-turnstile-response");
     const method = form.get("method");
-    if (!token || token.length > 2048 || !["email","google"].includes(method ?? "") ||
+    if (!token || token.length > 2048 || (method!=="email" && !(method==="google" && env.BETA_GOOGLE==="on")) ||
         (accepting && (form.getAll("policy").length!==1 || form.get("policy") !== env.BETA_POLICY))) return denied();
     const check = await send("https://challenges.cloudflare.com/turnstile/v0/siteverify",{
       method:"POST",redirect:"error",body:new URLSearchParams({secret:env.TURNSTILE_SECRET,response:token,remoteip:ip})
