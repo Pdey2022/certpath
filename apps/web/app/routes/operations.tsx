@@ -87,7 +87,7 @@ function Students({ order, staff, initial, close }: { order: string; staff: Staf
   const [kind, setKind] = useState(order ? "checkoutId" : "email");
   const [caseOpen,setCaseOpen]=useState(false);
   const [revision,setRevision]=useState(0);
-  const [student, setStudent] = useState<MaskedLearnerRecord>(initial);
+  const [student, setStudent] = useState<MaskedLearnerRecord|undefined>(initial);
   const [history, setHistory] = useState<History>();
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState("");
