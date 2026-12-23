@@ -1,3 +1,4 @@
+import { campaignReport, campaignSchema, changeCampaign } from "./promotions.ts";
 import {readCase,changeCase} from "./security/student-case.ts";
 import {studentCaseCommandSchema,studentCaseQuerySchema} from "@certpath/contracts";
 import { readStudentProfile } from "./security/student-profile.ts";
@@ -72,6 +73,7 @@ import {
 // Rules: docs/admin-capabilities.md and docs/permissions.md.
 
 type ApiBindings = StaffSecurityBindings & {
+  BETA_PROMOTIONS_ADMIN?: string;
   DB: SecurityDatabase;
 };
 
@@ -796,6 +798,25 @@ adminLearnersApi.post("/learners/:learnerId/case",async context=>{
   const applied=await changeCase(context.env.DB,{actor:staff.requester,userId,now:Date.now(),
     policy:context.get("principal").configuration.policy},body.value);
   return applied ? context.json({userId,applied}) : errorResponse(context,409,"conflict");
+});
+
+adminLearnersApi.use("/promotions", bootstrap);
+adminLearnersApi.on(["GET","POST"],"/promotions",async context=>{
+  const staff=await requireStaff(context,"security.manage",{kind:"platform"});
+  if ("response" in staff) return staff.response;
+  const principal=context.get("principal");
+  const auth=await authorizeStaffSession(context.env.DB,principal.tokenDigest,Date.now(),principal.configuration.policy);
+  if (!auth.allowed || auth.role!=="global_admin") return errorResponse(context,403,"forbidden");
+  if (context.env.BETA_PROMOTIONS_ADMIN!=="true") return errorResponse(context,503,"service_unavailable");
+  if (context.req.method==="POST") {
+    const failure=await mutationProtection(context);
+    if (failure) return failure;
+    const body=await readJsonBody(context,campaignSchema);
+    if ("response" in body) return body.response;
+    if (!await changeCampaign(context.env.DB,principal.userId,principal.tokenDigest,body.value,Date.now()))
+      return errorResponse(context,409,"conflict");
+  }
+  return context.json(await campaignReport(context.env.DB,Date.now()));
 });
 
 export { adminLearnersApi };

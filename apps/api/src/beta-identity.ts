@@ -1,3 +1,4 @@
+import { redeem } from "./promotions.ts";
 // Dedicated entry point. Never mount on a staging or marketing router.
 import { randomToken, sha256, verifyIdToken } from "./cognito-learner-sandbox.ts";
 import type { SecurityDatabase } from "./security/database.ts";
@@ -10,6 +11,7 @@ const binding = "__Host-certpath_beta";
 export interface BetaEnv {
   BETA_DB: SecurityDatabase;
   BETA_ENABLED: string;
+  BETA_REDEMPTION?: string;
   BETA_REGISTRATION: string;
   BETA_ISSUER: string;
   BETA_DOMAIN: string;
@@ -81,7 +83,27 @@ async function handle(req: Request, env: BetaEnv, send: typeof fetch) {
   if (path === "/account" && req.method === "GET") {
     const token = opaqueCookieToken(cookie,hostCookie);
     if (!token || !await db.prepare("SELECT 1 FROM app_sessions s JOIN users u ON u.id=s.user_id JOIN beta_members b ON b.user_id=u.id WHERE s.token_digest=? AND s.revoked_at IS NULL AND s.expires_at>? AND u.status='active' AND "+holdUntil("u.id")+"<=? AND NOT EXISTS(SELECT 1 FROM staff_roles WHERE user_id=u.id)").bind(await sessionDigest(token),now,now).first()) return denied();
-    return page('<h1>Your CISSP account is ready</h1><form method="post" action="/logout"><button>Sign out</button></form>');
+    let offer="";
+    if (env.BETA_REDEMPTION==="open") {
+      const prior=await db.prepare("SELECT g.expires_at,g.revoked_at FROM beta_redemptions r JOIN learner_access_grants g ON r.grant_id=g.id JOIN app_sessions s ON s.user_id=r.user_id WHERE s.token_digest=?")
+        .bind(await sessionDigest(token)).first<{expires_at:number;revoked_at:number|null}>();
+      offer=prior ? "<p>"+(prior.revoked_at!==null ? "Complimentary access revoked." :
+        "Complimentary Standard access "+(prior.expires_at>now?"ends ":"ended ")+new Date(prior.expires_at).toUTCString())+"</p>" :
+        '<form method="post" action="/redeem"><h2>30 days of CISSP Standard</h2><p>No card required. No automatic renewal.</p><label>Coupon code <input name="code" value="FOUNDING100" required maxlength="32"></label><button>Redeem free access</button></form>';
+    }
+    return page('<h1>Your CISSP account is ready</h1>'+offer+'<form method="post" action="/logout"><button>Sign out</button></form>');
+  }
+  if (path==="/redeem" && req.method==="POST") {
+    const token=opaqueCookieToken(cookie,hostCookie);
+    const length=Number(req.headers.get("Content-Length"));
+    const ip=req.headers.get("CF-Connecting-IP");
+    if (env.BETA_REDEMPTION!=="open" || !token || !ip || !(length>0 && length<=512)
+      || req.headers.get("Content-Type")?.split(";")[0]!=="application/x-www-form-urlencoded") return denied();
+    if (!(await env.BETA_LIMIT.limit({key:"coupon:"+ip})).success) return reply(429,"Please try later.");
+    const form=new URLSearchParams(await req.text());
+    if (form.getAll("code").length!==1 || !await redeem(db,await sessionDigest(token),form.get("code"),now))
+      return reply(409,'This offer is unavailable or your account already has access. <a href="/account">Return to account</a>');
+    return reply(303,"",new Headers({Location:"/account"}));
   }
   if (path === "/logout" && req.method === "POST") {
     const token = opaqueCookieToken(cookie,hostCookie);

@@ -10,6 +10,7 @@ const pages = new Set(
     "question-editor",
     "refunds",
     "prices",
+    "coupons",
     "staff",
     "audit",
     "learning",
