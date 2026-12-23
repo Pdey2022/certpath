@@ -21,6 +21,8 @@ sections below explain the mechanics rather than re-arguing them.
 
 ## ⚠️ Deactivation is terminal
 
+Phase 10C reserves this action for Global Admins.
+
 A deactivated learner **cannot be reactivated**. `users_no_reactivation` is a
 storage trigger and aborts any `disabled → active` update, whatever code path
 attempts it. There is deliberately **no `learner.reactivate` capability**.
@@ -67,7 +69,7 @@ type error and an unknown string is denied at runtime.
 | `learner.lookup` | platform | yes | yes |
 | `learner.read` | learner | yes | yes |
 | `learner.reveal` | learner | yes | yes |
-| `learner.deactivate` | learner | yes | yes |
+| `learner.deactivate` | learner | yes | no |
 | `learner.contact.correct` | learner | yes | yes |
 | `learner.support.email` | learner | yes | yes |
 | `learner.support.history` | learner | yes | yes |

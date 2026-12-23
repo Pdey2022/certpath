@@ -79,7 +79,7 @@ export const capabilityMatrix: Record<StaffCapability, CapabilityRule> = {
   "learner.lookup": platform,
   "learner.read": learnerSupport,
   "learner.reveal": learnerSupport,
-  "learner.deactivate": learnerSupport,
+  "learner.deactivate": globalAdminOnly("learner"),
   "learner.contact.correct": learnerSupport,
   "learner.support.email": learnerSupport,
   "learner.support.history": learnerSupport,

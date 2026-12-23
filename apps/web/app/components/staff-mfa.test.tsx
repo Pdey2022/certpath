@@ -71,6 +71,7 @@ test("posts the verification code with the admin CSRF token and opens the editor
   };
 
   renderAt("/admin/mfa/verify", createElement(StaffMfaVerify));
+  assert.equal(screen.getByRole("link", { name: "Set up an authenticator" }).getAttribute("href"), "/admin/mfa/enrol");
   fireEvent.change(await screen.findByLabelText("Verification code"), {
     target: { value: "123456" },
   });
@@ -131,6 +132,9 @@ test("pre-fills a handed-over ticket, submits it, and forgets it afterwards", as
 
   fireEvent.click(screen.getByRole("button", { name: "Begin enrolment" }));
   await screen.findByText("JBSWY3DPEHPK3PXPJBSWY3DP");
+  const qr = screen.getByRole("img", { name: "Authenticator enrolment QR code" });
+  assert.ok(qr.querySelector("path"));
+  assert.equal(qr.outerHTML.includes("otpauth://"), false);
 
   assert.deepEqual(posts, [
     '/api/admin/auth/mfa/enrol {"ticket":"handed-over-ticket"}',
@@ -174,6 +178,7 @@ test("enrols with a ticket, shows the secret once, then ten recovery codes", asy
   fireEvent.click(screen.getByRole("button", { name: "Confirm enrolment" }));
 
   await screen.findByText(recoveryCodes[0]!);
+  assert.equal(screen.queryByRole("img", { name: "Authenticator enrolment QR code" }), null);
   const text = browser.document.body.textContent ?? "";
   for (const recoveryCode of recoveryCodes) {
     assert.equal(text.includes(recoveryCode), true, recoveryCode);

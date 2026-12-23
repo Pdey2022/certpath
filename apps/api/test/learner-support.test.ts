@@ -386,6 +386,7 @@ describe("admin learner support", () => {
     expect(managerBody.role).toBe("manager");
     expect(managerBody.capabilities).toContain("learner.lookup");
     for (const denied of [
+      "learner.deactivate",
       "commerce.read",
       "access.grant",
       "staff.manage",
@@ -1330,8 +1331,7 @@ describe("admin learner support", () => {
         status: 200,
       },
       {
-        // A Manager may deactivate a learner with no certification assignment at
-        // all: learner support is platform-wide.
+        // Support access must never authorise terminal deactivation.
         response: await adminRequest(
           "POST",
           `/admin/learners/${learner.userId}/deactivate`,
@@ -1341,7 +1341,7 @@ describe("admin learner support", () => {
             body: { reason: "PII sweep" },
           },
         ),
-        status: 200,
+        status: 403,
       },
       {
         response: await adminRequest(
@@ -1353,6 +1353,7 @@ describe("admin learner support", () => {
       },
     ];
 
+    expect(await auditRows(learner.userId, "learner_deactivated")).toBe(0);
     for (const entry of responses) {
       const text = await entry.response.text();
       expect(entry.response.status).toBe(entry.status);
