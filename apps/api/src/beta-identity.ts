@@ -1,3 +1,6 @@
+import {warning,intake,manageDevices} from "./beta-safety.ts";
+import {studyDevice,leasedDatabase} from "./security/study-lease.ts";
+import {createCsrfToken} from "./security/http-session.ts";
 import {begin,registered,record,feedbackPage,respond,invitation,pruneInsights} from "./beta-insights.ts";
 import {flag} from "./beta-membership.ts";
 import { wizard, updatePlan, planCard } from "./beta-plan.ts";
@@ -15,6 +18,9 @@ const binding = "__Host-certpath_beta";
 export interface BetaEnv {
   BETA_DB: SecurityDatabase;
   BETA_ENABLED: string;
+  BETA_DEVICE_SECRET:string;
+  BETA_ALERT_LIMIT:BetaEnv["BETA_LIMIT"];
+  BETA_STUDY_LIMIT:BetaEnv["BETA_LIMIT"];
   BETA_INSIGHTS?:string;
   BETA_REDEMPTION?: string;
   BETA_REGISTRATION: string;
@@ -71,7 +77,7 @@ export async function enrol(env: BetaEnv, subject: string, email: string, policy
 async function handle(req: Request, env: BetaEnv, send: typeof fetch) {
   const url = new URL(req.url);
   if (url.origin !== origin || env.BETA_ENABLED !== "true" || !env.BETA_DB ||
-      !env.BETA_LIMIT || !env.TURNSTILE_SECRET || !env.BETA_EMAIL_KEY || env.BETA_EMAIL_KEY.length < 32 ||
+      !env.BETA_LIMIT || !env.BETA_ALERT_LIMIT || !env.BETA_STUDY_LIMIT || !env.BETA_DEVICE_SECRET || env.BETA_DEVICE_SECRET.length<32 || !env.TURNSTILE_SECRET || !env.BETA_EMAIL_KEY || env.BETA_EMAIL_KEY.length < 32 ||
       ![env.BETA_CLIENT,env.TURNSTILE_SITE,env.BETA_POLICY].every(v=>v && /^[\w-]{1,128}$/.test(v)) ||
       !/^https:\/\/cognito-idp\.([\w-]+)\.amazonaws\.com\/\1_[a-zA-Z0-9]+$/.test(env.BETA_ISSUER) ||
       !/^https:\/\/[a-z0-9-]+\.auth\.[a-z0-9-]+\.amazoncognito\.com$/.test(env.BETA_DOMAIN)) return paused();
@@ -79,11 +85,18 @@ async function handle(req: Request, env: BetaEnv, send: typeof fetch) {
   const cookie = req.headers.get("Cookie");
   const now = Date.now();
   const path = url.pathname;
+  const signal=(kind:Parameters<typeof warning>[2])=>warning(db,env.BETA_ALERT_LIMIT,kind,now);
+  const secret=new TextEncoder().encode(env.BETA_DEVICE_SECRET);
+  const throttled=async(kind:Parameters<typeof warning>[2])=>{
+    await signal(kind);
+    return reply(429,"Too many attempts. Please try again shortly.",new Headers({"Retry-After":"60"}));
+  };
   const measuring=env.BETA_INSIGHTS==="live";
   if (req.method === "GET" && path === "/sign-in") {
+    const accepting=open(env) && await intake(db);
     return page('<h1>Join the CISSP beta</h1><form method="post" action="/identity/start">' +
-      (open(env) ? '<label><input required type="checkbox" name="policy" value="'+env.BETA_POLICY+'"> I accept the <a href="https://certpath.uk/terms">terms</a> and have read the <a href="https://certpath.uk/privacy">privacy notice</a>.</label>' : '<p>Registration is closed. Existing learners can still sign in.</p>') +
-      (open(env) && measuring ? invitation : "")+
+      (accepting ? '<label><input required type="checkbox" name="policy" value="'+env.BETA_POLICY+'"> I accept the <a href="https://certpath.uk/terms">terms</a> and have read the <a href="https://certpath.uk/privacy">privacy notice</a>.</label>' : '<p>Registration is closed. Existing learners can still sign in.</p>') +
+      (accepting && measuring ? invitation : "")+
       '<script src="https://challenges.cloudflare.com/turnstile/v0/api.js" async defer></script><div class="cf-turnstile" data-action="identity" data-sitekey="'+env.TURNSTILE_SITE+'"></div><button name="method" value="email">Continue with email</button><button name="method" value="google">Continue with Google</button></form><p>Choose email to reset a forgotten password.</p>');
   }
   if (req.method === "POST" && req.headers.get("Origin") !== origin) return denied();
@@ -102,13 +115,27 @@ async function handle(req: Request, env: BetaEnv, send: typeof fetch) {
     if(!await respond(db,digest,form,Date.now()))return denied();
     return page('<h1>'+ (form.get("kind")==="consent"?"Preference saved":"Thank you for your feedback")+'</h1><a href="/account">Back to account</a> · <a href="/feedback">Feedback and privacy</a>');
   }
-  if ((path==="/sample/report" && req.method==="POST") || planning || (path==="/account" && req.method==="GET") ||
+  const devices=path==="/devices" && ["GET","POST"].includes(req.method);
+  if(devices || path.startsWith("/sample/")){
+    const address=req.headers.get("CF-Connecting-IP");
+    if(!address || !(await env.BETA_STUDY_LIMIT.limit({key:"study-ip:"+address})).success)return throttled("study_limit");
+  }
+  if (devices || (path==="/sample/report" && req.method==="POST") || planning || (path==="/account" && req.method==="GET") ||
       ((path==="/sample/practice" || path==="/sample/mock") && ["GET","POST"].includes(req.method))) {
     const token=opaqueCookieToken(cookie,hostCookie);
     if (!token) return denied();
     const digest=await sessionDigest(token);
     const learner=await access(db,digest,now);
     if (!learner) return denied();
+    if(devices || path.startsWith("/sample/")){
+      const key=await createCsrfToken("study-rate",learner.user_id,secret);
+      if(!(await env.BETA_STUDY_LIMIT.limit({key})).success)return throttled("study_limit");
+    }
+    if(devices){
+      const out=await manageDevices(db,req,learner.user_id,digest,env.BETA_DEVICE_SECRET,now);
+      if("error" in out && out.error==="device_limit")await signal("device_limit");
+      return reply(out.status,out.body,out.headers);
+    }
     if(planning){
       if(req.method==="GET") return page(await wizard(db,learner.user_id,now));
       const length=Number(req.headers.get("Content-Length"));
@@ -124,7 +151,16 @@ async function handle(req: Request, env: BetaEnv, send: typeof fetch) {
     }
     if(path!=="/account") {
       const mode=path==="/sample/mock"?"mock":"practice";
-      if(req.method==="GET") return page(await study(db,learner.user_id,mode));
+      const device=await studyDevice(db,{userId:learner.user_id,tokenDigest:digest,csrfSecret:secret},
+        {cookies:cookie,agent:req.headers.get("User-Agent")??"",set:()=>{}},{action:"read"},now);
+      if(!device.ok || !device.data.lease)return reply(409,'Start or transfer your session from <a href="/account">your account</a> or <a href="/devices">manage study devices</a>.');
+      if(req.method==="POST" && device.data.until && device.data.until<=now+600000){
+        const renewal=await studyDevice(db,{userId:learner.user_id,tokenDigest:digest,csrfSecret:secret},
+          {cookies:cookie,agent:req.headers.get("User-Agent")??"",set:()=>{}},{action:"renew",lease:device.data.lease},now);
+        if(!renewal.ok)return denied();
+      }
+      const active=leasedDatabase(db,device.data.lease);
+      if(req.method==="GET") return page(await study(active,learner.user_id,mode));
       const length=Number(req.headers.get("Content-Length"));
       if(!(length>0 && length<=256) ||
         req.headers.get("Content-Type")?.split(";")[0]!=="application/x-www-form-urlencoded") return denied();
@@ -138,7 +174,7 @@ async function handle(req: Request, env: BetaEnv, send: typeof fetch) {
       const pos=form.get("position"), choice=form.get("choice");
       if(!pos || !/^[1-9][0-9]?$/.test(pos) || choice===null || !/^[0-3]$/.test(choice)
         || form.getAll("position").length!==1 || form.getAll("choice").length!==1) return denied();
-      if(!await save(db,digest,learner,mode,Number(pos),Number(choice),Date.now(),Number(revision)))
+      if(!await save(active,digest,learner,mode,Number(pos),Number(choice),Date.now(),Number(revision)))
         return reply(409,'Your progress has changed. <a href="'+path+'">Resume from the last saved answer</a>');
       if(measuring){
         await record(db,digest,"study",now).catch(()=>{});
@@ -147,9 +183,9 @@ async function handle(req: Request, env: BetaEnv, send: typeof fetch) {
       }
       return reply(303,"",new Headers({Location:path}));
     }
-    const offer=env.BETA_REDEMPTION==="open" && !learner.claimed && !learner.until ?
+    const offer=env.BETA_REDEMPTION==="open" && !learner.claimed && !learner.until && await intake(db) ?
       '<form method="post" action="/redeem"><h2>30 days of CISSP Standard</h2><p>No card required. No automatic renewal.</p><label>Coupon code <input name="code" value="FOUNDING100" required maxlength="32"></label><button>Redeem free access</button></form>' : "";
-    return page(await dashboard(db,learner,now,await planCard(db,learner.user_id,now))+offer+(measuring?'<p><a href="/feedback">Feedback and privacy</a></p>':"")+'<form method="post" action="/logout"><button>Sign out</button></form>');
+    return page(await dashboard(db,learner,now,await planCard(db,learner.user_id,now))+offer+'<p><a href="/devices">Manage study devices</a></p>'+(measuring?'<p><a href="/feedback">Feedback and privacy</a></p>':"")+'<form method="post" action="/logout"><button>Sign out</button></form>');
   }
   if (path==="/redeem" && req.method==="POST") {
     const token=opaqueCookieToken(cookie,hostCookie);
@@ -157,7 +193,11 @@ async function handle(req: Request, env: BetaEnv, send: typeof fetch) {
     const ip=req.headers.get("CF-Connecting-IP");
     if (env.BETA_REDEMPTION!=="open" || !token || !ip || !(length>0 && length<=512)
       || req.headers.get("Content-Type")?.split(";")[0]!=="application/x-www-form-urlencoded") return denied();
-    if (!(await env.BETA_LIMIT.limit({key:"coupon:"+ip})).success) return reply(429,"Please try later.");
+    if (!(await env.BETA_LIMIT.limit({key:"coupon:"+ip})).success) return throttled("coupon_limit");
+    const buyer=await access(db,await sessionDigest(token),now);
+    if(!buyer || !await intake(db))return denied();
+    if(!(await env.BETA_LIMIT.limit({key:await createCsrfToken("coupon-rate",buyer.user_id,secret)})).success)
+      return throttled("coupon_limit");
     const form=new URLSearchParams(await req.text());
     if (form.getAll("code").length!==1 || !await redeem(db,await sessionDigest(token),form.get("code"),now))
       return reply(409,'This offer is unavailable or your account already has access. <a href="/account">Return to account</a>');
@@ -172,26 +212,27 @@ async function handle(req: Request, env: BetaEnv, send: typeof fetch) {
   const start = path === "/identity/start" && req.method === "POST";
   if (!start && !(path === "/identity/callback" && req.method === "GET")) return reply(404,"Not found");
   const ip = req.headers.get("CF-Connecting-IP");
-  if (!ip || !(await env.BETA_LIMIT.limit({key:path+":"+ip})).success) return reply(429,"Please try later.");
+  if (!ip || !(await env.BETA_LIMIT.limit({key:path+":"+ip})).success) return throttled("identity_limit");
   if (start) {
+    const accepting=open(env) && await intake(db);
     const length = Number(req.headers.get("Content-Length"));
     if (!(length > 0 && length <= 8192) || req.headers.get("Content-Type")?.split(";")[0] !== "application/x-www-form-urlencoded") return denied();
     const form = new URLSearchParams(await req.text());
     const token = form.get("cf-turnstile-response");
     const method = form.get("method");
     if (!token || token.length > 2048 || !["email","google"].includes(method ?? "") ||
-        (open(env) && form.get("policy") !== env.BETA_POLICY)) return denied();
+        (accepting && form.get("policy") !== env.BETA_POLICY)) return denied();
     const check = await send("https://challenges.cloudflare.com/turnstile/v0/siteverify",{
       method:"POST",redirect:"error",body:new URLSearchParams({secret:env.TURNSTILE_SECRET,response:token,remoteip:ip})
     });
     const result = await check.json() as {success:boolean;hostname:string;action:string};
-    if (!check.ok || result.success !== true || result.hostname !== url.hostname || result.action !== "identity") return denied();
-    const measurement=measuring && open(env) && form.getAll("measure").length===1 && form.get("measure")==="yes" ? crypto.randomUUID():null;
+    if (!check.ok || result.success !== true || result.hostname !== url.hostname || result.action !== "identity") {await signal("challenge_failed");return denied();}
+    const measurement=measuring && accepting && form.getAll("measure").length===1 && form.get("measure")==="yes" ? crypto.randomUUID():null;
     const verifier = randomToken(), state = randomToken(), nonce = randomToken();
     const challenge = btoa(String.fromCharCode(...new Uint8Array(await crypto.subtle.digest("SHA-256",new TextEncoder().encode(verifier))))).replaceAll("+","-").replaceAll("/","_").replaceAll("=","");
     await db.batch([
       db.prepare("DELETE FROM beta_logins WHERE expires_at<=?").bind(now),
-      db.prepare("INSERT INTO beta_logins(state_hash,verifier_hash,nonce_hash,policy,expires_at,measurement) VALUES(?,?,?,?,?,?)").bind(await sha256(state),await sha256(verifier),await sha256(nonce),open(env)?env.BETA_POLICY:null,now+600000,measurement)
+      db.prepare("INSERT INTO beta_logins(state_hash,verifier_hash,nonce_hash,policy,expires_at,measurement) VALUES(?,?,?,?,?,?)").bind(await sha256(state),await sha256(verifier),await sha256(nonce),accepting?env.BETA_POLICY:null,now+600000,measurement)
     ]);
     if(measurement)await begin(db,measurement,now).catch(()=>{});
     const query = new URLSearchParams({client_id:env.BETA_CLIENT,redirect_uri:callback,response_type:"code",scope:"openid email",state,nonce,code_challenge:challenge,code_challenge_method:"S256",prompt:"login"});
@@ -228,9 +269,13 @@ async function handle(req: Request, env: BetaEnv, send: typeof fetch) {
 }
 
 export function betaRequest(req: Request, env: BetaEnv, send: typeof fetch = fetch) {
-  return handle(req,env,send).catch(paused);
+  return handle(req,env,send).catch(async()=>{
+    await warning(env.BETA_DB,env.BETA_ALERT_LIMIT,"service_error",Date.now());
+    return paused();
+  });
 }
 
 export default {
-  async scheduled(_event:unknown,env:BetaEnv){await pruneInsights(env.BETA_DB,Date.now());},
+  async scheduled(_event:unknown,env:BetaEnv){await env.BETA_DB.prepare("DELETE FROM beta_warnings WHERE bucket<?").bind(Date.now()-7*86400000).run();
+    await pruneInsights(env.BETA_DB,Date.now());},
   fetch(req: Request, env: BetaEnv) { return betaRequest(req,env); }};

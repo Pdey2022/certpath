@@ -13,6 +13,7 @@ const pages = new Set(
     "coupons",
     "quality",
     "insights",
+    "beta-safety",
     "staff",
     "audit",
     "learning",

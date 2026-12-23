@@ -1,3 +1,4 @@
+import {safetyReport,brake,brakeSchema} from "./beta-safety.ts";
 import {insights} from "./beta-insights.ts";
 import {decide,qualityReport,qualitySchema} from "./beta-quality.ts";
 import { campaignReport, campaignSchema, changeCampaign } from "./promotions.ts";
@@ -75,6 +76,7 @@ import {
 // Rules: docs/admin-capabilities.md and docs/permissions.md.
 
 type ApiBindings = StaffSecurityBindings & {
+  BETA_SAFETY_ADMIN?: string;
   BETA_INSIGHTS_ADMIN?: string;
   BETA_QUALITY_ADMIN?: string;
   BETA_PROMOTIONS_ADMIN?: string;
@@ -853,6 +855,25 @@ adminLearnersApi.get("/insights",async context=>{
   if(!auth.allowed || auth.role!=="global_admin") return errorResponse(context,403,"forbidden");
   if(context.env.BETA_INSIGHTS_ADMIN!=="true")return errorResponse(context,503,"service_unavailable");
   return context.json(await insights(context.env.DB,Date.now()));
+});
+
+adminLearnersApi.use("/beta-safety",bootstrap);
+adminLearnersApi.on(["GET","POST"],"/beta-safety",async context=>{
+  const staff=await requireStaff(context,"security.manage",{kind:"platform"});
+  if("response" in staff)return staff.response;
+  const p=context.get("principal"), db=context.env.DB;
+  const auth=await authorizeStaffSession(db,p.tokenDigest,Date.now(),p.configuration.policy);
+  if(!auth.allowed || auth.role!=="global_admin")return errorResponse(context,403,"forbidden");
+  if(context.env.BETA_SAFETY_ADMIN!=="true")return errorResponse(context,503,"service_unavailable");
+  if(context.req.method==="POST"){
+    const failure=await mutationProtection(context);
+    if(failure)return failure;
+    const input=await readJsonBody(context,brakeSchema);
+    if("response" in input)return input.response;
+    if(!await brake(db,p.tokenDigest,p.userId,p.configuration.policy,Date.now(),input.value.paused,input.value.revision))
+      return errorResponse(context,409,"conflict");
+  }
+  return context.json(await safetyReport(db,Date.now()));
 });
 
 export { adminLearnersApi };

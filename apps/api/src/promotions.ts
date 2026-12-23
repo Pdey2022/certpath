@@ -21,6 +21,7 @@ export async function redeem(db: SecurityDatabase, digest: string, raw: unknown,
     WHERE s.token_digest=?6 AND s.revoked_at IS NULL AND s.expires_at>?2
       AND u.status='active' AND b.exam='CISSP' AND ${holdUntil("u.id")}<=?2
       AND NOT EXISTS(SELECT 1 FROM staff_roles WHERE user_id=u.id)
+      AND EXISTS(SELECT 1 FROM beta_brake WHERE id=1 AND paused=0)
       AND p.paused=0 AND p.action!='expire' AND p.starts_at<=?2 AND p.ends_at>?2
       AND (SELECT COUNT(*) FROM beta_redemptions WHERE code=p.code)<p.capacity
       AND NOT EXISTS(SELECT 1 FROM beta_redemptions WHERE user_id=u.id)
