@@ -1,3 +1,4 @@
+import BetaInsights from "../components/beta-insights";
 import BetaQuality from "../components/beta-quality";
 import Promotions from "../components/promotions";
 import StudentAlerts from "../components/student-alerts";
@@ -31,6 +32,7 @@ const sections = [
   { label: "Students", to: "/admin/customers", icon: 1 },
   { label: "Subscriptions", to: "/admin/subscriptions", icon: 2 },
   { label: "Payments", to: "/admin/payments", icon: 3 },
+  { label: "Beta insights", to: "/admin/insights", icon: 4 },
   { label: "Reports", to: "/admin/reports", icon: 4 },
   { label: "Exam management", to: "/admin/exams", icon: 12 },
   { label: "Question bank", to: "/admin/question-editor", icon: 5 },
@@ -520,7 +522,7 @@ export default function Operations({ children }: { children?: React.ReactNode } 
     staff.capabilities.includes("commerce.read");
   const links = staff
     ? sections.filter(
-        (x) => x.label === "Staff" ? commercial && staff.capabilities.includes("staff.manage") : x.label === "Exam management" ? staff.role === "global_admin" : commercial || ["Question quality", "Students", "Question bank", "Learning"].includes(x.label),
+        (x) => x.label === "Beta insights" ? staff.role==="global_admin" && staff.capabilities.includes("audit.read") : x.label === "Staff" ? commercial && staff.capabilities.includes("staff.manage") : x.label === "Exam management" ? staff.role === "global_admin" : commercial || ["Question quality", "Students", "Question bank", "Learning"].includes(x.label),
       )
     : [];
   const section = order
@@ -654,7 +656,7 @@ export default function Operations({ children }: { children?: React.ReactNode } 
               {section==="Reports" && commercial && staff.capabilities.includes("audit.read") &&
                 <StudentAlerts request={request} renderStudent={(record,close)=>
                   <Students key={record.userId} staff={staff} order="" initial={record} close={close}/>}/>}
-              {section === "Question quality" ? <BetaQuality request={request} /> : section === "Coupons" ? <Promotions request={request} /> : section === "Exam management" ? <ExamManagement /> : section === "Question bank" ? children : section === "Learning" ? <Learning request={request} /> : section === "Students" ? (
+              {section === "Beta insights" ? <BetaInsights request={request}/> : section === "Question quality" ? <BetaQuality request={request} /> : section === "Coupons" ? <Promotions request={request} /> : section === "Exam management" ? <ExamManagement /> : section === "Question bank" ? children : section === "Learning" ? <Learning request={request} /> : section === "Students" ? (
                 <Students key={order} order={order} staff={staff} />
               ) : section === "Staff" ? <StaffDirectory request={request} /> :
                 section === "Refunds" ||

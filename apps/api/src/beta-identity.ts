@@ -1,3 +1,4 @@
+import {begin,registered,record,feedbackPage,respond,invitation,pruneInsights} from "./beta-insights.ts";
 import {flag} from "./beta-membership.ts";
 import { wizard, updatePlan, planCard } from "./beta-plan.ts";
 import {access,dashboard,save,study} from "./beta-membership.ts";
@@ -14,6 +15,7 @@ const binding = "__Host-certpath_beta";
 export interface BetaEnv {
   BETA_DB: SecurityDatabase;
   BETA_ENABLED: string;
+  BETA_INSIGHTS?:string;
   BETA_REDEMPTION?: string;
   BETA_REGISTRATION: string;
   BETA_ISSUER: string;
@@ -77,14 +79,29 @@ async function handle(req: Request, env: BetaEnv, send: typeof fetch) {
   const cookie = req.headers.get("Cookie");
   const now = Date.now();
   const path = url.pathname;
+  const measuring=env.BETA_INSIGHTS==="live";
   if (req.method === "GET" && path === "/sign-in") {
     return page('<h1>Join the CISSP beta</h1><form method="post" action="/identity/start">' +
       (open(env) ? '<label><input required type="checkbox" name="policy" value="'+env.BETA_POLICY+'"> I accept the <a href="https://certpath.uk/terms">terms</a> and have read the <a href="https://certpath.uk/privacy">privacy notice</a>.</label>' : '<p>Registration is closed. Existing learners can still sign in.</p>') +
+      (open(env) && measuring ? invitation : "")+
       '<script src="https://challenges.cloudflare.com/turnstile/v0/api.js" async defer></script><div class="cf-turnstile" data-action="identity" data-sitekey="'+env.TURNSTILE_SITE+'"></div><button name="method" value="email">Continue with email</button><button name="method" value="google">Continue with Google</button></form><p>Choose email to reset a forgotten password.</p>');
   }
   if (req.method === "POST" && req.headers.get("Origin") !== origin) return denied();
   const planning=(req.method==="GET" && path==="/plan") ||
     (req.method==="POST" && ["/plan/preview","/plan/save","/plan/done"].includes(path));
+  if(measuring && path==="/feedback" && ["GET","POST"].includes(req.method)){
+    const token=opaqueCookieToken(cookie,hostCookie);
+    if(!token)return denied();
+    const digest=await sessionDigest(token);
+    const learner=await access(db,digest,now);
+    if(!learner)return denied();
+    if(req.method==="GET")return page(await feedbackPage(db,learner.user_id));
+    const length=Number(req.headers.get("Content-Length"));
+    if(!(length>0 && length<=512) || req.headers.get("Content-Type")?.split(";")[0]!=="application/x-www-form-urlencoded")return denied();
+    const form=new URLSearchParams(await req.text());
+    if(!await respond(db,digest,form,Date.now()))return denied();
+    return page('<h1>'+ (form.get("kind")==="consent"?"Preference saved":"Thank you for your feedback")+'</h1><a href="/account">Back to account</a> · <a href="/feedback">Feedback and privacy</a>');
+  }
   if ((path==="/sample/report" && req.method==="POST") || planning || (path==="/account" && req.method==="GET") ||
       ((path==="/sample/practice" || path==="/sample/mock") && ["GET","POST"].includes(req.method))) {
     const token=opaqueCookieToken(cookie,hostCookie);
@@ -97,10 +114,12 @@ async function handle(req: Request, env: BetaEnv, send: typeof fetch) {
       const length=Number(req.headers.get("Content-Length"));
       if(!(length>0 && length<=1024) ||
         req.headers.get("Content-Type")?.split(";")[0]!=="application/x-www-form-urlencoded") return denied();
-      const result=await updatePlan(db,learner.user_id,digest,path,new URLSearchParams(await req.text()),Date.now());
+      const planForm=new URLSearchParams(await req.text());
+      const result=await updatePlan(db,learner.user_id,digest,path,planForm,Date.now());
       if(typeof result==="string") return page(result);
       if(result===null) return reply(400,'Check the future exam date, study hours and confidence levels. <a href="/plan">Review plan</a>');
       if(!result) return reply(409,'Your plan or study day has changed. <a href="/account">Reload account</a>');
+      if(measuring && (path==="/plan/done" || planForm.get("revision")==="0")) await record(db,digest,path==="/plan/done"?"study":"plan",now).catch(()=>{});
       return reply(303,"",new Headers({Location:"/account"}));
     }
     if(path!=="/account") {
@@ -121,11 +140,16 @@ async function handle(req: Request, env: BetaEnv, send: typeof fetch) {
         || form.getAll("position").length!==1 || form.getAll("choice").length!==1) return denied();
       if(!await save(db,digest,learner,mode,Number(pos),Number(choice),Date.now(),Number(revision)))
         return reply(409,'Your progress has changed. <a href="'+path+'">Resume from the last saved answer</a>');
+      if(measuring){
+        await record(db,digest,"study",now).catch(()=>{});
+        if(pos==="1")await record(db,digest,mode,now).catch(()=>{});
+        if(Number(pos)===(mode==="mock"?10:25))await record(db,digest,mode==="mock"?"mock_done":"practice_done",now).catch(()=>{});
+      }
       return reply(303,"",new Headers({Location:path}));
     }
     const offer=env.BETA_REDEMPTION==="open" && !learner.claimed && !learner.until ?
       '<form method="post" action="/redeem"><h2>30 days of CISSP Standard</h2><p>No card required. No automatic renewal.</p><label>Coupon code <input name="code" value="FOUNDING100" required maxlength="32"></label><button>Redeem free access</button></form>' : "";
-    return page(await dashboard(db,learner,now,await planCard(db,learner.user_id,now))+offer+'<form method="post" action="/logout"><button>Sign out</button></form>');
+    return page(await dashboard(db,learner,now,await planCard(db,learner.user_id,now))+offer+(measuring?'<p><a href="/feedback">Feedback and privacy</a></p>':"")+'<form method="post" action="/logout"><button>Sign out</button></form>');
   }
   if (path==="/redeem" && req.method==="POST") {
     const token=opaqueCookieToken(cookie,hostCookie);
@@ -137,6 +161,7 @@ async function handle(req: Request, env: BetaEnv, send: typeof fetch) {
     const form=new URLSearchParams(await req.text());
     if (form.getAll("code").length!==1 || !await redeem(db,await sessionDigest(token),form.get("code"),now))
       return reply(409,'This offer is unavailable or your account already has access. <a href="/account">Return to account</a>');
+    if(measuring)await record(db,await sessionDigest(token),"coupon",now).catch(()=>{});
     return reply(303,"",new Headers({Location:"/account"}));
   }
   if (path === "/logout" && req.method === "POST") {
@@ -161,12 +186,14 @@ async function handle(req: Request, env: BetaEnv, send: typeof fetch) {
     });
     const result = await check.json() as {success:boolean;hostname:string;action:string};
     if (!check.ok || result.success !== true || result.hostname !== url.hostname || result.action !== "identity") return denied();
+    const measurement=measuring && open(env) && form.getAll("measure").length===1 && form.get("measure")==="yes" ? crypto.randomUUID():null;
     const verifier = randomToken(), state = randomToken(), nonce = randomToken();
     const challenge = btoa(String.fromCharCode(...new Uint8Array(await crypto.subtle.digest("SHA-256",new TextEncoder().encode(verifier))))).replaceAll("+","-").replaceAll("/","_").replaceAll("=","");
     await db.batch([
       db.prepare("DELETE FROM beta_logins WHERE expires_at<=?").bind(now),
-      db.prepare("INSERT INTO beta_logins VALUES(?,?,?,?,?)").bind(await sha256(state),await sha256(verifier),await sha256(nonce),open(env)?env.BETA_POLICY:null,now+600000)
+      db.prepare("INSERT INTO beta_logins(state_hash,verifier_hash,nonce_hash,policy,expires_at,measurement) VALUES(?,?,?,?,?,?)").bind(await sha256(state),await sha256(verifier),await sha256(nonce),open(env)?env.BETA_POLICY:null,now+600000,measurement)
     ]);
+    if(measurement)await begin(db,measurement,now).catch(()=>{});
     const query = new URLSearchParams({client_id:env.BETA_CLIENT,redirect_uri:callback,response_type:"code",scope:"openid email",state,nonce,code_challenge:challenge,code_challenge_method:"S256",prompt:"login"});
     if (method === "google") query.set("identity_provider","Google");
     return reply(303,"",new Headers({Location:env.BETA_DOMAIN+"/oauth2/authorize?"+query,"Set-Cookie":binding+"="+verifier+"; Secure; HttpOnly; SameSite=Lax; Path=/; Max-Age=600"}));
@@ -174,8 +201,8 @@ async function handle(req: Request, env: BetaEnv, send: typeof fetch) {
   const verifier = opaqueCookieToken(cookie,binding);
   const code = url.searchParams.get("code"), state = url.searchParams.get("state");
   if (!verifier || !code || code.length > 4096 || !state || state.length !== 43) return denied();
-  const tx = await db.prepare("DELETE FROM beta_logins WHERE state_hash=? AND verifier_hash=? AND expires_at>? RETURNING nonce_hash,policy")
-    .bind(await sha256(state),await sha256(verifier),now).first<{nonce_hash:string;policy:string|null}>();
+  const tx = await db.prepare("DELETE FROM beta_logins WHERE state_hash=? AND verifier_hash=? AND expires_at>? RETURNING nonce_hash,policy,measurement")
+    .bind(await sha256(state),await sha256(verifier),now).first<{nonce_hash:string;policy:string|null;measurement:string|null}>();
   if (!tx) return denied();
   const response = await send(env.BETA_DOMAIN+"/oauth2/token",{
     method:"POST",redirect:"error",body:new URLSearchParams({grant_type:"authorization_code",client_id:env.BETA_CLIENT,redirect_uri:callback,code,code_verifier:verifier})
@@ -189,6 +216,7 @@ async function handle(req: Request, env: BetaEnv, send: typeof fetch) {
   if (typeof email !== "string" || email.length > 254 || !/^[^@\s]+@[^@\s]+$/.test(email)) return denied();
   const id = await enrol(env,sub,email,tx.policy,now).catch(()=>null);
   if (!id) return denied();
+  if(measuring && tx.measurement)await registered(db,tx.measurement,id,now).catch(()=>{});
   const raw = randomToken();
   const insert = await db.prepare("INSERT INTO app_sessions(token_digest,user_id,created_at,expires_at) SELECT ?,id,?,? FROM users WHERE id=? AND status='active' AND "+holdUntil("users.id")+"<=? AND NOT EXISTS(SELECT 1 FROM staff_roles WHERE user_id=users.id)")
     .bind(await sessionDigest(raw),now,now+3600000,id,now).run();
@@ -203,4 +231,6 @@ export function betaRequest(req: Request, env: BetaEnv, send: typeof fetch = fet
   return handle(req,env,send).catch(paused);
 }
 
-export default {fetch(req: Request, env: BetaEnv) { return betaRequest(req,env); }};
+export default {
+  async scheduled(_event:unknown,env:BetaEnv){await pruneInsights(env.BETA_DB,Date.now());},
+  fetch(req: Request, env: BetaEnv) { return betaRequest(req,env); }};
