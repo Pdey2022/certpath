@@ -39,7 +39,6 @@
     "db:migrate:local": "npm run db:migrate:local --workspace @certpath/web",
     "benchmark:lambda:package": "npm run benchmark:lambda:package --workspace @certpath/api",
     "benchmark:lambda": "npm run benchmark:lambda --workspace @certpath/api",
-    "preverify": "npm install hono@4.13.28 --save-exact --workspace @certpath/api --package-lock-only --ignore-scripts --no-audit && npm audit fix --package-lock-only --ignore-scripts && git diff -- package-lock.json && echo END-AUDIT",
     "verify": "npm run check:isolation && npm run typecheck && npm test && npm run db:chain && npm run build"
   }
 }
