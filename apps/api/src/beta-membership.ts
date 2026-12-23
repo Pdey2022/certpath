@@ -4,7 +4,7 @@ import { samples } from "./beta-samples.ts";
 import { sha256 } from "./cognito-learner-sandbox.ts";
 
 type Mode = keyof typeof samples;
-type Answer = {position:number;choice:number;correct:number};
+type Answer = {body:string;status:string|null;position:number;choice:number;correct:number};
 type Access = {user_id:string;until:number|null;promo:number|null;claimed:number};
 export const member = `FROM app_sessions s JOIN users u ON u.id=s.user_id
  JOIN beta_members b ON b.user_id=u.id WHERE s.token_digest=?1
@@ -33,7 +33,7 @@ export function membership(a:Access,now:number) {
 }
 
 async function answers(db:SecurityDatabase,id:string,mode:Mode) {
-  return (await db.prepare("SELECT position,choice,correct FROM beta_answers WHERE user_id=? AND mode=? ORDER BY position")
+  return (await db.prepare("SELECT a.position,a.choice,a.correct,i.body,f.state status FROM beta_answers a JOIN beta_items i USING(mode,position,revision) LEFT JOIN beta_flags f USING(user_id,mode,position,revision) WHERE a.user_id=? AND a.mode=? ORDER BY a.position")
     .bind(id,mode).all<Answer>()).results;
 }
 
@@ -65,15 +65,17 @@ async function order(id:string,mode:Mode,pos:number) {
   return [0,1,2,3].sort((i,j)=>parseInt(hash.slice(i*4,i*4+4),16)-parseInt(hash.slice(j*4,j*4+4),16));
 }
 
-export async function save(db:SecurityDatabase,digest:string,a:Access,mode:Mode,pos:number,choice:number,now:number) {
+export async function save(db:SecurityDatabase,digest:string,a:Access,mode:Mode,pos:number,choice:number,now:number,revision:number) {
   if(!Number.isInteger(pos)||pos<1||pos>samples[mode].length||
       !Number.isInteger(choice)||choice<0||choice>3) return false;
   const original=(await order(a.user_id,mode,pos))[choice];
-  const row=await db.prepare(`INSERT INTO beta_answers(user_id,mode,position,choice,correct,answered_at)
-    SELECT u.id,?3,?4,?5,?6,?2 ${member} AND u.id=?7
+  const row=await db.prepare(`INSERT INTO beta_answers(user_id,mode,position,choice,correct,answered_at,revision)
+    SELECT u.id,?3,?4,?5,(SELECT json_extract(body,'$[5]')=?5 FROM beta_current
+      WHERE mode=?3 AND position=?4),?2,?6 ${member} AND u.id=?7
+    AND EXISTS(SELECT 1 FROM beta_current WHERE mode=?3 AND position=?4 AND revision=?6 AND state='published')
     AND ?4=(SELECT count(*)+1 FROM beta_answers WHERE user_id=u.id AND mode=?3)
     ON CONFLICT DO NOTHING RETURNING position`)
-    .bind(digest,now,mode,pos,original,Number(original===samples[mode][pos-1][5]),a.user_id).first();
+    .bind(digest,now,mode,pos,original,revision,a.user_id).first();
   return !!row;
 }
 
@@ -88,18 +90,36 @@ export async function study(db:SecurityDatabase,id:string,mode:Mode) {
   if(done) html+="<h2>"+rows.reduce((sum,r)=>sum+r.correct,0)+" of "+items.length+" correct</h2><p>This short exercise does not predict your exam result.</p>";
   if(done || mode==="practice") {
     for(const r of done?rows:rows.slice(-1)) {
-      const q=items[r.position-1];
+      const q=JSON.parse(r.body) as typeof items[number];
       html+='<section><h3>'+r.position+'. '+escape(q[0])+'</h3><p>'+(r.correct?"Correct":"Incorrect")+
-        ' · You chose '+escape(String(q[1+r.choice]))+'</p><p>Answer: '+escape(String(q[1+q[5]]))+'</p><p>'+escape(q[6])+'</p></section>';
+        ' · You chose '+escape(String(q[1+r.choice]))+'</p><p>Answer: '+escape(String(q[1+q[5]]))+'</p><p>'+escape(q[6])+'</p>'+
+        (r.status?'<p>Report status · '+escape(r.status)+'</p>':
+        '<details><summary>Report this question</summary><form method="post" action="/sample/report">'+
+        '<input type="hidden" name="mode" value="'+mode+'"><input type="hidden" name="position" value="'+r.position+'">'+
+        '<label>Issue<select name="reason" required><option value="">Choose an issue</option><option value="answer">Incorrect answer</option><option value="ambiguous">Ambiguous wording</option><option value="outdated">Outdated material</option><option value="explanation">Inaccurate explanation</option></select></label><button>Send report</button></form></details>')+'</section>';
     }
   }
   if(!done) {
-    const q=items[pos-1];
+    const current=await db.prepare("SELECT body,revision FROM beta_current WHERE mode=? AND position=? AND state='published'")
+      .bind(mode,pos).first<{body:string;revision:number}>();
+    if(!current) return html+"<p>The next question is under review. Your progress is saved.</p>";
+    const q=JSON.parse(current.body) as typeof items[number];
     html+='<p>Question '+pos+' of '+items.length+'</p><progress value="'+rows.length+'" max="'+items.length+'"></progress>'+
       (mode==="mock"?"<p>One attempt. Answers are final and saved as you go. Return any time to finish. Feedback appears at the end.</p>":"")+
-      '<form method="post"><input type="hidden" name="position" value="'+pos+'"><fieldset><legend>'+escape(q[0])+'</legend>'+
+      '<form method="post"><input type="hidden" name="revision" value="'+current.revision+'"><input type="hidden" name="position" value="'+pos+'"><fieldset><legend>'+escape(q[0])+'</legend>'+
       (await order(id,mode,pos)).map((index,i)=>'<label><input type="radio" required name="choice" value="'+i+'"> '+escape(String(q[index+1]))+'</label>').join("")+
       '</fieldset><button>Save answer</button></form>';
   }
   return html;
+}
+
+export async function flag(db:SecurityDatabase,digest:string,form:URLSearchParams,now:number){
+  const mode=form.get("mode"),pos=form.get("position"),reason=form.get("reason");
+  if(!mode || !["practice","mock"].includes(mode) || !pos || !/^[1-9][0-9]?$/.test(pos) ||
+    !reason || !["answer","ambiguous","outdated","explanation"].includes(reason)) return false;
+  return !!await db.prepare(`INSERT INTO beta_flags(id,user_id,mode,position,revision,reason,created)
+    SELECT ?3,u.id,?4,?5,(SELECT revision FROM beta_answers WHERE user_id=u.id AND mode=?4 AND position=?5),?6,?2
+    ${member} AND EXISTS(SELECT 1 FROM beta_answers WHERE user_id=u.id AND mode=?4 AND position=?5)
+    AND (?4='practice' OR (SELECT count(*) FROM beta_answers WHERE user_id=u.id AND mode='mock')=10)
+    ON CONFLICT DO NOTHING RETURNING id`).bind(digest,now,crypto.randomUUID(),mode,Number(pos),reason).first();
 }

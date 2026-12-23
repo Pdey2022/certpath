@@ -1,3 +1,4 @@
+import {flag} from "./beta-membership.ts";
 import { wizard, updatePlan, planCard } from "./beta-plan.ts";
 import {access,dashboard,save,study} from "./beta-membership.ts";
 import { redeem } from "./promotions.ts";
@@ -84,7 +85,7 @@ async function handle(req: Request, env: BetaEnv, send: typeof fetch) {
   if (req.method === "POST" && req.headers.get("Origin") !== origin) return denied();
   const planning=(req.method==="GET" && path==="/plan") ||
     (req.method==="POST" && ["/plan/preview","/plan/save","/plan/done"].includes(path));
-  if (planning || (path==="/account" && req.method==="GET") ||
+  if ((path==="/sample/report" && req.method==="POST") || planning || (path==="/account" && req.method==="GET") ||
       ((path==="/sample/practice" || path==="/sample/mock") && ["GET","POST"].includes(req.method))) {
     const token=opaqueCookieToken(cookie,hostCookie);
     if (!token) return denied();
@@ -109,10 +110,16 @@ async function handle(req: Request, env: BetaEnv, send: typeof fetch) {
       if(!(length>0 && length<=256) ||
         req.headers.get("Content-Type")?.split(";")[0]!=="application/x-www-form-urlencoded") return denied();
       const form=new URLSearchParams(await req.text());
+      if(path==="/sample/report"){
+        if(!await flag(db,digest,form,Date.now())) return reply(409,'Report unavailable or already submitted. <a href="/account">Return to account</a>');
+        return reply(303,"",new Headers({Location:"/sample/"+form.get("mode")}));
+      }
+      const revision=form.get("revision");
+      if(!revision || !/^[1-9][0-9]{0,8}$/.test(revision)) return denied();
       const pos=form.get("position"), choice=form.get("choice");
       if(!pos || !/^[1-9][0-9]?$/.test(pos) || choice===null || !/^[0-3]$/.test(choice)
         || form.getAll("position").length!==1 || form.getAll("choice").length!==1) return denied();
-      if(!await save(db,digest,learner,mode,Number(pos),Number(choice),Date.now()))
+      if(!await save(db,digest,learner,mode,Number(pos),Number(choice),Date.now(),Number(revision)))
         return reply(409,'Your progress has changed. <a href="'+path+'">Resume from the last saved answer</a>');
       return reply(303,"",new Headers({Location:path}));
     }

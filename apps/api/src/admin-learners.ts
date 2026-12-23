@@ -1,3 +1,4 @@
+import {decide,qualityReport,qualitySchema} from "./beta-quality.ts";
 import { campaignReport, campaignSchema, changeCampaign } from "./promotions.ts";
 import {readCase,changeCase} from "./security/student-case.ts";
 import {studentCaseCommandSchema,studentCaseQuerySchema} from "@certpath/contracts";
@@ -73,6 +74,7 @@ import {
 // Rules: docs/admin-capabilities.md and docs/permissions.md.
 
 type ApiBindings = StaffSecurityBindings & {
+  BETA_QUALITY_ADMIN?: string;
   BETA_PROMOTIONS_ADMIN?: string;
   DB: SecurityDatabase;
 };
@@ -817,6 +819,27 @@ adminLearnersApi.on(["GET","POST"],"/promotions",async context=>{
       return errorResponse(context,409,"conflict");
   }
   return context.json(await campaignReport(context.env.DB,Date.now()));
+});
+
+adminLearnersApi.use("/quality",bootstrap);
+adminLearnersApi.on(["GET","POST"],"/quality",async context=>{
+  if(context.env.BETA_QUALITY_ADMIN!=="true")return errorResponse(context,503,"service_unavailable");
+  const db=context.env.DB;
+  const cert=await db.prepare("SELECT id FROM certifications WHERE slug='cissp'").first<{id:string}>();
+  if(!cert)return errorResponse(context,404,"not_found");
+  const write=context.req.method==="POST";
+  const staff=await requireStaff(context,write?"content.manage":"content.read",{kind:"certification",certificationId:cert.id});
+  if("response" in staff)return staff.response;
+  if(write){
+    const failure=await mutationProtection(context);
+    if(failure)return failure;
+    const input=await readJsonBody(context,qualitySchema);
+    if("response" in input)return input.response;
+    const p=context.get("principal");
+    if(!await decide(db,p.userId,p.tokenDigest,cert.id,p.configuration.policy,Date.now(),input.value))
+      return errorResponse(context,409,"conflict");
+  }
+  return context.json(await qualityReport(db));
 });
 
 export { adminLearnersApi };
