@@ -1,3 +1,4 @@
+import {notice} from "./beta-notices";
 import assert from "node:assert/strict";
 import test from "node:test";
 import {
@@ -87,4 +88,15 @@ test("public beta stays closed for new pages, private data and writes", () => {
     "/admin.data", "/APP/home", "/%61dmin", "/api/register", "/future"]) {
     assert.equal(publicSiteRequestAllowed("GET", path), false, path);
   }
+});
+
+test("public policy pages remain read-only and exclude unapproved drafts",()=>{
+  for(const path of ["/privacy","/terms","/cookies"]){
+    assert.ok(publicSiteRequestAllowed("GET",path));
+    assert.ok(publicSiteRequestAllowed("HEAD",path));
+    assert.ok(!publicSiteRequestAllowed("POST",path));
+    assert.match(notice(path)!,/registration is closed/);
+    assert.doesNotMatch(notice(path)!,/\[|<script|<form/);
+  }
+  assert.equal(notice("/account"),null);
 });

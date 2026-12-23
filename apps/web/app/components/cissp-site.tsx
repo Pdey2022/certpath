@@ -106,6 +106,6 @@ export function CisspSite({plansOnly=false}:{plansOnly?:boolean}) {
         ].map(([title,answer])=><details key={title}><summary>{title}</summary><p>{answer}</p></details>)}</div>
       </section>
     </main>
-    <footer><div className="cp-wrap"><b>CertPath</b><p>CertPath is an independent study resource. CISSP is a trademark of ISC2. CertPath is not affiliated with or endorsed by ISC2.</p></div></footer>
+    <footer><div className="cp-wrap"><b>CertPath</b><nav aria-label="Policies">{[["privacy","Privacy"],["cookies","Cookies"],["terms","Terms"]].map(([path,label])=><a key={path} style={{color:"white",textDecoration:"underline"}} href={"/"+path}>{label}</a>)}</nav><p>CertPath is an independent study resource. CISSP is a trademark of ISC2. CertPath is not affiliated with or endorsed by ISC2.</p></div></footer>
   </div>;
 }

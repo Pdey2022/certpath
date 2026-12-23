@@ -1,3 +1,4 @@
+import {notice} from "../app/lib/beta-notices";
 import { createRequestHandler, RouterContextProvider } from "react-router";
 import { cloudflareContext } from "../app/lib/cloudflare-context";
 import {
@@ -38,6 +39,11 @@ export default {
     const destination = publicSiteRedirect(url);
     if (destination) return Response.redirect(destination, 308);
 
+    const html=notice(pathname);
+    if(html)return withPreviewHeaders(new Response(request.method==="HEAD"?null:html,{
+      headers:{"Content-Type":"text/html; charset=utf-8","Referrer-Policy":"no-referrer",
+        "Content-Security-Policy":"default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; frame-ancestors 'none'","X-Content-Type-Options":"nosniff"}
+    }));
     const loadContext = new RouterContextProvider();
     loadContext.set(cloudflareContext, { env, ctx });
     return requestHandler(request, loadContext);

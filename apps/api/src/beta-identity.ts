@@ -1,3 +1,4 @@
+import {privacyAction,privacyPage} from "./beta-privacy.ts";
 import {warning,intake,manageDevices} from "./beta-safety.ts";
 import {studyDevice,leasedDatabase} from "./security/study-lease.ts";
 import {createCsrfToken} from "./security/http-session.ts";
@@ -28,6 +29,7 @@ export interface BetaEnv {
   BETA_DOMAIN: string;
   BETA_CLIENT: string;
   BETA_POLICY: string;
+  BETA_APPROVED_POLICY?:string;
   BETA_EMAIL_KEY: string;
   TURNSTILE_SITE: string;
   TURNSTILE_SECRET: string;
@@ -49,7 +51,7 @@ function page(content: string) {
 
 const denied = () => reply(403, 'Unable to continue. <a href="/sign-in">Return to sign in</a>');
 const paused = () => reply(503, "Sign-in is temporarily unavailable.");
-const open = (env: BetaEnv) => env.BETA_REGISTRATION === "open";
+const open = (env: BetaEnv) => env.BETA_REGISTRATION === "open" && !!env.BETA_POLICY && env.BETA_APPROVED_POLICY===env.BETA_POLICY;
 
 export async function enrol(env: BetaEnv, subject: string, email: string, policy: string | null, now: number) {
   const db = env.BETA_DB;
@@ -95,11 +97,27 @@ async function handle(req: Request, env: BetaEnv, send: typeof fetch) {
   if (req.method === "GET" && path === "/sign-in") {
     const accepting=open(env) && await intake(db);
     return page('<h1>Join the CISSP beta</h1><form method="post" action="/identity/start">' +
-      (accepting ? '<label><input required type="checkbox" name="policy" value="'+env.BETA_POLICY+'"> I accept the <a href="https://certpath.uk/terms">terms</a> and have read the <a href="https://certpath.uk/privacy">privacy notice</a>.</label>' : '<p>Registration is closed. Existing learners can still sign in.</p>') +
+      (accepting ? '<label><input required type="checkbox" name="policy" value="'+env.BETA_POLICY+'"> I accept the <a href="https://certpath.uk/terms">beta terms and acceptable use rules</a>. See our <a href="https://certpath.uk/privacy">privacy notice</a> and <a href="https://certpath.uk/cookies">cookie information</a>.</label>' : '<p>Registration is closed. Existing learners can still sign in.</p>') +
       (accepting && measuring ? invitation : "")+
       '<script src="https://challenges.cloudflare.com/turnstile/v0/api.js" async defer></script><div class="cf-turnstile" data-action="identity" data-sitekey="'+env.TURNSTILE_SITE+'"></div><button name="method" value="email">Continue with email</button><button name="method" value="google">Continue with Google</button></form><p>Choose email to reset a forgotten password.</p>');
   }
   if (req.method === "POST" && req.headers.get("Origin") !== origin) return denied();
+  if(path==="/privacy" && ["GET","POST"].includes(req.method)){
+    const token=opaqueCookieToken(cookie,hostCookie);
+    if(!token)return denied();
+    const digest=await sessionDigest(token);
+    const learner=await access(db,digest,now);
+    if(!learner)return denied();
+    if(req.method==="GET")return page(await privacyPage(db,learner.user_id,measuring));
+    const size=Number(req.headers.get("Content-Length"));
+    if(!(size>0 && size<=256) || req.headers.get("Content-Type")?.split(";")[0]!=="application/x-www-form-urlencoded")return denied();
+    if(!(await env.BETA_LIMIT.limit({key:await createCsrfToken("privacy",learner.user_id,secret)})).success)
+      return reply(429,"Please try again later.");
+    const result=await privacyAction(db,digest,new URLSearchParams(await req.text()),Date.now());
+    if(result instanceof Response)return result;
+    if(!result)return reply(409,'Check your request or <a href="/sign-in">sign in again</a>. <a href="/privacy">Return to privacy settings</a>');
+    return reply(303,"",new Headers({Location:"/privacy"}));
+  }
   const planning=(req.method==="GET" && path==="/plan") ||
     (req.method==="POST" && ["/plan/preview","/plan/save","/plan/done"].includes(path));
   if(measuring && path==="/feedback" && ["GET","POST"].includes(req.method)){
@@ -185,7 +203,7 @@ async function handle(req: Request, env: BetaEnv, send: typeof fetch) {
     }
     const offer=env.BETA_REDEMPTION==="open" && !learner.claimed && !learner.until && await intake(db) ?
       '<form method="post" action="/redeem"><h2>30 days of CISSP Standard</h2><p>No card required. No automatic renewal.</p><label>Coupon code <input name="code" value="FOUNDING100" required maxlength="32"></label><button>Redeem free access</button></form>' : "";
-    return page(await dashboard(db,learner,now,await planCard(db,learner.user_id,now))+offer+'<p><a href="/devices">Manage study devices</a></p>'+(measuring?'<p><a href="/feedback">Feedback and privacy</a></p>':"")+'<form method="post" action="/logout"><button>Sign out</button></form>');
+    return page(await dashboard(db,learner,now,await planCard(db,learner.user_id,now))+offer+'<p><a href="/devices">Manage study devices</a> · <a href="/privacy">Privacy and data</a></p>'+(measuring?'<p><a href="/feedback">Feedback and privacy</a></p>':"")+'<form method="post" action="/logout"><button>Sign out</button></form>');
   }
   if (path==="/redeem" && req.method==="POST") {
     const token=opaqueCookieToken(cookie,hostCookie);
@@ -221,7 +239,7 @@ async function handle(req: Request, env: BetaEnv, send: typeof fetch) {
     const token = form.get("cf-turnstile-response");
     const method = form.get("method");
     if (!token || token.length > 2048 || !["email","google"].includes(method ?? "") ||
-        (accepting && form.get("policy") !== env.BETA_POLICY)) return denied();
+        (accepting && (form.getAll("policy").length!==1 || form.get("policy") !== env.BETA_POLICY))) return denied();
     const check = await send("https://challenges.cloudflare.com/turnstile/v0/siteverify",{
       method:"POST",redirect:"error",body:new URLSearchParams({secret:env.TURNSTILE_SECRET,response:token,remoteip:ip})
     });
@@ -277,5 +295,6 @@ export function betaRequest(req: Request, env: BetaEnv, send: typeof fetch = fet
 
 export default {
   async scheduled(_event:unknown,env:BetaEnv){await env.BETA_DB.prepare("DELETE FROM beta_warnings WHERE bucket<?").bind(Date.now()-7*86400000).run();
+    await env.BETA_DB.prepare("DELETE FROM beta_logins WHERE expires_at<=?").bind(Date.now()).run();
     await pruneInsights(env.BETA_DB,Date.now());},
   fetch(req: Request, env: BetaEnv) { return betaRequest(req,env); }};

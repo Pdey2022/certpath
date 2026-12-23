@@ -43,7 +43,7 @@ export function publicSiteRedirect(url: URL): string | null {
 // Static assets are served by Cloudflare before this Worker. Keep the router
 // closed to new pages until their public release has been reviewed.
 const publicReads = new Set([
-  "/", "/exams", "/exams/", "/robots.txt", "/sitemap.xml",
+  "/privacy", "/terms", "/cookies", "/", "/exams", "/exams/", "/robots.txt", "/sitemap.xml",
   "/__manifest", "/_root.data", "/exams.data",
 ]);
 

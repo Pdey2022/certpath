@@ -1,3 +1,4 @@
+import BetaPrivacy from "../components/beta-privacy";
 import BetaSafety from "../components/beta-safety";
 import BetaInsights from "../components/beta-insights";
 import BetaQuality from "../components/beta-quality";
@@ -33,6 +34,7 @@ const sections = [
   { label: "Students", to: "/admin/customers", icon: 1 },
   { label: "Subscriptions", to: "/admin/subscriptions", icon: 2 },
   { label: "Payments", to: "/admin/payments", icon: 3 },
+  { label: "Privacy requests", to: "/admin/privacy-requests", icon: 4 },
   { label: "Beta safety", to: "/admin/beta-safety", icon: 4 },
   { label: "Beta insights", to: "/admin/insights", icon: 4 },
   { label: "Reports", to: "/admin/reports", icon: 4 },
@@ -524,7 +526,7 @@ export default function Operations({ children }: { children?: React.ReactNode } 
     staff.capabilities.includes("commerce.read");
   const links = staff
     ? sections.filter(
-        (x) => x.label === "Beta safety" ? staff.role==="global_admin" && staff.capabilities.includes("security.manage") : x.label === "Beta insights" ? staff.role==="global_admin" && staff.capabilities.includes("audit.read") : x.label === "Staff" ? commercial && staff.capabilities.includes("staff.manage") : x.label === "Exam management" ? staff.role === "global_admin" : commercial || ["Question quality", "Students", "Question bank", "Learning"].includes(x.label),
+        (x) => ["Privacy requests","Beta safety"].includes(x.label) ? staff.role==="global_admin" && staff.capabilities.includes("security.manage") : x.label === "Beta insights" ? staff.role==="global_admin" && staff.capabilities.includes("audit.read") : x.label === "Staff" ? commercial && staff.capabilities.includes("staff.manage") : x.label === "Exam management" ? staff.role === "global_admin" : commercial || ["Question quality", "Students", "Question bank", "Learning"].includes(x.label),
       )
     : [];
   const section = order
@@ -658,7 +660,7 @@ export default function Operations({ children }: { children?: React.ReactNode } 
               {section==="Reports" && commercial && staff.capabilities.includes("audit.read") &&
                 <StudentAlerts request={request} renderStudent={(record,close)=>
                   <Students key={record.userId} staff={staff} order="" initial={record} close={close}/>}/>}
-              {section === "Beta safety" ? <BetaSafety request={request}/> : section === "Beta insights" ? <BetaInsights request={request}/> : section === "Question quality" ? <BetaQuality request={request} /> : section === "Coupons" ? <Promotions request={request} /> : section === "Exam management" ? <ExamManagement /> : section === "Question bank" ? children : section === "Learning" ? <Learning request={request} /> : section === "Students" ? (
+              {section === "Privacy requests" ? <BetaPrivacy request={request}/> : section === "Beta safety" ? <BetaSafety request={request}/> : section === "Beta insights" ? <BetaInsights request={request}/> : section === "Question quality" ? <BetaQuality request={request} /> : section === "Coupons" ? <Promotions request={request} /> : section === "Exam management" ? <ExamManagement /> : section === "Question bank" ? children : section === "Learning" ? <Learning request={request} /> : section === "Students" ? (
                 <Students key={order} order={order} staff={staff} />
               ) : section === "Staff" ? <StaffDirectory request={request} /> :
                 section === "Refunds" ||

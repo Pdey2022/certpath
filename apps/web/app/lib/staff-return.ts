@@ -14,6 +14,7 @@ const pages = new Set(
     "quality",
     "insights",
     "beta-safety",
+    "privacy-requests",
     "staff",
     "audit",
     "learning",
