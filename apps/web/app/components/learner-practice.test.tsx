@@ -327,3 +327,23 @@ test("a dashboard recommendation preselects an authorised practice domain", asyn
   await screen.findByRole("option", {name:"Synthetic domain"});
   assert.equal((screen.getByLabelText("Domain") as HTMLElement & {value:string}).value, "domain-1");
 });
+
+test("study devices require confirmation before a transfer and keep content hidden until granted",async()=>{
+ const {default:StudyDevices}=await import("./study-devices");
+ const writes:unknown[]=[];
+ globalThis.fetch=async(input,init)=>{
+   if(String(input).endsWith("/csrf"))return jsonResponse({csrfToken:"v1."+"A".repeat(43)});
+   if(init?.method==="POST")writes.push(JSON.parse(String(init?.body)));
+   const moved=writes.length>0;
+   return jsonResponse({mine:moved,fresh:true,lease:moved?"next":"first",until:Date.now()+1200000,
+     devices:[{id:"laptop",label:"Firefox",registered:1,last:1,current:moved,owner:true}]});
+ };
+ render(createElement(StudyDevices,{},createElement("p",null,"Protected study")));
+ await screen.findByText("Transfer study here");
+ assert.equal(screen.queryByText("Protected study"),null);
+ fireEvent.click(screen.getByText("Transfer study here"));
+ assert.equal(writes.length,0);
+ fireEvent.click(screen.getByText("Confirm"));
+ await screen.findByText("Protected study");
+ assert.deepEqual(writes,[{action:"transfer",lease:"first"}]);
+});

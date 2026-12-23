@@ -87,14 +87,20 @@ export async function readCase(db:SecurityDatabase,ctx:Context,query:Query){
     END AS change
     FROM audit_events e LEFT JOIN learner_access_grants g ON e.subject_type IN ('access','learner_access_grant') AND g.id=e.subject_id AND g.user_id=?1
     LEFT JOIN certifications c ON c.id=g.certification_id
-    WHERE ((e.subject_type='user' AND e.subject_id=?1 AND (e.action LIKE 'learner_%' OR e.action LIKE 'student_%')) OR g.id IS NOT NULL)
+    WHERE ((e.subject_type='user' AND e.subject_id=?1 AND (e.action LIKE 'learner_%' OR e.action LIKE 'student_%')) OR g.id IS NOT NULL
+    OR (e.subject_type='study_device' AND e.subject_id=?1 AND e.action!='study_renew'))
     AND (?2 IS NULL OR e.rowid<?2) AND ${query.filter?filters[query.filter]:"1"}
     ORDER BY e.rowid DESC LIMIT 41`).bind(userId,query.before??null),
+   db.prepare(`SELECT json_extract(b.value,'$.label') AS label,json_extract(b.value,'$.registered') AS registered,
+    json_extract(b.value,'$.last') AS last,CASE WHEN json_extract(d.details_json,'$.lease.owner')=json_extract(b.value,'$.id')
+    AND json_extract(d.details_json,'$.lease.until')>?2 THEN json_extract(d.details_json,'$.lease.until') END AS until
+    FROM (SELECT details_json FROM audit_events WHERE subject_id=?1 AND subject_type='study_device' ORDER BY rowid DESC LIMIT 1) d,
+    json_each(d.details_json,'$.devices') b`).bind(userId,now),
  ]);
  if(results[0]?.meta.changes!==1) return null;
  const rows=results[5]?.results as (Omit<StudentCaseData["events"][number],"note"|"current">&{payload:string|null;latest:number})[];
  return studentCaseSchema.parse({
-   userId,hold:results[1]?.results?.[0]??null,sessions:(results[2]?.results?.[0] as {total:number}).total,
+   browsers:results[6]?.results,userId,hold:results[1]?.results?.[0]??null,sessions:(results[2]?.results?.[0] as {total:number}).total,
    recent:results[3]?.results,grants:results[4]?.results,
    events:rows.slice(0,40).map(({payload,latest,...e})=>({...e,note:payload?JSON.parse(payload):null,current:!!latest})),
    next:rows.length>40?rows[39]!.seq:null,

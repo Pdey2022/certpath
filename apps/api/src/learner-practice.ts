@@ -1,3 +1,5 @@
+import {studyDeviceCommand} from "@certpath/contracts";
+import {studyDevice,leasedDatabase} from "./security/study-lease.ts";
 import {engine} from "./engine.ts";
 import {engineCommand,engineResponse} from "@certpath/contracts";
 import { adaptive } from "./adaptive.ts";
@@ -234,6 +236,29 @@ function operationFailure(
   return response(context, 409, "conflict");
 }
 
+function browser(context:PracticeContext){
+ return {cookies:context.req.header("Cookie")??null,agent:context.req.header("User-Agent")??"",
+   set:(value:string)=>context.header("Set-Cookie",value,{append:true})};
+}
+async function study(context:PracticeContext,read=false){
+ const result=await studyDevice(context.env.DB,context.get("principal"),browser(context),{action:read?"read":"study"});
+ if(!result.ok)return response(context,409,result.error);
+ if(!result.data.mine || !result.data.lease)return response(context,409,"study_elsewhere");
+ return leasedDatabase(context.env.DB,result.data.lease);
+}
+api.get("/devices",async context=>{
+ const result=await studyDevice(context.env.DB,context.get("principal"),browser(context),{action:"status"});
+ return result.ok?context.json(result.data):response(context,401,result.error);
+});
+api.post("/devices",async context=>{
+ const denied=await protectMutation(context);
+ if(denied)return denied;
+ const parsed=await readJson(context,studyDeviceCommand);
+ if("response" in parsed)return parsed.response;
+ const result=await studyDevice(context.env.DB,context.get("principal"),browser(context),parsed.value);
+ return result.ok?context.json(result.data):response(context,409,result.error);
+});
+
 api.get("/csrf", async (context) => {
   const principal = context.get("principal");
   const suppliedOrigin = context.req.header("Origin");
@@ -258,7 +283,9 @@ api.post("/adaptive", async (context) => {
   const parsed = await readJson(context, adaptiveCommandSchema);
   if ("response" in parsed) return parsed.response;
   const {userId,tokenDigest} = context.get("principal");
-  const result = await adaptive(context.env.DB,userId,tokenDigest,parsed.value);
+  const checked=parsed.value.action==="list"?context.env.DB:await study(context,parsed.value.action!=="start");
+  if(checked instanceof Response)return checked;
+  const result = await adaptive(checked,userId,tokenDigest,parsed.value);
   if (typeof result === "string") return operationFailure(context,result);
   return context.json(adaptiveResponseSchema.parse(result));
 });
@@ -269,7 +296,9 @@ api.post("/engine", async (context) => {
   const parsed = await readJson(context, engineCommand);
   if ("response" in parsed) return parsed.response;
   const {userId,tokenDigest} = context.get("principal");
-  const result = await engine(context.env.DB,userId,tokenDigest,parsed.value);
+  const checked=parsed.value.action==="list"?context.env.DB:await study(context,parsed.value.action!=="start");
+  if(checked instanceof Response)return checked;
+  const result = await engine(checked,userId,tokenDigest,parsed.value);
   if (typeof result === "string") return operationFailure(context,result);
   return context.json(engineResponse.parse(result));
 });
@@ -325,8 +354,10 @@ api.post("/attempts", async (context) => {
   const parsed = await readJson(context, startPracticeRequestSchema);
   if ("response" in parsed) return parsed.response;
   const principal = context.get("principal");
+  const checked=await study(context,false);
+  if(checked instanceof Response)return checked;
   const result = await startPracticeAttempt(
-    context.env.DB,
+    checked,
     principal.userId,
     principal.tokenDigest,
     parsed.value,
@@ -342,8 +373,12 @@ api.get("/attempts/:attemptId", async (context) => {
     return response(context, 404, "not_found");
   }
   const principal = context.get("principal");
+  const owned=await context.env.DB.withSession("first-primary").prepare("SELECT 1 FROM practice_attempts WHERE id=? AND user_id=?").bind(attemptId,principal.userId).first();
+  if(!owned)return response(context,404,"not_found");
+  const checked=await study(context,true);
+  if(checked instanceof Response)return checked;
   const result = await getPracticeAttempt(
-    context.env.DB,
+    checked,
     principal.userId,
     principal.tokenDigest,
     attemptId,
@@ -363,8 +398,10 @@ api.post("/attempts/:attemptId/answers", async (context) => {
   const parsed = await readJson(context, practiceAnswerRequestSchema);
   if ("response" in parsed) return parsed.response;
   const principal = context.get("principal");
+  const checked=await study(context,true);
+  if(checked instanceof Response)return checked;
   const result = await submitPracticeAnswer(
-    context.env.DB,
+    checked,
     principal.userId,
     principal.tokenDigest,
     attemptId,
@@ -403,8 +440,10 @@ api.post("/mocks", async (context) => {
   const parsed = await readJson(context, startTimedMockRequestSchema);
   if ("response" in parsed) return parsed.response;
   const principal = context.get("principal");
+  const checked=await study(context,false);
+  if(checked instanceof Response)return checked;
   const result = await startTimedMock(
-    context.env.DB,
+    checked,
     principal.userId,
     principal.tokenDigest,
     parsed.value,
@@ -420,8 +459,12 @@ api.get("/mocks/:attemptId", async (context) => {
     return response(context, 404, "not_found");
   }
   const principal = context.get("principal");
+  const owned=await context.env.DB.withSession("first-primary").prepare("SELECT 1 FROM timed_mock_attempts WHERE id=? AND user_id=?").bind(attemptId,principal.userId).first();
+  if(!owned)return response(context,404,"not_found");
+  const checked=await study(context,true);
+  if(checked instanceof Response)return checked;
   const result = await getTimedMockAttempt(
-    context.env.DB,
+    checked,
     principal.userId,
     principal.tokenDigest,
     attemptId,
@@ -441,8 +484,10 @@ api.post("/mocks/:attemptId/answers", async (context) => {
   const parsed = await readJson(context, timedMockAnswerRequestSchema);
   if ("response" in parsed) return parsed.response;
   const principal = context.get("principal");
+  const checked=await study(context,true);
+  if(checked instanceof Response)return checked;
   const result = await saveTimedMockAnswer(
-    context.env.DB,
+    checked,
     principal.userId,
     principal.tokenDigest,
     attemptId,
@@ -463,8 +508,10 @@ api.post("/mocks/:attemptId/position", async (context) => {
   const parsed = await readJson(context, timedMockPositionRequestSchema);
   if ("response" in parsed) return parsed.response;
   const principal = context.get("principal");
+  const checked=await study(context,true);
+  if(checked instanceof Response)return checked;
   const result = await saveTimedMockPosition(
-    context.env.DB,
+    checked,
     principal.userId,
     principal.tokenDigest,
     attemptId,
@@ -485,8 +532,10 @@ api.post("/mocks/:attemptId/submit", async (context) => {
   const parsed = await readJson(context, timedMockSubmitRequestSchema);
   if ("response" in parsed) return parsed.response;
   const principal = context.get("principal");
+  const checked=await study(context,true);
+  if(checked instanceof Response)return checked;
   const result = await submitTimedMock(
-    context.env.DB,
+    checked,
     principal.userId,
     principal.tokenDigest,
     attemptId,

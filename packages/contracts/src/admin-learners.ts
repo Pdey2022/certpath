@@ -340,6 +340,7 @@ export const studentCaseSchema=z.object({
   userId:id,
   hold:z.object({key:id,until:safeInteger}).strict().nullable(),
   sessions:count,
+  browsers:z.array(z.object({label:z.string(),registered:safeInteger,last:safeInteger,until:safeInteger.nullable()}).strict()).max(2).default([]),
   recent:z.array(z.object({start:safeInteger,end:safeInteger,revoked:safeInteger.nullable()}).strict()).max(10),
   grants:z.array(z.object({key:z.string(),exam:z.string(),feature:z.enum(["standard","pro"]),start:safeInteger,end:safeInteger}).strict()),
   events:z.array(z.object({
@@ -368,3 +369,18 @@ export const alertReportSchema=z.object({
 }).strict();
 export type AlertReport=z.infer<typeof alertReportSchema>;
 export type AlertQuery=z.infer<typeof alertQuerySchema>;
+
+export const studyDeviceCommand=z.discriminatedUnion("action",[
+  z.object({action:z.literal("claim")}).strict(),
+  z.object({action:z.literal("transfer"),lease:id}).strict(),
+  z.object({action:z.literal("renew"),lease:id}).strict(),
+  z.object({action:z.literal("release"),lease:id}).strict(),
+  z.object({action:z.literal("remove"),device:id}).strict(),
+]);
+export const studyDeviceSchema=z.object({
+  devices:z.array(z.object({id,label:z.string(),registered:safeInteger,last:safeInteger,
+    current:z.boolean(),owner:z.boolean()}).strict()).max(2),
+  lease:id.nullable(),until:safeInteger.nullable(),mine:z.boolean(),fresh:z.boolean(),
+}).strict();
+export type StudyDeviceState=z.infer<typeof studyDeviceSchema>;
+export type StudyDeviceCommand=z.infer<typeof studyDeviceCommand>;

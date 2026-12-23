@@ -1,3 +1,4 @@
+import {studyGuard} from "../security/study-lease.ts";
 import { salesSchema, terms, type Sales } from "@certpath/contracts";
 import { sandboxPrices } from "./admin-prices.ts";
 import { priceList } from "../pricing.ts";
@@ -182,7 +183,7 @@ export async function trial(
       .prepare(
         `INSERT INTO exam_trials SELECT ?,?,?,?,json_group_array(id) FROM
  (SELECT p.question_revision_id id FROM exam_version_questions p JOIN question_revision_seals seal ON seal.question_revision_id=p.question_revision_id WHERE p.certification_id=? AND p.exam_version_id=? AND p.publication_state='published' ORDER BY random() LIMIT ?)
- HAVING count(*)=? AND (SELECT max(revision) FROM exam_sales WHERE certification_id=?)=? ON CONFLICT DO NOTHING`,
+ HAVING ${studyGuard(db,"?1")} AND count(*)=? AND (SELECT max(revision) FROM exam_sales WHERE certification_id=?)=? ON CONFLICT DO NOTHING`,
       )
       .bind(
         user,
@@ -199,7 +200,7 @@ export async function trial(
       .run();
   const row = await session
     .prepare(
-      "SELECT expires,questions FROM exam_trials WHERE user_id=? AND certification_id=? AND expires>?",
+      `SELECT expires,questions FROM exam_trials WHERE user_id=? AND certification_id=? AND expires>? AND ${studyGuard(db,"exam_trials.user_id")}`,
     )
     .bind(user, cert, now)
     .first<{ expires: number; questions: string }>();
