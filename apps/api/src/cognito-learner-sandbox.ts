@@ -94,11 +94,11 @@ function toArrayBuffer(bytes: Uint8Array): ArrayBuffer {
   return buffer;
 }
 
-function randomToken(): string {
+export function randomToken(): string {
   return encodeBase64Url(crypto.getRandomValues(new Uint8Array(32)));
 }
 
-async function sha256(value: string): Promise<string> {
+export async function sha256(value: string): Promise<string> {
   const bytes = new TextEncoder().encode(value);
   const digest = new Uint8Array(
     await crypto.subtle.digest("SHA-256", toArrayBuffer(bytes)),
@@ -318,9 +318,9 @@ async function fetchJson(fetcher: Fetcher, url: string, init?: RequestInit) {
   }
 }
 
-async function verifyIdToken(
+export async function verifyIdToken(
   token: string,
-  config: Configuration,
+  config: Pick<Configuration, "issuer">,
   expectedClientId: string,
   expectedNonceDigest: string,
   fetcher: Fetcher,
