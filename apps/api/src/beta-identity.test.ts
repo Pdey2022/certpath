@@ -1,3 +1,5 @@
+import {decide,qualityReport} from "./beta-quality.ts";
+import {flag} from "./beta-membership.ts";
 import {schedule,topics} from "./beta-plan.ts";
 import { access, dashboard, membership, save, study } from "./beta-membership.ts";
 import { samples } from "./beta-samples.ts";
@@ -10,7 +12,7 @@ import { generateKeyPairSync, sign } from "node:crypto";
 import { betaRequest, enrol, type BetaEnv } from "./beta-identity.ts";
 
 const origin = "https://app.certpath.uk";
-function setup() {
+function setup(published=true) {
   const db = new DatabaseSync(":memory:");
   const root = new URL("../../../db/",import.meta.url);
   for (const file of readdirSync(new URL("migrations/",root)).filter(f=>f.endsWith(".sql")).sort()) {
@@ -20,6 +22,12 @@ function setup() {
   db.exec(readFileSync(new URL("beta/0002_promotions.sql",root),"utf8"));
   db.exec(readFileSync(new URL("beta/0003_membership.sql",root),"utf8"));
   db.exec(readFileSync(new URL("beta/0004_study_plan.sql",root),"utf8"));
+  db.exec(readFileSync(new URL("beta/0005_quality.sql",root),"utf8"));
+  if(published)db.exec(`
+    INSERT INTO users(id,status,created_at,updated_at) VALUES ('fixture-editor','active',1,1);
+    UPDATE beta_items SET state='reviewed',actor='fixture-editor',reviewer='fixture-editor',changed=1;
+    UPDATE beta_items SET state='published',publisher='fixture-editor',changed=2;
+  `);
   const env: BetaEnv = {
     BETA_DB: {
       prepare(sql:string) {
@@ -57,7 +65,7 @@ test("CISSP admission is atomic and pausing preserves existing accounts",async()
   for(let i=1;i<24;i++) await add(i);
   const last=await Promise.allSettled([add(24),add(25)]);
   assert.equal(last.filter(x=>x.status==="fulfilled").length,1);
-  assert.equal(db.prepare("SELECT count(*) n FROM users").get()?.n,25);
+  assert.equal(db.prepare("SELECT count(*) n FROM users WHERE id!='fixture-editor'").get()?.n,25);
   env.BETA_REGISTRATION="closed";
   assert.equal(await add(0),first);
   assert.equal(await add(26),null);
@@ -130,8 +138,8 @@ test("managed sign-in, challenge, signed callback, replay protection and logout"
     assert.equal((await betaRequest(request(pathSample),env)).status,403);
     assert.equal((await betaRequest(request(pathSample,session),env)).status,200);
     assert.equal((await betaRequest(request(pathSample,session,"position=1"),env)).status,403);
-    assert.equal((await betaRequest(request(pathSample,session,"position=1&choice=0"),env)).status,303);
-    assert.equal((await betaRequest(request(pathSample,session,"position=1&choice=1"),env)).status,409);
+    assert.equal((await betaRequest(request(pathSample,session,"position=1&revision=1&choice=0"),env)).status,303);
+    assert.equal((await betaRequest(request(pathSample,session,"position=1&revision=1&choice=1"),env)).status,409);
     assert.equal((await betaRequest(request("/logout",session,"logout"),env)).status,303);
     assert.equal((await betaRequest(request("/account",session),env)).status,403);
   }
@@ -172,7 +180,7 @@ test("coupons enforce global staff, expiry, access conflicts, one claim and capa
   };
   const free=await snapshot(now);
   assert.equal(free.until,null);
-  assert.ok(await save(store,digest(0),free,"practice",1,0,now));
+  assert.ok(await save(store,digest(0),free,"practice",1,0,now,1));
   assert.equal(await claim(0,now+45*day),false);
   assert.equal(await edit("pause",1),true);
   assert.equal(await claim(0),false);
@@ -230,17 +238,17 @@ test("free study saves exactly 25 practice and 10 mock answers without granting 
   for(const mode of ["practice","mock"] as const){
     const count=mode==="practice"?25:10;
     assert.equal(samples[mode].length,count);
-    assert.equal(await save(env.BETA_DB,digest,member,mode,2,1,now),false);
+    assert.equal(await save(env.BETA_DB,digest,member,mode,2,1,now,1),false);
     for(let i=1;i<=count;i++){
       const html=await study(env.BETA_DB,id,mode);
       assert.equal(html.includes("Answer:"),mode==="practice" && i>1);
-      assert.ok(await save(env.BETA_DB,digest,member,mode,i,i%4,now));
-      assert.equal(await save(env.BETA_DB,digest,member,mode,i,0,now),false);
+      assert.ok(await save(env.BETA_DB,digest,member,mode,i,i%4,now,1));
+      assert.equal(await save(env.BETA_DB,digest,member,mode,i,0,now,1),false);
     }
     const review=await study(env.BETA_DB,id,mode);
     assert.equal(review.split("Answer:").length-1,count);
     assert.ok(!review.includes("Save answer"));
-    assert.equal(await save(env.BETA_DB,digest,member,mode,count+1,0,now),false);
+    assert.equal(await save(env.BETA_DB,digest,member,mode,count+1,0,now,1),false);
   }
   assert.equal(db.prepare("SELECT count(*) n FROM learner_access_grants").get()?.n,0);
   assert.ok(!await access(env.BETA_DB,digest,now+10000));
@@ -258,4 +266,56 @@ test("CISSP plan balances time, prioritises misses and stops before the exam",()
   assert.equal(schedule({...plan,target:"2026-12-25"},now,[]).length,2);
   assert.equal(schedule({...plan,target:"2026-12-23"},now,[]).length,0);
   assert.equal(schedule({...plan,confidence:"33333331"},now,[])[0].topic,7);
+});
+
+test("CISSP quality gates drafts, scoped reviews, reports and historical answers",async()=>{
+  const {db,env}=setup(false),now=Date.now(),store=env.BETA_DB;
+  const digest="a".repeat(64),editor="b".repeat(64);
+  const id=await enrol(env,"q","q@example.test","v1",now);
+  assert.ok(id);
+  db.exec(`
+    INSERT INTO users(id,status,created_at,updated_at) VALUES ('editor','active',1,1);
+    INSERT INTO staff_roles(user_id,role,active,changed_by_ref,operation_id,reason,changed_at)
+      VALUES('editor','global_admin',1,'fixture','role','test',1);
+    INSERT INTO certifications(id,slug,display_name,created_by_user_id,created_operation_id,created_at)
+      VALUES ('exam','cissp','CISSP','editor','exam-op',1);
+  `);
+  db.prepare("INSERT INTO app_sessions(token_digest,user_id,created_at,expires_at) VALUES (?,?,?,?)").run(digest,id,now,now+60000);
+  db.prepare("INSERT INTO app_sessions(token_digest,user_id,created_at,expires_at,mfa_method,mfa_verified_at) VALUES (?,'editor',?,?, 'totp',?)").run(editor,now,now+60000,now);
+  const member=await access(store,digest,now);
+  assert.ok(member);
+  const act=(action:string,revision=1,report?:string,body?:unknown[])=>decide(store,"editor",editor,"exam",
+    {allowedMethods:["totp"],maxAgeMs:60000},now,{mode:"practice",position:1,revision,action,id:report,body});
+  for(const row of db.prepare("SELECT * FROM beta_items").all())
+    assert.deepEqual(JSON.parse(String(row.body)),samples[row.mode as keyof typeof samples][Number(row.position)-1]);
+  const submit=()=>save(store,digest,member,"practice",1,0,now,1);
+  assert.match(await study(store,id,"practice"),/under review/);
+  assert.equal(await submit(),false);
+  assert.equal(await act("publish"),false);
+  assert.ok(await act("review"));
+  assert.equal(await submit(),false);
+  assert.ok(await act("publish"));
+  const report=()=>flag(store,digest,new URLSearchParams("mode=practice&position=1&reason=ambiguous"),now);
+  assert.equal(await report(),false);
+  assert.ok(await submit());
+  assert.ok(await report());
+  assert.equal(await report(),false);
+  const data=await qualityReport(store);
+  assert.ok(!JSON.stringify(data).includes(id));
+  const ticket=(data.reports[0] as {id:string}).id;
+  assert.equal(await act("confirmed",1,ticket),false);
+  assert.ok(await act("investigating",1,ticket));
+  assert.ok(await act("confirmed",1,ticket));
+  assert.ok(await act("withdraw"));
+  assert.ok(await act("revise",1,undefined,["New wording?",...samples.practice[0].slice(1)]));
+  assert.equal(await act("review",1),false);
+  assert.ok(await act("review",2));
+  assert.ok(await act("publish",2));
+  const html=await study(store,id,"practice");
+  assert.ok(html.includes(samples.practice[0][0]));
+  assert.ok(!html.includes("New wording?"));
+  assert.match(html,/Report status · confirmed/);
+  db.exec("UPDATE staff_roles SET role='manager',operation_id='changed',changed_at=2 WHERE user_id='editor'");
+  assert.equal(await act("withdraw",2),false);
+  db.close();
 });
