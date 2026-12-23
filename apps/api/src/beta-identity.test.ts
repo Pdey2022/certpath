@@ -1,3 +1,4 @@
+import { begin,registered,record,respond,insights,pruneInsights } from "./beta-insights.ts";
 import {decide,qualityReport} from "./beta-quality.ts";
 import {flag} from "./beta-membership.ts";
 import {schedule,topics} from "./beta-plan.ts";
@@ -23,6 +24,7 @@ function setup(published=true) {
   db.exec(readFileSync(new URL("beta/0003_membership.sql",root),"utf8"));
   db.exec(readFileSync(new URL("beta/0004_study_plan.sql",root),"utf8"));
   db.exec(readFileSync(new URL("beta/0005_quality.sql",root),"utf8"));
+  db.exec(readFileSync(new URL("beta/0006_insights.sql",root),"utf8"));
   if(published)db.exec(`
     INSERT INTO users(id,status,created_at,updated_at) VALUES ('fixture-editor','active',1,1);
     UPDATE beta_items SET state='reviewed',actor='fixture-editor',reviewer='fixture-editor',changed=1;
@@ -90,7 +92,8 @@ test("managed sign-in, challenge, signed callback, replay protection and logout"
     headers:{origin,cookie,"CF-Connecting-IP":"192.0.2.1","content-type":"application/x-www-form-urlencoded","content-length":String(body?.length??0)},
     method:body?"POST":"GET",body
   });
-  const post="method=google&policy=v1&cf-turnstile-response=test";
+  env.BETA_INSIGHTS="live";
+  const post="method=google&policy=v1&cf-turnstile-response=test&measure=yes";
   const start=()=>request("/identity/start","",post);
   assert.equal((await betaRequest(start(),{...env,BETA_ENABLED:"false"},send)).status,503);
   assert.equal((await betaRequest(start(),{...env,BETA_LIMIT:{limit:async()=>({success:false})}},send)).status,429);
@@ -140,6 +143,14 @@ test("managed sign-in, challenge, signed callback, replay protection and logout"
     assert.equal((await betaRequest(request(pathSample,session,"position=1"),env)).status,403);
     assert.equal((await betaRequest(request(pathSample,session,"position=1&revision=1&choice=0"),env)).status,303);
     assert.equal((await betaRequest(request(pathSample,session,"position=1&revision=1&choice=1"),env)).status,409);
+    const stats=await insights(env.BETA_DB,Date.now()+700000);
+    assert.equal(stats.counts?.starts,2);
+    assert.equal(stats.counts?.registrations,1);
+    assert.equal(stats.counts?.practice,1);
+    assert.equal(stats.counts?.plans,1);
+    assert.equal((await betaRequest(request("/feedback"),env)).status,403);
+    assert.equal((await betaRequest(request("/feedback",session,"kind=consent&value=0"),env)).status,200);
+    assert.equal((await betaRequest(request("/feedback",session,"kind=feature&topic=More+questions"),env)).status,200);
     assert.equal((await betaRequest(request("/logout",session,"logout"),env)).status,303);
     assert.equal((await betaRequest(request("/account",session),env)).status,403);
   }
@@ -317,5 +328,57 @@ test("CISSP quality gates drafts, scoped reviews, reports and historical answers
   assert.match(html,/Report status · confirmed/);
   db.exec("UPDATE staff_roles SET role='manager',operation_id='changed',changed_at=2 WHERE user_id='editor'");
   assert.equal(await act("withdraw",2),false);
+  db.close();
+});
+
+test("Beta insights limit activity to consent, deduplicate, mature cohorts and prune",async()=>{
+  const {db,env}=setup(false),store=env.BETA_DB;
+  const day=86400000,t=Date.parse("2026-01-01T12:00Z");
+  const digest="d".repeat(64);
+  const id=await enrol(env,"insights","private@example.test","v1",t);
+  assert.ok(id);
+  db.prepare("INSERT INTO app_sessions(token_digest,user_id,created_at,expires_at) VALUES (?,?,?,?)")
+    .run(digest,id,t,t+90*day);
+  const feedback=(input:string)=>respond(store,digest,new URLSearchParams(input),t);
+  await record(store,digest,"study",t);
+  assert.equal((await insights(store,t)).counts?.daily,0);
+  assert.equal(await feedback("kind=bug&topic=Mock&detail=personal"),false);
+  assert.equal(await feedback("kind=survey&rating=2&rating=5&detail=Yes"),false);
+  assert.ok(await feedback("kind=survey&rating=2&detail=Unsure"));
+  assert.ok(await feedback("kind=survey&rating=5&detail=Yes"));
+  assert.ok(await feedback("kind=bug&topic=Mock&detail=Unexpected+error"));
+  await begin(store,"random",t);
+  await registered(store,"random",id,t);
+  await record(store,digest,"study",t);
+  await record(store,digest,"coupon",t+1);
+  await record(store,digest,"study",t+2);
+  for(const k of ["practice","practice","practice_done","mock","mock_done"] as const) await record(store,digest,k,t+3);
+  const first=await insights(store,t+4);
+  assert.equal(first.counts?.starts,0);
+  assert.equal(first.counts?.claims,1);
+  assert.equal(first.counts?.engaged,1);
+  assert.equal(first.counts?.practice,1);
+  assert.equal(first.counts?.practiceDone,1);
+  assert.equal(first.counts?.mockDone,1);
+  assert.equal(first.feedback.length,2);
+  assert.ok(!JSON.stringify(first).includes(id));
+  assert.ok(!JSON.stringify(first).includes("Unsure"));
+  assert.equal((await insights(store,t+7*day)).counts?.weekly,0);
+  await record(store,digest,"study",t+7*day);
+  assert.equal((await insights(store,t+7*day)).counts?.eligible7,0);
+  assert.equal((await insights(store,t+8*day)).counts?.retained7,1);
+  assert.ok(await respond(store,digest,new URLSearchParams("kind=consent&value=0"),t+9*day));
+  await record(store,digest,"study",t+30*day);
+  const final=await insights(store,t+31*day);
+  assert.equal(final.counts?.eligible30,1);
+  assert.equal(final.counts?.retained30,0);
+  assert.equal(final.counts?.retained7,1);
+  db.prepare("INSERT INTO beta_test_accounts VALUES (?)").run(id);
+  const excluded=await insights(store,t+31*day);
+  assert.equal(excluded.counts?.members,0);
+  assert.equal(excluded.feedback.length,0);
+  await pruneInsights(store,t+410*day);
+  assert.equal(db.prepare("SELECT count(*) n FROM beta_activity").get()?.n,0);
+  assert.equal(db.prepare("SELECT count(*) n FROM beta_feedback").get()?.n,0);
   db.close();
 });

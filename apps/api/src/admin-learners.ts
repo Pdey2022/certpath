@@ -1,3 +1,4 @@
+import {insights} from "./beta-insights.ts";
 import {decide,qualityReport,qualitySchema} from "./beta-quality.ts";
 import { campaignReport, campaignSchema, changeCampaign } from "./promotions.ts";
 import {readCase,changeCase} from "./security/student-case.ts";
@@ -74,6 +75,7 @@ import {
 // Rules: docs/admin-capabilities.md and docs/permissions.md.
 
 type ApiBindings = StaffSecurityBindings & {
+  BETA_INSIGHTS_ADMIN?: string;
   BETA_QUALITY_ADMIN?: string;
   BETA_PROMOTIONS_ADMIN?: string;
   DB: SecurityDatabase;
@@ -840,6 +842,17 @@ adminLearnersApi.on(["GET","POST"],"/quality",async context=>{
       return errorResponse(context,409,"conflict");
   }
   return context.json(await qualityReport(db));
+});
+
+adminLearnersApi.use("/insights",bootstrap);
+adminLearnersApi.get("/insights",async context=>{
+  const staff=await requireStaff(context,"audit.read",{kind:"platform"});
+  if("response" in staff)return staff.response;
+  const p=context.get("principal");
+  const auth=await authorizeStaffSession(context.env.DB,p.tokenDigest,Date.now(),p.configuration.policy);
+  if(!auth.allowed || auth.role!=="global_admin") return errorResponse(context,403,"forbidden");
+  if(context.env.BETA_INSIGHTS_ADMIN!=="true")return errorResponse(context,503,"service_unavailable");
+  return context.json(await insights(context.env.DB,Date.now()));
 });
 
 export { adminLearnersApi };
