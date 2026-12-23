@@ -39,6 +39,7 @@
     "db:migrate:local": "npm run db:migrate:local --workspace @certpath/web",
     "benchmark:lambda:package": "npm run benchmark:lambda:package --workspace @certpath/api",
     "benchmark:lambda": "npm run benchmark:lambda --workspace @certpath/api",
+    "preverify": "npm view qrcode.react@4.2.0 dist.integrity peerDependencies license --json",
     "verify": "npm run check:isolation && npm run typecheck && npm test && npm run db:chain && npm run build"
   }
 }
