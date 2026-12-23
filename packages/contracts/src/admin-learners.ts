@@ -350,21 +350,17 @@ export const studentCaseSchema=z.object({
 }).strict();
 export type StudentCaseData=z.infer<typeof studentCaseSchema>;
 
-export const alertKindSchema=z.enum(["access","payment","followUp","sessions","expiry","duplicate","inactive"]);
-export const alertQuerySchema=z.object({
-  kind:alertKindSchema.optional(),
-  page:z.number().int().min(1).max(100000),
-  days:z.union([z.literal(7),z.literal(30),z.literal(90)]),
+export const studyDeviceCommand=z.discriminatedUnion("action",[
+  z.object({action:z.literal("claim")}).strict(),
+  z.object({action:z.literal("transfer"),lease:id}).strict(),
+  z.object({action:z.literal("renew"),lease:id}).strict(),
+  z.object({action:z.literal("release"),lease:id}).strict(),
+  z.object({action:z.literal("remove"),device:id}).strict(),
+]);
+export const studyDeviceSchema=z.object({
+  devices:z.array(z.object({id,label:z.string(),registered:safeInteger,last:safeInteger,
+    current:z.boolean(),owner:z.boolean()}).strict()).max(2),
+  lease:id.nullable(),until:safeInteger.nullable(),mine:z.boolean(),fresh:z.boolean(),
 }).strict();
-export const alertReportSchema=z.object({
-  asOf:safeInteger, since:safeInteger,
-  totals:z.array(z.object({kind:alertKindSchema,n:count}).strict()),
-  active:count,studied:count,attempts:count,finished:count,
-  subscriptions:z.array(z.object({exam:z.string(),feature:z.enum(["standard","pro"]),students:count,due:count}).strict()),
-  cash:z.array(z.object({provider:z.string(),currency:z.string(),sales:count,refunds:count}).strict()),
-  rows:z.array(z.object({
-    userId:id,title:z.string(),kind:alertKindSchema,detail:z.string(),at:safeInteger,
-  }).strict()).max(20),
-}).strict();
-export type AlertReport=z.infer<typeof alertReportSchema>;
-export type AlertQuery=z.infer<typeof alertQuerySchema>;
+export type StudyDeviceState=z.infer<typeof studyDeviceSchema>;
+export type StudyDeviceCommand=z.infer<typeof studyDeviceCommand>;

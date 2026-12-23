@@ -1,3 +1,4 @@
+import {studyGuard} from "./security/study-lease.ts";
 import {
   quotas,
   type EngineCommand,
@@ -90,7 +91,7 @@ function prepare(
   return s;
 }
 const pro = `EXISTS(SELECT 1 FROM learner_access_grants p WHERE p.feature='pro' AND p.user_id=s.user_id AND p.certification_id=s.certification_id AND p.revoked_at IS NULL AND s.starts_at<=p.starts_at AND s.expires_at>=p.expires_at AND p.starts_at<=?4 AND p.expires_at>?4)`;
-const gate = `EXISTS(SELECT 1 FROM learner_access_grants s WHERE s.feature='standard' AND s.user_id=?1 AND s.certification_id=?2 AND s.revoked_at IS NULL AND s.starts_at<=?4 AND s.expires_at>?4 AND (?6='fixed' OR ${pro}))
+const baseGate = `EXISTS(SELECT 1 FROM learner_access_grants s WHERE s.feature='standard' AND s.user_id=?1 AND s.certification_id=?2 AND s.revoked_at IS NULL AND s.starts_at<=?4 AND s.expires_at>?4 AND (?6='fixed' OR ${pro}))
  AND EXISTS(SELECT 1 FROM app_sessions a JOIN users u ON u.id=a.user_id WHERE a.user_id=?1 AND a.token_digest=?5 AND a.revoked_at IS NULL AND a.expires_at>?4 AND u.status='active')`;
 const scope =
   "user_id=?1 AND certification_id=?2 AND version_id=?3 AND mode=?6";
@@ -107,6 +108,7 @@ export async function engine(
   | "conflict"
   | "insufficient-questions"
 > {
+  const gate=baseGate+" AND "+studyGuard(db,"?1");
   const session = db.withSession("first-primary");
   const args = [user, c.certificationId, c.examVersionId] as const;
   const query = (sql: string, ...params: (string | number | null)[]) =>

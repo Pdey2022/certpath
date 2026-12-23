@@ -1,3 +1,4 @@
+import {studyGuard} from "./study-lease.ts";
 import type { TimedMockAttemptResponse } from "@certpath/contracts";
 import type { SecurityDatabase, D1PreparedStatement } from "./database.ts";
 import type { PracticeResult } from "./practice.ts";
@@ -248,7 +249,7 @@ function createAttemptStatement(
              ON grant_record.user_id = session.user_id
             AND grant_record.certification_id = ?
             AND grant_record.feature = 'standard'
-           WHERE session.token_digest = ? AND session.user_id = ?
+           WHERE session.token_digest = ? AND ${studyGuard(database,"session.user_id")} AND session.user_id = ?
              AND session.revoked_at IS NULL AND session.expires_at > ?
              AND user.status = 'active'
              AND grant_record.revoked_at IS NULL
@@ -332,7 +333,7 @@ async function finishExpired(
            completed_at = ?, updated_at = ?, version = version + 1
        WHERE attempt.id = ? AND attempt.user_id = ?
          AND attempt.state = 'in_progress' AND attempt.deadline_at <= ?
-         AND ${activeSessionSql("attempt")}
+         AND ${activeSessionSql("attempt")} AND ${studyGuard(database,"attempt.user_id")}
          AND ${activeGrantSql("attempt")}`,
     )
     .bind(now, now, attemptId, userId, now, tokenDigest, now, now, now)
@@ -628,7 +629,7 @@ export async function startTimedMock(
                ON grant_record.user_id = session.user_id
               AND grant_record.certification_id = timed_mock_attempts.certification_id
               AND grant_record.feature = 'standard'
-             WHERE session.token_digest = ? AND session.user_id = timed_mock_attempts.user_id
+             WHERE session.token_digest = ? AND ${studyGuard(database,"session.user_id")} AND session.user_id = timed_mock_attempts.user_id
                AND session.revoked_at IS NULL AND session.expires_at > ?
                AND user.status = 'active'
                AND grant_record.revoked_at IS NULL
@@ -748,7 +749,7 @@ async function writeCommand(
            AND attempt.state = 'in_progress'
            AND attempt.version = ?
            AND attempt.deadline_at > ?
-           AND ${activeSessionSql("attempt")}
+           AND ${activeSessionSql("attempt")} AND ${studyGuard(database,"attempt.user_id")}
            AND ${activeGrantSql("attempt")}`,
       )
       .bind(
@@ -856,7 +857,7 @@ export async function submitTimedMock(
        WHERE attempt.id = ? AND attempt.user_id = ?
          AND attempt.state = 'in_progress' AND attempt.version = ?
          AND attempt.deadline_at > ?
-         AND ${activeSessionSql("attempt")}
+         AND ${activeSessionSql("attempt")} AND ${studyGuard(database,"attempt.user_id")}
          AND ${activeGrantSql("attempt")}`,
     )
     .bind(

@@ -1,3 +1,4 @@
+import {studyGuard} from "./study-lease.ts";
 import type {
   D1PreparedStatement,
   SecurityDatabase,
@@ -734,7 +735,7 @@ export async function startPracticeAttempt(
            ON access_grant.user_id = session.user_id
           AND access_grant.certification_id = ?
           AND access_grant.feature = 'standard'
-         WHERE session.token_digest = ?
+         WHERE session.token_digest = ? AND ${studyGuard(database,"session.user_id")}
            AND session.user_id = ?
            AND session.revoked_at IS NULL
            AND session.expires_at > ?
@@ -973,7 +974,7 @@ export async function submitPracticeAnswer(
          AND attempt.user_id = ?
          AND attempt.state = 'in_progress'
          AND attempt.version = ?
-         AND ${activeSessionSql("attempt")}
+         AND ${activeSessionSql("attempt")} AND ${studyGuard(database,"attempt.user_id")}
          AND ${activeGrantSql("attempt")}
          AND NOT EXISTS (
            SELECT 1 FROM practice_answer_events AS prior

@@ -1,3 +1,4 @@
+import {studyGuard} from "./security/study-lease.ts";
 import type { AdaptiveCommand, AdaptiveResponse } from "@certpath/contracts";
 import type { SecurityDatabase } from "./security/database.ts";
 
@@ -43,7 +44,7 @@ export function selectAdaptive(pool: Item[], answers: Answer[]) {
     .sort((a, b) => distance(a) - distance(b) || a.exposures - b.exposures)[0];
 }
 
-const gate = `EXISTS(SELECT 1 FROM learner_access_grants p JOIN learner_access_grants s
+const baseGate = `EXISTS(SELECT 1 FROM learner_access_grants p JOIN learner_access_grants s
  ON s.user_id=p.user_id AND s.certification_id=p.certification_id
  WHERE p.user_id=?1 AND p.certification_id=?2 AND p.feature='pro' AND s.feature='standard'
  AND s.revoked_at IS NULL AND p.revoked_at IS NULL AND s.starts_at<=p.starts_at
@@ -64,6 +65,7 @@ export async function adaptive(
   | "invalid-answer"
   | "insufficient-questions"
 > {
+  const gate=baseGate+" AND "+studyGuard(db,"?1");
   const session = db.withSession("first-primary");
   const args = [user, c.certificationId, c.examVersionId] as const;
   const query = (

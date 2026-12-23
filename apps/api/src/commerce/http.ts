@@ -1,3 +1,4 @@
+import {studyDevice,leasedDatabase} from "../security/study-lease.ts";
 import {settings,open,sells,shop,trial} from "./sales.ts"
 import {shopSchema,trialRequest,trialResponse} from "@certpath/contracts"
 import { sandboxOrigin } from "../security/staging-gate.ts";
@@ -387,7 +388,13 @@ export function createCommerceApi(
  if(denied)return denied
  const input=await readJson(context,trialRequest)
  if("response" in input)return input.response
- const result=await trial(context.env.DB,context.get("principal").userId,input.value.certificationId,input.value.position,now())
+ const lease=await studyDevice(context.env.DB,context.get("principal"),{
+   cookies:context.req.header("Cookie")??null,agent:context.req.header("User-Agent")??"",
+   set:value=>context.header("Set-Cookie",value,{append:true})
+ },{action:input.value.position===0?"study":"read"});
+ if(!lease.ok)return response(context,409,lease.error);
+ if(!lease.data.mine||!lease.data.lease)return response(context,409,"study_elsewhere");
+ const result=await trial(leasedDatabase(context.env.DB,lease.data.lease),context.get("principal").userId,input.value.certificationId,input.value.position,now())
  if(!result)return response(context,409,"trial_unavailable")
  return context.json(trialResponse.parse(result))
  })
