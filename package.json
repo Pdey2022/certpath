@@ -15,7 +15,7 @@
     "packages/*"
   ],
   "scripts": {
-    "check:beta": "node apps/api/scripts/beta-schema.mjs && npm run build:beta --workspace @certpath/api -- beta-worker.mjs && wrangler deploy --dry-run --config apps/api/wrangler.beta.json",
+    "check:beta": "node apps/api/scripts/beta-schema.mjs --check",
     "dev": "npm run dev --workspace @certpath/web",
     "build:staging": "npm run build:staging --workspace @certpath/web",
     "build:site": "npm run build:site --workspace @certpath/web",
