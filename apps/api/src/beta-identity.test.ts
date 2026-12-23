@@ -1,3 +1,7 @@
+import {brake,intake,safetyReport} from "./beta-safety.ts";
+import {existsSync,mkdtempSync,unlinkSync,rmdirSync} from "node:fs";
+import {tmpdir} from "node:os";
+import {join} from "node:path";
 import { begin,registered,record,respond,insights,pruneInsights } from "./beta-insights.ts";
 import {decide,qualityReport} from "./beta-quality.ts";
 import {flag} from "./beta-membership.ts";
@@ -25,6 +29,7 @@ function setup(published=true) {
   db.exec(readFileSync(new URL("beta/0004_study_plan.sql",root),"utf8"));
   db.exec(readFileSync(new URL("beta/0005_quality.sql",root),"utf8"));
   db.exec(readFileSync(new URL("beta/0006_insights.sql",root),"utf8"));
+  db.exec(readFileSync(new URL("beta/0007_safety.sql",root),"utf8"));
   if(published)db.exec(`
     INSERT INTO users(id,status,created_at,updated_at) VALUES ('fixture-editor','active',1,1);
     UPDATE beta_items SET state='reviewed',actor='fixture-editor',reviewer='fixture-editor',changed=1;
@@ -32,6 +37,7 @@ function setup(published=true) {
   `);
   const env: BetaEnv = {
     BETA_DB: {
+      withSession(){return this;},
       prepare(sql:string) {
         const stmt=db.prepare(sql);
         return {bind(...args:SQLInputValue[]) {
@@ -47,6 +53,8 @@ function setup(published=true) {
         } catch(e) {db.exec("ROLLBACK");throw e;}
       }
     } as unknown as BetaEnv["BETA_DB"],
+    BETA_DEVICE_SECRET:"d".repeat(32),BETA_ALERT_LIMIT:{limit:async()=>({success:true})},
+    BETA_STUDY_LIMIT:{limit:async()=>({success:true})},
     BETA_ENABLED:"true",BETA_REGISTRATION:"open",BETA_POLICY:"v1",
     BETA_CLIENT:"test",BETA_ISSUER:"https://cognito-idp.eu-west-2.amazonaws.com/eu-west-2_test",
     BETA_DOMAIN:"https://test.auth.eu-west-2.amazoncognito.com",
@@ -60,6 +68,17 @@ test("CISSP admission is atomic and pausing preserves existing accounts",async()
   const {env,db}=setup();
   const add=(n:number)=>enrol(env,String(n),n+"@example.test","v1",Date.now());
   const first=await add(0);
+  const toggle=(paused:boolean,revision:number,token=digest(99))=>
+    brake(store,token,"owner",{allowedMethods:["totp"],maxAgeMs:60000},now,paused,revision);
+  assert.equal(await toggle(true,0,digest(0)),false);
+  assert.ok(await toggle(true,0));
+  assert.equal(await intake(store),false);
+  assert.equal(await claim(0),false);
+  await assert.rejects(add(1));
+  assert.ok(await access(store,digest(0),now));
+  assert.equal(await toggle(false,0),false);
+  assert.ok(await toggle(false,1));
+  assert.ok(await intake(store));
   assert.ok(first);
   await assert.rejects(enrol(env,"other","0@EXAMPLE.TEST","v1",Date.now()));
   assert.equal(await enrol(env,"0","changed@example.test","v1",Date.now()),null);
@@ -112,7 +131,7 @@ test("managed sign-in, challenge, signed callback, replay protection and logout"
     assert.equal(result.status,verified?303:403);
     assert.equal((await betaRequest(request(path,cookie),env,send)).status,403);
     if(!verified) continue;
-    const session=result.headers.getSetCookie().find(s=>s.startsWith("__Host-certpath_session="))!.split(";")[0];
+    let session=result.headers.getSetCookie().find(s=>s.startsWith("__Host-certpath_session="))!.split(";")[0];
     assert.equal((await betaRequest(request("/account",session),env)).status,200);
     const plan="target=&revision=0&hours=5&experience=1&reminders=1&d0=3&d1=1&d2=3&d3=3&d4=3&d5=3&d6=3&d7=3";
     const postPlan=(body:string,path="/plan/save")=>betaRequest(request(path,session,body),env);
@@ -139,10 +158,27 @@ test("managed sign-in, challenge, signed callback, replay protection and logout"
     assert.match(await account(),/Study days completed · 1/);
     const pathSample="/sample/practice";
     assert.equal((await betaRequest(request(pathSample),env)).status,403);
+    assert.equal((await betaRequest(request(pathSample,session),env)).status,409);
+    const claim=await betaRequest(request("/devices",session,"action=claim&next=practice"),env);
+    assert.equal(claim.status,303);
+    const browser=claim.headers.get("set-cookie")!.split(";")[0];
+    session+="; "+browser;
     assert.equal((await betaRequest(request(pathSample,session),env)).status,200);
+    assert.equal((await betaRequest(request(pathSample,session),{...env,BETA_STUDY_LIMIT:{limit:async()=>({success:false})}})).status,429);
+    const alerts=await safetyReport(env.BETA_DB,Date.now());
+    assert.ok(JSON.stringify(alerts).includes("study_limit"));
+    assert.ok(!JSON.stringify(alerts).includes("192.0.2.1"));
     assert.equal((await betaRequest(request(pathSample,session,"position=1"),env)).status,403);
     assert.equal((await betaRequest(request(pathSample,session,"position=1&revision=1&choice=0"),env)).status,303);
     assert.equal((await betaRequest(request(pathSample,session,"position=1&revision=1&choice=1"),env)).status,409);
+    const another=session.split(";")[0];
+    assert.equal((await betaRequest(request("/devices",another,"action=claim"),env)).status,409);
+    const devicePage=await (await betaRequest(request("/devices",another),env)).text();
+    const lease=devicePage.match(/name="lease" value="([^"]+)"/)?.[1];
+    assert.ok(lease);
+    const transfer=await betaRequest(request("/devices",another,"action=transfer&lease="+lease),env);
+    assert.equal(transfer.status,303);
+    assert.equal((await betaRequest(request(pathSample,session),env)).status,409);
     const stats=await insights(env.BETA_DB,Date.now()+700000);
     assert.equal(stats.counts?.starts,2);
     assert.equal(stats.counts?.registrations,1);
@@ -381,4 +417,22 @@ test("Beta insights limit activity to consent, deduplicate, mature cohorts and p
   assert.equal(db.prepare("SELECT count(*) n FROM beta_activity").get()?.n,0);
   assert.equal(db.prepare("SELECT count(*) n FROM beta_feedback").get()?.n,0);
   db.close();
+});
+
+test("Beta safety restores a synthetic SQLite snapshot into an independent database",async()=>{
+  const {db,env}=setup(false);
+  const id=await enrol(env,"restore","restore@example.test","v1",Date.now());
+  const dir=mkdtempSync(join(tmpdir(),"certpath-restore-")),file=join(dir,"backup.sqlite");
+  try{
+    db.prepare("VACUUM INTO ?").run(file);
+    const restored=new DatabaseSync(file);
+    try{
+      assert.equal(restored.prepare("PRAGMA integrity_check").get()?.integrity_check,"ok");
+      assert.equal(restored.prepare("PRAGMA foreign_key_check").all().length,0);
+      assert.equal(restored.prepare("SELECT user_id FROM beta_members").get()?.user_id,id);
+      assert.equal(restored.prepare("SELECT count(*) n FROM beta_current").get()?.n,35);
+      assert.equal(restored.prepare("SELECT count(*) n FROM beta_brake").get()?.n,1);
+      assert.throws(()=>restored.exec("UPDATE beta_items SET body='[]'"));
+    }finally{restored.close();}
+  }finally{db.close();if(existsSync(file))unlinkSync(file);rmdirSync(dir);}
 });

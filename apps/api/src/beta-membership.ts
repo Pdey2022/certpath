@@ -1,3 +1,4 @@
+import {studyGuard} from "./security/study-lease.ts";
 import type { SecurityDatabase } from "./security/database.ts";
 import { holdUntil } from "./security/student-hold.ts";
 import { samples } from "./beta-samples.ts";
@@ -44,7 +45,7 @@ export async function dashboard(db:SecurityDatabase,a:Access,now:number,plan="")
     const size=samples[mode].length;
     html+='<section><h3>'+(mode==="practice"?"Practice":"Introductory mock")+'</h3><p>'+
       rows.length+' of '+size+' answered · '+(mode==="mock"?"One untimed attempt":"Feedback after each answer")+
-      '</p><a href="/sample/'+mode+'">'+(rows.length===size?"Review results":rows.length?"Continue":"Start")+'</a></section>';
+      '</p><form method="post" action="/devices"><input type="hidden" name="next" value="'+mode+'"><button name="action" value="claim">'+(rows.length===size?"Review results":rows.length?"Continue":"Start")+'</button></form></section>';
   }
   const past=await db.prepare(`SELECT * FROM (
     SELECT 'Practice' AS kind,completed_at,correct_count,question_count FROM practice_attempts
@@ -71,7 +72,7 @@ export async function save(db:SecurityDatabase,digest:string,a:Access,mode:Mode,
   const original=(await order(a.user_id,mode,pos))[choice];
   const row=await db.prepare(`INSERT INTO beta_answers(user_id,mode,position,choice,correct,answered_at,revision)
     SELECT u.id,?3,?4,?5,(SELECT json_extract(body,'$[5]')=?5 FROM beta_current
-      WHERE mode=?3 AND position=?4),?2,?6 ${member} AND u.id=?7
+      WHERE mode=?3 AND position=?4),?2,?6 ${member} AND u.id=?7 AND ${studyGuard(db,"u.id")}
     AND EXISTS(SELECT 1 FROM beta_current WHERE mode=?3 AND position=?4 AND revision=?6 AND state='published')
     AND ?4=(SELECT count(*)+1 FROM beta_answers WHERE user_id=u.id AND mode=?3)
     ON CONFLICT DO NOTHING RETURNING position`)
