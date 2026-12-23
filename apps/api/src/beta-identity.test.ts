@@ -1,3 +1,4 @@
+import { changeCampaign, campaignReport, redeem } from "./promotions.ts";
 import assert from "node:assert/strict";
 import test from "node:test";
 import { readFileSync,readdirSync } from "node:fs";
@@ -13,12 +14,13 @@ function setup() {
     db.exec(readFileSync(new URL("migrations/"+file,root),"utf8"));
   }
   db.exec(readFileSync(new URL("beta/0001_identity.sql",root),"utf8"));
+  db.exec(readFileSync(new URL("beta/0002_promotions.sql",root),"utf8"));
   const env: BetaEnv = {
     BETA_DB: {
       prepare(sql:string) {
         const stmt=db.prepare(sql);
         return {bind(...args:SQLInputValue[]) {
-          return {first:()=>stmt.get(...args),run:()=>({meta:stmt.run(...args)})};
+          return {first:()=>stmt.get(...args),all:()=>({results:stmt.all(...args)}),run:()=>({meta:stmt.run(...args)})};
         }};
       },
       async batch(statements:{run():unknown}[]) {
@@ -99,5 +101,66 @@ test("managed sign-in, challenge, signed callback, replay protection and logout"
     assert.equal((await betaRequest(request("/logout",session,"logout"),env)).status,303);
     assert.equal((await betaRequest(request("/account",session),env)).status,403);
   }
+  db.close();
+});
+
+test("coupons enforce global staff, expiry, access conflicts, one claim and capacity",async()=>{
+  const {db,env}=setup();
+  const store=env.BETA_DB,now=Date.now(),day=86400000;
+  const digest=(i:number)=>i.toString(16).padStart(64,"0");
+  db.exec(`
+    INSERT INTO users(id,status,created_at,updated_at) VALUES ('owner','active',1,1);
+    INSERT INTO staff_roles(user_id,role,active,changed_by_ref,operation_id,reason,changed_at)
+      VALUES('owner','global_admin',1,'fixture','role','test',1);
+    INSERT INTO certifications(id,slug,display_name,created_by_user_id,created_operation_id,created_at)
+      VALUES ('exam','cissp','CISSP','owner','exam-op',1);
+  `);
+  db.prepare("INSERT INTO app_sessions(token_digest,user_id,created_at,expires_at,mfa_method,mfa_verified_at) VALUES (?,'owner',?,?, 'totp',?)")
+    .run(digest(99),now,now+60*day,now);
+  const edit=(action:string,revision:number,code="FOUNDING100")=>
+    changeCampaign(store,"owner",digest(99),{action,revision,code},now);
+  assert.equal(await changeCampaign(store,"other",digest(99),{action:"create",revision:0,code:"TEST"},now),false);
+  assert.equal(await edit("create",0),true);
+  assert.equal(await edit("create",0),false);
+  const add=async(i:number)=>{
+    const id=await enrol(env,String(i),i+"@example.test","v1",now);
+    assert.ok(id);
+    db.prepare("INSERT INTO app_sessions(token_digest,user_id,created_at,expires_at) VALUES (?,?,?,?)")
+      .run(digest(i),id,now,now+60*day);
+    return id;
+  };
+  const claim=(i:number,t=now)=>redeem(store,digest(i)," founding100 ",t);
+  const first=await add(0);
+  assert.equal(await claim(0,now+45*day),false);
+  assert.equal(await edit("pause",1),true);
+  assert.equal(await claim(0),false);
+  assert.equal(await edit("resume",1),false);
+  assert.equal(await edit("resume",2),true);
+  assert.equal(await claim(0),true);
+  assert.equal(await claim(0,now+31*day),false);
+  assert.equal(db.prepare("SELECT expires_at FROM learner_access_grants WHERE user_id=? AND feature='standard' AND source='grant'").get(first)?.expires_at,now+30*day);
+  const paid=await add(1);
+  db.prepare("INSERT INTO learner_access_grants(id,user_id,certification_id,feature,starts_at,expires_at,created_at,source) VALUES ('paid',?,'exam','standard',?,?,?,'purchase')")
+    .run(paid,now,now+day,now);
+  assert.equal(await claim(1),false);
+  assert.equal(await claim(1,now+day),true);
+  for(let i=2;i<25;i++){await add(i);assert.ok(await claim(i));}
+  // Simulate a future admission ceiling increase independently of the coupon.
+  db.exec("DROP TRIGGER beta_capacity");
+  await add(25);
+  assert.equal(await claim(25),false);
+  assert.equal(await edit("expand",3),true);
+  assert.equal(await claim(25),true);
+  assert.equal(await edit("expire",4),true);
+  assert.equal(await edit("resume",5),false);
+  await add(26);
+  assert.equal(await claim(26),false);
+  assert.equal(await edit("create",0,"SECOND"),true);
+  assert.equal(await redeem(store,digest(0),"SECOND",now+31*day),false);
+  const report=await campaignReport(store,now+2*day);
+  assert.equal(report.history.length,26);
+  assert.equal(report.campaigns.length,2);
+  assert.equal(db.prepare("SELECT count(*) n FROM learner_access_grants WHERE revoked_at IS NULL").get()?.n,27);
+  assert.equal(db.prepare("SELECT count(*) n FROM audit_events WHERE subject_type='campaign'").get()?.n,6);
   db.close();
 });

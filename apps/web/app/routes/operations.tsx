@@ -1,3 +1,4 @@
+import Promotions from "../components/promotions";
 import StudentAlerts from "../components/student-alerts";
 import StudentCase from "../components/student-case";
 import StudentProfile from "../components/student-profile";
@@ -33,6 +34,7 @@ const sections = [
   { label: "Exam management", to: "/admin/exams", icon: 12 },
   { label: "Question bank", to: "/admin/question-editor", icon: 5 },
   { label: "Refunds", to: "/admin/refunds", icon: 14 },
+  { label: "Coupons", to: "/admin/coupons", icon: 15 },
   { label: "Prices", to: "/admin/prices", icon: 15 },
   { label: "Staff", to: "/admin/staff", icon: 16 },
   { label: "Audit", to: "/admin/audit", icon: 17 },
@@ -650,7 +652,7 @@ export default function Operations({ children }: { children?: React.ReactNode } 
               {section==="Reports" && commercial && staff.capabilities.includes("audit.read") &&
                 <StudentAlerts request={request} renderStudent={(record,close)=>
                   <Students key={record.userId} staff={staff} order="" initial={record} close={close}/>}/>}
-              {section === "Exam management" ? <ExamManagement /> : section === "Question bank" ? children : section === "Learning" ? <Learning request={request} /> : section === "Students" ? (
+              {section === "Coupons" ? <Promotions request={request} /> : section === "Exam management" ? <ExamManagement /> : section === "Question bank" ? children : section === "Learning" ? <Learning request={request} /> : section === "Students" ? (
                 <Students key={order} order={order} staff={staff} />
               ) : section === "Staff" ? <StaffDirectory request={request} /> :
                 section === "Refunds" ||
