@@ -39,6 +39,6 @@
     "db:migrate:local": "npm run db:migrate:local --workspace @certpath/web",
     "benchmark:lambda:package": "npm run benchmark:lambda:package --workspace @certpath/api",
     "benchmark:lambda": "npm run benchmark:lambda --workspace @certpath/api",
-    "verify": "npm run check:isolation && npm run typecheck && npm test && npm run db:chain && npm run build"
+    "verify": "npm run check:isolation && npm run typecheck && npm test && npm run db:chain && npm run build && npm run build:beta --workspace @certpath/api"
   }
 }

@@ -73,7 +73,7 @@ function SaveStatus({ state, message }: { state: SaveState; message: string }) {
   );
 }
 
-export function LearnerPractice() {
+export function LearnerPractice({beta=false}:{beta?:boolean}={}) {
   const location = useLocation();
   const navigate = useNavigate();
   const [scopes, setScopes] = useState<PracticeScope[]>([]);
@@ -469,8 +469,8 @@ export function LearnerPractice() {
       <h1>Untimed practice</h1>
       <p className="intro">
         Your published questions and answers are loaded only after your session
-        and exam access are checked. The separate <a href="/app/practice">synthetic
-        prototype</a> does not save to this service.
+        and exam access are checked.{!beta && <> The separate <a href="/app/practice">synthetic
+        prototype</a> does not save to this service.</>}
       </p>
 
       {loadError && <p className="form-errors" role="alert">{loadError}</p>}

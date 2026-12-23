@@ -12,6 +12,7 @@
     "./commerce/expire": "./src/commerce/expire.ts"
   },
   "scripts": {
+    "build:beta": "node scripts/build-beta.mjs",
     "typecheck": "tsc --noEmit && tsc --noEmit -p test/tsconfig.json",
     "test": "tsx --test src/index.test.ts src/beta-identity.test.ts && vitest run --config vitest.config.ts && vitest run --config vitest.lambda-benchmark.config.ts",
     "benchmark:lambda:package": "tsx benchmark/lambda/package.ts",
