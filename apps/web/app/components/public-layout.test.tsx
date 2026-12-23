@@ -69,3 +69,21 @@ test("public footer states only the content-review rule", async () => {
     "Certification listings and content require review before publication.",
   );
 });
+
+test("CISSP site keeps enrolment closed and walks through three samples", async () => {
+  const { CisspSite } = await import("./cissp-site");
+  const { fireEvent } = await import("@testing-library/react");
+  render(createElement(CisspSite, {}));
+  assert.ok(screen.getByText(/Registration closed/));
+  assert.equal(document.querySelectorAll('a[href*="sign-in"], a[href*="register"]').length,0);
+  for (let i=0;i<3;i++) {
+    assert.ok(screen.getByRole("button",{name:"Check answer"}).hasAttribute("disabled"));
+    fireEvent.click(screen.getAllByRole("radio")[(2-i+4)%4]);
+    fireEvent.click(screen.getByRole("button",{name:"Check answer"}));
+    assert.ok(screen.getByText("Correct"));
+    if(i!==2) fireEvent.click(screen.getByRole("button",{name:/Next question/}));
+  }
+  assert.ok(screen.getByText(/3 of 3 correct/));
+  fireEvent.click(screen.getByRole("button",{name:/Try again/}));
+  assert.ok(screen.getByText("1 / 3"));
+});

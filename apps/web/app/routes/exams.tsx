@@ -1,3 +1,4 @@
+import { CisspSite } from "../components/cissp-site";
 import type { Route } from "./+types/exams";
 import { Link } from "react-router";
 import { PublicLayout } from "../components/public-layout";
@@ -21,8 +22,8 @@ export function loader({ request, context }: Route.LoaderArgs) {
     requestUrl: request.url,
     canonicalOrigin: env.PUBLIC_SITE_ORIGIN,
     path: "/exams",
-    title: "CISSP and CISM catalogue | CertPath",
-    description:
+    title: isPublicReleaseSite ? "CISSP study plans and beta access | CertPath" : "CISSP and CISM catalogue | CertPath",
+    description: isPublicReleaseSite ? "Compare Free, Standard and Pro for CISSP. See what the proposed 30-day founding offer includes and how access ends." :
       "Compare CISSP and CISM preparation. Each exam has its own Standard access and optional three-month Pro adaptive preparation.",
     indexingEnabled: isIndexingEnabled(env.INDEXING_ENABLED),
   });
@@ -35,6 +36,7 @@ export function meta({ loaderData }: Route.MetaArgs) {
 }
 
 export default function Exams() {
+  if (isPublicReleaseSite) return <CisspSite plansOnly />;
   return (
     <PublicLayout>
       <main id="main-content" className="public-main">
