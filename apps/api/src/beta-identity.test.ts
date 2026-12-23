@@ -1,3 +1,4 @@
+import {privacyAction,privacyQueue,processRequest} from "./beta-privacy.ts";
 import {sessionDigest} from "./security/http-session.ts";
 import {brake,intake,safetyReport} from "./beta-safety.ts";
 import {existsSync,mkdtempSync,unlinkSync,rmdirSync} from "node:fs";
@@ -31,6 +32,7 @@ function setup(published=true) {
   db.exec(readFileSync(new URL("beta/0005_quality.sql",root),"utf8"));
   db.exec(readFileSync(new URL("beta/0006_insights.sql",root),"utf8"));
   db.exec(readFileSync(new URL("beta/0007_safety.sql",root),"utf8"));
+  db.exec(readFileSync(new URL("beta/0008_privacy.sql",root),"utf8"));
   if(published)db.exec(`
     INSERT INTO users(id,status,created_at,updated_at) VALUES ('fixture-editor','active',1,1);
     UPDATE beta_items SET state='reviewed',actor='fixture-editor',reviewer='fixture-editor',changed=1;
@@ -41,8 +43,8 @@ function setup(published=true) {
       withSession(){return this;},
       prepare(sql:string) {
         const stmt=db.prepare(sql);
-        return {first:()=>stmt.get(),bind(...args:SQLInputValue[]) {
-          return {first:()=>stmt.get(...args),all:()=>({results:stmt.all(...args)}),run:()=>({meta:stmt.run(...args)})};
+        return {first:()=>stmt.get()??null,bind(...args:SQLInputValue[]) {
+          return {first:()=>stmt.get(...args)??null,all:()=>({results:stmt.all(...args)}),run:()=>({meta:stmt.run(...args)})};
         }};
       },
       async batch(statements:{run():unknown}[]) {
@@ -56,7 +58,7 @@ function setup(published=true) {
     } as unknown as BetaEnv["BETA_DB"],
     BETA_DEVICE_SECRET:"d".repeat(32),BETA_ALERT_LIMIT:{limit:async()=>({success:true})},
     BETA_STUDY_LIMIT:{limit:async()=>({success:true})},
-    BETA_ENABLED:"true",BETA_REGISTRATION:"open",BETA_POLICY:"v1",
+    BETA_ENABLED:"true",BETA_REGISTRATION:"open",BETA_POLICY:"v1",BETA_APPROVED_POLICY:"v1",
     BETA_CLIENT:"test",BETA_ISSUER:"https://cognito-idp.eu-west-2.amazonaws.com/eu-west-2_test",
     BETA_DOMAIN:"https://test.auth.eu-west-2.amazoncognito.com",
     BETA_EMAIL_KEY:"x".repeat(32),TURNSTILE_SITE:"test",TURNSTILE_SECRET:"test",
@@ -184,6 +186,16 @@ test("managed sign-in, challenge, signed callback, replay protection and logout"
     assert.equal(blocked.status,409);
     assert.match(await blocked.text(),/Two browsers/);
     assert.equal((await betaRequest(request(pathSample,session),env)).status,409);
+    assert.equal((await betaRequest(request("/privacy"),env)).status,403);
+    assert.match(await (await betaRequest(request("/privacy",session),env)).text(),/Download my data/);
+    const download=await betaRequest(request("/privacy",session,"action=export"),env);
+    assert.equal(download.status,200);
+    assert.match(download.headers.get("cache-control")!,/no-store/);
+    assert.match(download.headers.get("content-disposition")!,/attachment/);
+    assert.doesNotMatch(await download.text(),/token_digest|email_key|participant|correct|example.test|fingerprint/);
+    const forged=request("/privacy",session,"action=request&confirm=DELETE");
+    forged.headers.set("Origin","https://example.test");
+    assert.equal((await betaRequest(forged,env)).status,403);
     const stats=await insights(env.BETA_DB,Date.now()+700000);
     assert.equal(stats.counts?.starts,2);
     assert.equal(stats.counts?.registrations,1);
@@ -451,4 +463,54 @@ test("Beta safety restores a synthetic SQLite snapshot into an independent datab
       assert.throws(()=>restored.exec("UPDATE beta_items SET body='[]'"));
     }finally{restored.close();}
   }finally{db.close();if(existsSync(file))unlinkSync(file);rmdirSync(dir);}
+});
+
+test("Beta privacy requires policy approval, scoped exports and reviewed local erasure",async()=>{
+  const {db,env}=setup(false),store=env.BETA_DB,now=Date.now();
+  assert.equal(await enrol({...env,BETA_APPROVED_POLICY:"old"},"one","one@example.test","v1",now),null);
+  const id=await enrol(env,"one","one@example.test","v1",now);
+  const other=await enrol(env,"two","two@example.test","v1",now);
+  assert.ok(id && other);
+  const token="a".repeat(64),admin="b".repeat(64);
+  db.prepare("INSERT INTO app_sessions(token_digest,user_id,created_at,expires_at) VALUES (?,?,?,?)").run(token,id,now,now+3600000);
+  db.exec(`
+    INSERT INTO users(id,status,created_at,updated_at) VALUES ('owner','active',1,1);
+    INSERT INTO staff_roles(user_id,role,active,changed_by_ref,operation_id,reason,changed_at)
+      VALUES('owner','global_admin',1,'fixture','role','test',1);
+  `);
+  db.prepare("INSERT INTO app_sessions(token_digest,user_id,created_at,expires_at,mfa_method,mfa_verified_at) VALUES (?,'owner',?,?, 'totp',?)")
+    .run(admin,now,now+3600000,now);
+  const act=(body:string,t=now)=>privacyAction(store,token,new URLSearchParams(body),t);
+  db.prepare("INSERT INTO beta_feedback VALUES (?,'feature','Mobile improvements','',?)").run(other,now);
+  db.prepare("INSERT INTO beta_feedback VALUES (?,'feature','More questions','',?)").run(id,now);
+  assert.ok(await respond(store,token,new URLSearchParams("kind=consent&value=1"),now));
+  const file=await act("action=export");
+  assert.ok(file instanceof Response);
+  const body=await file.text();
+  assert.match(body,/More questions/);
+  assert.doesNotMatch(body,/Mobile improvements/);
+  assert.equal(await act("action=export",now+601000),false);
+  assert.equal(await act("action=request"),false);
+  assert.ok(await act("action=request&confirm=DELETE"));
+  assert.equal(await act("action=request&confirm=DELETE"),false);
+  assert.equal(db.prepare("SELECT enabled FROM beta_opt_in WHERE user_id=?").get(id)?.enabled,0);
+  assert.ok(await act("action=cancel"));
+  assert.equal((await privacyQueue(store)).length,0);
+  assert.ok(await act("action=request&confirm=DELETE"));
+  const ticket=(await privacyQueue(store))[0] as {id:string};
+  const process=(action:string,confirmation="",t=now,key=admin)=>processRequest(store,key,"owner",
+      {maxAgeMs:3600000,allowedMethods:["totp"]},t,{id:ticket.id,action,confirmation});
+  assert.equal(await process("review","",now,token),false);
+  assert.equal(await process("review","",now+601000),false);
+  assert.equal(await process("purged","ERASE "+ticket.id),false);
+  assert.ok(await process("review"));
+  assert.equal(await process("purged","wrong"),false);
+  assert.ok(await process("purged","ERASE "+ticket.id));
+  assert.equal(await access(store,token,now),null);
+  assert.equal(await act("action=export"),false);
+  assert.equal(db.prepare("SELECT count(*) n FROM beta_feedback WHERE user_id=?").get(id)?.n,0);
+  assert.equal(db.prepare("SELECT count(*) n FROM auth_identities WHERE user_id=?").get(id)?.n,0);
+  assert.equal(db.prepare("SELECT count(*) n FROM beta_feedback WHERE user_id=?").get(other)?.n,1);
+  assert.equal(db.prepare("SELECT count(*) n FROM audit_events WHERE subject_type='privacy_request'").get()?.n,5);
+  db.close();
 });

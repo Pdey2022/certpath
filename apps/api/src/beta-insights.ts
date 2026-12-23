@@ -65,6 +65,7 @@ export async function respond(db:SecurityDatabase,digest:string,form:URLSearchPa
     if(value!=="0" && value!=="1")return false;
     return !!await db.prepare(`INSERT INTO beta_opt_in(user_id,participant,since,enabled)
       SELECT u.id,?3,?2,?4 ${member}
+      AND (?4=0 OR NOT EXISTS(SELECT 1 FROM beta_erasure WHERE user_id=u.id AND state IN ('requested','review')))
       ON CONFLICT(user_id) DO UPDATE SET enabled=excluded.enabled,since=excluded.since
       RETURNING enabled`).bind(digest,now,crypto.randomUUID(),Number(value)).first();
   }

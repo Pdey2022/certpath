@@ -1,3 +1,4 @@
+import {privacyQueue,privacySchema,processRequest} from "./beta-privacy.ts";
 import {safetyReport,brake,brakeSchema} from "./beta-safety.ts";
 import {insights} from "./beta-insights.ts";
 import {decide,qualityReport,qualitySchema} from "./beta-quality.ts";
@@ -77,6 +78,7 @@ import {
 
 type ApiBindings = StaffSecurityBindings & {
   BETA_SAFETY_ADMIN?: string;
+  BETA_PRIVACY_ADMIN?: string;
   BETA_INSIGHTS_ADMIN?: string;
   BETA_QUALITY_ADMIN?: string;
   BETA_PROMOTIONS_ADMIN?: string;
@@ -876,4 +878,24 @@ adminLearnersApi.on(["GET","POST"],"/beta-safety",async context=>{
   return context.json(await safetyReport(db,Date.now()));
 });
 
+adminLearnersApi.use("/privacy-requests",bootstrap);
+adminLearnersApi.on(["GET","POST"],"/privacy-requests",async context=>{
+  const staff=await requireStaff(context,"security.manage",{kind:"platform"});
+  if("response" in staff)return staff.response;
+  const p=context.get("principal"), db=context.env.DB;
+  const auth=await authorizeStaffSession(db,p.tokenDigest,Date.now(),p.configuration.policy);
+  if(!auth.allowed || auth.role!=="global_admin")return errorResponse(context,403,"forbidden");
+  if(context.env.BETA_PRIVACY_ADMIN!=="true")return errorResponse(context,503,"service_unavailable");
+  if(context.req.method==="POST"){
+    const failure=await mutationProtection(context);
+    if(failure)return failure;
+    const input=await readJsonBody(context,privacySchema);
+    if("response" in input)return input.response;
+    if(!await processRequest(db,p.tokenDigest,p.userId,p.configuration.policy,Date.now(),input.value))
+      return errorResponse(context,409,"conflict");
+  }
+  return context.json(await privacyQueue(db));
+});
+
 export { adminLearnersApi };
+
