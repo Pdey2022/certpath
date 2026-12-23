@@ -126,6 +126,40 @@ test("managed sign-in, challenge, signed callback, replay protection and logout"
     if(!verified) continue;
     let session=result.headers.getSetCookie().find(s=>s.startsWith("__Host-certpath_session="))!.split(";")[0];
     assert.equal((await betaRequest(request("/account",session),env)).status,200);
+    const store=env.BETA_DB,now=Date.now(),day=86400000;
+    const digest=(i:number)=>i.toString(16).padStart(64,"0");
+  db.exec(`
+    INSERT INTO users(id,status,created_at,updated_at) VALUES ('owner','active',1,1);
+    INSERT INTO staff_roles(user_id,role,active,changed_by_ref,operation_id,reason,changed_at)
+      VALUES('owner','global_admin',1,'fixture','role','test',1);
+    INSERT INTO certifications(id,slug,display_name,created_by_user_id,created_operation_id,created_at)
+      VALUES ('exam','cissp','CISSP','owner','exam-op',1);
+  `);
+  db.prepare("INSERT INTO app_sessions(token_digest,user_id,created_at,expires_at,mfa_method,mfa_verified_at) VALUES (?,'owner',?,?, 'totp',?)")
+    .run(digest(99),now,now+60*day,now);
+  const edit=(action:string,revision:number,code="FOUNDING100")=>
+    changeCampaign(store,"owner",digest(99),{action,revision,code},now);
+  assert.equal(await changeCampaign(store,"other",digest(99),{action:"create",revision:0,code:"TEST"},now),false);
+  assert.equal(await edit("create",0),true);
+
+    env.BETA_REDEMPTION="open";
+    const claim=()=>betaRequest(request("/redeem",session,"code=FOUNDING100"),env);
+    const get=(url:string)=>betaRequest(request(url,session),env);
+    assert.equal((await claim()).status,403);
+    env.BETA_STANDARD_ENABLED="true";
+    assert.equal((await get("/api/practice/csrf")).status,403);
+    assert.equal((await get("/app/mock/live")).status,403);
+    assert.equal((await claim()).status,303);
+    assert.equal((await claim()).status,409);
+    assert.match(await (await get("/account")).text(),/Standard practice/);
+    for(const route of ["/app/mock/live","/app/practice/live","/api/practice/csrf","/api/practice/devices"]){
+      const res=await get(route);
+      assert.equal(res.status,200,route);
+      assert.match(res.headers.get("cache-control")!,/no-store/);
+    }
+    for(const route of ["/api/practice/adaptive","/api/practice/engine","/admin/staff"]){
+      assert.equal((await betaRequest(request(route,session,"{}"),env)).status,404);
+    }
     const plan="target=&revision=0&hours=5&experience=1&reminders=1&d0=3&d1=1&d2=3&d3=3&d4=3&d5=3&d6=3&d7=3";
     const postPlan=(body:string,path="/plan/save")=>betaRequest(request(path,session,body),env);
     assert.equal((await betaRequest(request("/plan"),env)).status,403);
@@ -205,6 +239,7 @@ test("managed sign-in, challenge, signed callback, replay protection and logout"
     assert.equal((await betaRequest(request("/feedback",session,"kind=consent&value=0"),env)).status,200);
     assert.equal((await betaRequest(request("/feedback",session,"kind=feature&topic=More+questions"),env)).status,200);
     assert.equal((await betaRequest(request("/logout",session,"logout"),env)).status,303);
+    assert.equal((await get("/api/practice/csrf")).status,403);
     assert.equal((await betaRequest(request("/account",session),env)).status,403);
   }
   db.close();

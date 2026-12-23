@@ -1,0 +1,11 @@
+body{font:1rem/1.6 system-ui;color:#173249;background:#f5f8fa;margin:auto;max-width:56rem;padding:1rem}
+nav{display:flex;gap:1rem;flex-wrap:wrap;padding:1rem 0}
+a{color:#005e70;font-weight:650}
+section,fieldset{background:white;padding:1rem;margin:1rem 0;border:1px solid #cbdbe0;border-radius:.75rem;min-width:0;overflow-wrap:anywhere}
+label{display:block;margin:.6rem 0}
+button,input,select{font:inherit;max-width:100%}
+button,select{padding:.55rem .8rem;margin:.25rem;border-radius:.4rem;border:1px solid #006057}
+button{background:#006057;color:white;cursor:pointer}
+button:disabled{opacity:.6;cursor:default}
+:focus-visible{outline:3px solid #b05200;outline-offset:3px}
+[role=alert]{color:#8e2416}
