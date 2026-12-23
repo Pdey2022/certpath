@@ -431,9 +431,14 @@ export async function verifyStaffTotp(
     .prepare(
       `UPDATE app_sessions
        SET mfa_method = 'totp', mfa_verified_at = ?
-       WHERE token_digest = ? AND revoked_at IS NULL AND expires_at > ?`,
+       WHERE token_digest = ? AND user_id = ? AND revoked_at IS NULL AND expires_at > ?
+         AND EXISTS (
+           SELECT 1 FROM staff_totp_credentials
+           WHERE credential_id = ? AND user_id = app_sessions.user_id
+             AND revoked_at IS NULL AND confirmed_at IS NOT NULL AND last_used_step = ?
+         )`,
     )
-    .bind(options.now, options.tokenDigest, options.now)
+    .bind(options.now, options.tokenDigest, options.userId, options.now, credential.credential_id, step)
     .run();
   if (upgraded.meta.changes !== 1) {
     return { ok: false, status: 401, code: "unauthenticated" };

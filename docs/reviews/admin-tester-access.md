@@ -1,19 +1,17 @@
 # Tester-only production admin panel
-## Staging build exception and pilot launch checklist
+## Phase 10B pilot checks
 
-During development, only the staging Worker with Stripe in test mode can
-accept verified Cloudflare Access plus a valid staff password in place of the
-additional authenticator prompt. The session records `cloudflare-access`.
-Existing TOTP credentials and recovery codes remain in place.
+Cloudflare Access remains the outer gate. Both staff roles must complete
+authenticator verification after password sign-in. The retired build flag
+has no effect. Existing authenticator and recovery records remain intact.
 
 Before inviting pilot users:
 
-- [ ] Remove `STAGING_BUILD_STAFF_LOGIN` from `apps/web/wrangler.staging.jsonc`
-      and redeploy staging. Keep Cloudflare Access enabled.
-- [ ] Confirm a build session can no longer read protected staff data.
-- [ ] Check that staff password sign-in returns to `/admin/mfa/verify`.
-      Arrange fresh enrolment tickets for unenrolled staff whose tickets expired.
-- [ ] Verify a TOTP sign-in and check the staff role before expanding invitations.
+- [ ] Confirm a previous build session cannot read protected data on staging.
+- [ ] Check the password redirects to `/admin/mfa/verify`. Arrange fresh
+      enrolment tickets for unenrolled staff whose tickets expired.
+- [ ] Verify a real authenticator sign-in for each role and its exam scope.
+- [ ] Check that sign-out blocks the previous session.
 
 ## Historical review
 

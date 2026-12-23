@@ -247,8 +247,6 @@ export function createStaffAuthApi(
     );
   });
 
-  // Default sessions require TOTP. The staging build can instead record
-  // independently verified Cloudflare Access alongside the staff password.
   api.post("/setup", async (context) => {
     if(context.env.PUBLIC_SITE_ORIGIN!==sandboxOrigin||context.env.verifiedPilotAccess!==true||context.env.STAGING_ADMIN_ACCESS!=="true")return errorResponse(context,403,"forbidden")
     const configuration = readConfiguration(context.env);
@@ -343,7 +341,6 @@ export function createStaffAuthApi(
 
     const rawSessionToken = createOpaqueToken();
     const sessionTokenDigest = await sessionDigest(rawSessionToken);
-    const buildLogin = configuration.policy.allowedMethods.includes("cloudflare-access");
     const operationId = `staff-sign-in:${crypto.randomUUID()}`;
     const expiresAt = timestamp + staffSessionLifetimeMs;
     const results = await context.env.DB.batch([
@@ -353,7 +350,7 @@ export function createStaffAuthApi(
            revocation_operation_id, revoked_by_user_id, mfa_method,
            mfa_verified_at
          )
-         SELECT ?, credentials.user_id, ?, ?, NULL, NULL, NULL, ?, ?
+         SELECT ?, credentials.user_id, ?, ?, NULL, NULL, NULL, NULL, NULL
          FROM staff_password_credentials AS credentials
          JOIN users AS account ON account.id = credentials.user_id
          JOIN staff_roles AS staff
@@ -366,8 +363,6 @@ export function createStaffAuthApi(
         sessionTokenDigest,
         timestamp,
         expiresAt,
-        buildLogin ? "cloudflare-access" : null,
-        buildLogin ? timestamp : null,
         row.user_id,
         row.password_hash,
       ),
@@ -383,9 +378,7 @@ export function createStaffAuthApi(
          RETURNING operation_id`,
       ).bind(
         operationId,
-        buildLogin
-          ? "Staging build sign-in with Cloudflare Access and staff password"
-          : "Staff signed in with a password; second factor pending",
+        "Staff signed in with a password; second factor pending",
         timestamp,
         sessionTokenDigest,
       ),
@@ -405,7 +398,7 @@ export function createStaffAuthApi(
       ),
     );
     return context.json(
-      staffSignInResponseSchema.parse({ redirectTo: buildLogin ? "/admin" : "/admin/mfa/verify" }),
+      staffSignInResponseSchema.parse({ redirectTo: "/admin/mfa/verify" }),
     );
   });
 

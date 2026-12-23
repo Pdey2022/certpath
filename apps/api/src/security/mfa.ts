@@ -1,9 +1,8 @@
 // `tester-gate` is deliberately absent: 5F retired it, `0023` refuses the label
 // at `app_sessions`, and a policy that still names it is invalid rather than
 // quietly accepted.
-// An Access check is recorded separately from a verified authenticator.
-// Only the staging build policy can append it to the normal method list.
-export type SupportedMfaMethod = "totp" | "webauthn" | "sms" | "cloudflare-access";
+// Cloudflare Access gates requests separately from staff MFA.
+export type SupportedMfaMethod = "totp" | "webauthn" | "sms";
 
 export interface StaffMfaPolicy {
   maxAgeMs: number;
@@ -22,7 +21,7 @@ export type MfaFailure =
   | "assurance-unsupported"
   | "assurance-stale";
 
-const supportedMethods: readonly string[] = ["totp", "webauthn", "sms", "cloudflare-access"];
+const supportedMethods: readonly string[] = ["totp", "webauthn", "sms"];
 
 export function getMfaFailure(
   assurance: MfaAssurance,
