@@ -152,7 +152,7 @@ export async function staffSecurity(
   }[];
   return {
     at: now,
-    build: policy.allowedMethods.includes("cloudflare-access"),
+    build: false,
     failed: (counts!.results![0] as { n: number }).n,
     members: members.map((m) => ({
       ...m,

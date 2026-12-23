@@ -743,7 +743,7 @@ describe("tester-only admin access", () => {
   });
 }, 30_000);
 
-it("accepts Access plus staff password only during the verified staging build", async () => {
+it("requires TOTP on staging even with a legacy build flag or session", async () => {
   const host = "https://learner-auth-staging.certpath.workers.dev";
   const build = {
     ...bindings,
@@ -768,31 +768,39 @@ it("accepts Access plus staff password only during the verified staging build", 
   const incident=await database.prepare("SELECT reason,actor_user_id FROM audit_events WHERE subject_id=? AND action='staff_password_failed'").bind(userId).all()
   expect(incident.results).toEqual([{reason:"security",actor_user_id:null}])
   const response = await login(staffPassword);
-  expect(await response.json()).toEqual({ redirectTo: "/admin" });
+  expect(await response.json()).toEqual({ redirectTo: "/admin/mfa/verify" });
   const cookie = "__Host-certpath_session=" + sessionToken(response);
   const session = (config = build) => application.fetch(
     new Request(host + "/api/admin/auth/session", { headers: { Cookie: cookie } }), config,
   );
-  expect(await (await session()).json()).toMatchObject({ userId, role: "global_admin" });
   const csrfReply=await application.fetch(new Request(host+"/api/admin/csrf",{headers:{Cookie:cookie}}),build)
   const csrf=(await csrfReply.json() as {csrfToken:string}).csrfToken
   const review=(token:string)=>application.fetch(new Request(host+"/api/admin/commerce/staff-security",{
     method:"POST",headers:{Cookie:cookie,Origin:host,"X-CSRF-Token":token,"Content-Type":"application/json"},body:JSON.stringify({action:"review"})
   }),build)
+  const { readStaffPageSession } = await import("../src/security/admin-access.ts");
+  const checkPending = async () => {
+    expect((await session()).status).toBe(403);
+    expect((await review(csrf)).status).toBe(403);
+    expect((await readStaffPageSession(database, cookie, clock, build))?.status).toBe("assurance-required");
+  };
+  await checkPending();
+  await database.prepare("UPDATE app_sessions SET mfa_method='cloudflare-access', mfa_verified_at=? WHERE user_id=?")
+    .bind(clock, userId).run();
+  await checkPending();
+  const seed = await enrolTotpCredential(userId);
+  const verified = await application.fetch(new Request(host + "/api/admin/auth/mfa/verify", {
+    method: "POST",
+    headers: { Cookie: cookie, Origin: host, "Content-Type": "application/json",
+      "CF-Connecting-IP": testerIp, "X-CSRF-Token": csrf },
+    body: JSON.stringify({ code: await totpCodeAt(seed, totpStepAt(clock)) }),
+  }), build);
+  expect(verified.status).toBe(200);
+  expect(await (await session()).json()).toMatchObject({ userId, role: "global_admin" });
   expect((await review("invalid")).status).toBe(400)
   const report=await review(csrf)
   expect(report.status).toBe(200)
-  expect(await report.json()).toMatchObject({build:true,members:expect.arrayContaining([expect.objectContaining({id:userId,failed:1})])})
-  const { readStaffPageSession } = await import("../src/security/admin-access.ts");
+  expect(await report.json()).toMatchObject({build:false,members:expect.arrayContaining([expect.objectContaining({id:userId,failed:1})])})
   expect((await readStaffPageSession(database, cookie, clock, build))?.status).toBe("authenticated");
   expect((await session({ ...build, verifiedPilotAccess: false })).status).toBe(403);
-  for (const config of [
-    { ...build, STAGING_BUILD_STAFF_LOGIN: "false" },
-    { ...build, PAYMENT_PROVIDER: "disabled" },
-  ]) {
-    expect((await session(config)).status).toBe(403);
-    expect((await readStaffPageSession(database, cookie, clock, config))?.status).toBe("assurance-required");
-  }
-  const normal = await login(staffPassword, { ...build, STAGING_BUILD_STAFF_LOGIN: "false" });
-  expect(await normal.json()).toEqual({ redirectTo: "/admin/mfa/verify" });
 }, 30_000);

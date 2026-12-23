@@ -244,12 +244,7 @@ export function StaffSecurity({ request, exams, back, profile }: Props) {
                 </select>
               </label>
             </div>
-            {data.build && (
-              <p>
-                Staging accepts Cloudflare Access and a password. Authenticator
-                enrolment is tracked separately.
-              </p>
-            )}
+            <p>Staff must verify their authenticator after password sign-in.</p>
             <div className="qb-nav">
               {(["Access review", "Audit history"] as const).map((v) => (
                 <button
