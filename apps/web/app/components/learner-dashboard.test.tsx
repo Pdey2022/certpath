@@ -319,6 +319,10 @@ test("adaptive workspace uses the console menu and hides keys until report revie
   const {default: Adaptive} = await import("../routes/learner-adaptive");
   const requests: string[] = [];
   globalThis.fetch = async (input,init) => {
+    if (String(input).endsWith("/devices")) return jsonResponse({
+      mine:true,fresh:true,lease:"active",until:Date.now()+1200000,
+      devices:[{id:"current",label:"Browser",current:true,owner:true,registered:1,last:1}],
+    });
     if (String(input).endsWith("/scopes")) return jsonResponse({items:[{
       certificationId:"c", certificationName:"Test course", examVersionId:"v",
       versionKey:"v1", examVersionTitle:"Test version", domains:[],

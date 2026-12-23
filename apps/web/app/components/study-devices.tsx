@@ -3,11 +3,7 @@ import type {StudyDeviceCommand,StudyDeviceState} from "@certpath/contracts";
 import {deviceAction,deviceStatus,LearnerPracticeApiError} from "../lib/learner-practice-api";
 
 const time=(stamp:number)=>new Date(stamp).toLocaleString("en-GB",{dateStyle:"medium",timeStyle:"short"});
-function announce(){
- if(typeof BroadcastChannel==="undefined")return;
- const channel=new BroadcastChannel("certpath-study");
- channel.postMessage("refresh");channel.close();
-}
+
 
 export default function StudyDevices({children}:{children?:ReactNode}){
  const study=children!==undefined;
@@ -15,6 +11,7 @@ export default function StudyDevices({children}:{children?:ReactNode}){
  const [error,setError]=useState("");
  const [busy,setBusy]=useState(false);
  const [confirm,setConfirm]=useState<StudyDeviceCommand>();
+ const channelRef=useRef<BroadcastChannel|null>(null);
  const sequence=useRef(0);
  const pending=useRef(false);
  const state=useRef<StudyDeviceState|undefined>(undefined);
@@ -42,7 +39,7 @@ export default function StudyDevices({children}:{children?:ReactNode}){
    try{
      const updated=await deviceAction(command);
      apply(updated);
-     if(!background){touched.current=Date.now();announce()}
+     if(!background){touched.current=Date.now();channelRef.current?.postMessage("refresh")}
    }catch(e){
      const code=e instanceof LearnerPracticeApiError?e.code:"";
      if(!background || code==="study_elsewhere" || code==="devices_changed"){
@@ -59,6 +56,7 @@ export default function StudyDevices({children}:{children?:ReactNode}){
    const channel=typeof BroadcastChannel!=="undefined"?new BroadcastChannel("certpath-study"):null;
    const activity=()=>{touched.current=Date.now()};
    const check=()=>{if(document.visibilityState!=="hidden")void refresh()};
+   channelRef.current=channel;
    if(channel)channel.onmessage=check;
    window.addEventListener("certpath-study-check",check);
    document.addEventListener("visibilitychange",check);
@@ -73,7 +71,7 @@ export default function StudyDevices({children}:{children?:ReactNode}){
      else void refresh();
    },study?45000:120000);
    return ()=>{
-     sequence.current++;channel?.close();clearInterval(timer);
+     sequence.current++;channelRef.current=null;channel?.close();clearInterval(timer);
      window.removeEventListener("certpath-study-check",check);
      document.removeEventListener("visibilitychange",check);
      window.removeEventListener("online",check);

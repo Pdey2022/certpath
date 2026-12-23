@@ -333,8 +333,8 @@ test("study devices require confirmation before a transfer and keep content hidd
  const writes:unknown[]=[];
  globalThis.fetch=async(input,init)=>{
    if(String(input).endsWith("/csrf"))return jsonResponse({csrfToken:"v1."+"A".repeat(43)});
-   const moved=init?.method==="POST";
-   if(moved)writes.push(JSON.parse(String(init?.body)));
+   if(init?.method==="POST")writes.push(JSON.parse(String(init?.body)));
+   const moved=writes.length>0;
    return jsonResponse({mine:moved,fresh:true,lease:moved?"next":"first",until:Date.now()+1200000,
      devices:[{id:"laptop",label:"Firefox",registered:1,last:1,current:moved,owner:true}]});
  };
