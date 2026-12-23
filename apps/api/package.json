@@ -22,7 +22,7 @@
     "@certpath/contracts": "0.0.0",
     "@noble/hashes": "2.0.1",
     "csv-parse": "7.0.3",
-    "hono": "4.13.28"
+    "hono": "4.13.17"
   },
   "devDependencies": {
     "@aws-sdk/credential-provider-node": "3.972.97",
