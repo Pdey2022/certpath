@@ -69,17 +69,7 @@ test("CISSP admission is atomic and pausing preserves existing accounts",async()
   const {env,db}=setup();
   const add=(n:number)=>enrol(env,String(n),n+"@example.test","v1",Date.now());
   const first=await add(0);
-  const toggle=(paused:boolean,revision:number,token=digest(99))=>
-    brake(store,token,"owner",{allowedMethods:["totp"],maxAgeMs:60000},now,paused,revision);
-  assert.equal(await toggle(true,0,digest(0)),false);
-  assert.ok(await toggle(true,0));
-  assert.equal(await intake(store),false);
-  assert.equal(await claim(0),false);
-  await assert.rejects(add(1));
-  assert.ok(await access(store,digest(0),now));
-  assert.equal(await toggle(false,0),false);
-  assert.ok(await toggle(false,1));
-  assert.ok(await intake(store));
+
   assert.ok(first);
   await assert.rejects(enrol(env,"other","0@EXAMPLE.TEST","v1",Date.now()));
   assert.equal(await enrol(env,"0","changed@example.test","v1",Date.now()),null);
@@ -235,6 +225,17 @@ test("coupons enforce global staff, expiry, access conflicts, one claim and capa
   };
   const claim=(i:number,t=now)=>redeem(store,digest(i)," founding100 ",t);
   const first=await add(0);
+  const toggle=(paused:boolean,revision:number,token=digest(99))=>
+    brake(store,token,"owner",{allowedMethods:["totp"],maxAgeMs:60000},now,paused,revision);
+  assert.equal(await toggle(true,0,digest(0)),false);
+  assert.ok(await toggle(true,0));
+  assert.equal(await intake(store),false);
+  assert.equal(await claim(0),false);
+  await assert.rejects(add(1));
+  assert.ok(await access(store,digest(0),now));
+  assert.equal(await toggle(false,0),false);
+  assert.ok(await toggle(false,1));
+  assert.ok(await intake(store));
   const snapshot=async(t:number)=>{
     const member=await access(store,digest(0),t);
     assert.ok(member);
