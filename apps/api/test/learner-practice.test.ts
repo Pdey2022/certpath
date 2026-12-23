@@ -1880,6 +1880,59 @@ it("serialises competing study claims, rejects stale transfers and enforces two 
  expect((await act(c,{action:"claim"})).status).toBe(200);
 });
 
+it("keeps both browser slots occupied after release and rejects a third browser without changing ownership", async () => {
+  const { studyDevice } = await import("../src/security/study-lease.ts");
+  const scope = await createContentScope(database);
+  const { userId } = await createLearner(scope.certificationId);
+  const now = Date.now();
+  const csrfSecret = new TextEncoder().encode(secret);
+  async function browser(agent: string) {
+    const { tokenDigest } = await createTestSessionCredentials(database, userId, {
+      now, expiresAt: now + 3_600_000,
+    });
+    const jar = {
+      agent, cookies: null as string | null,
+      set(value: string) { jar.cookies = value.split(";")[0]!; },
+    };
+    return {
+      jar,
+      run: (command: Parameters<typeof studyDevice>[3]) =>
+        studyDevice(database, { userId, tokenDigest, csrfSecret }, jar, command, now),
+    };
+  }
+  const first = await browser("Edge on Windows");
+  const second = await browser("Firefox on Windows");
+  const third = await browser("Chrome on Windows");
+  const initial = await first.run({ action: "claim" });
+  if (!initial.ok || !initial.data.lease) throw Error("First registration failed");
+  const active = await second.run({ action: "transfer", lease: initial.data.lease });
+  if (!active.ok || !active.data.lease) throw Error("Second registration failed");
+  expect(active.data.devices).toHaveLength(2);
+  const lease = active.data.lease;
+  const full = { ok: false, error: "device_limit" };
+  expect(await third.run({ action: "transfer", lease })).toEqual(full);
+  expect(await third.run({ action: "read" })).toMatchObject({ ok: false });
+  expect(await second.run({ action: "read" })).toEqual(active);
+  expect((await second.run({ action: "release", lease })).ok).toBe(true);
+  for (const action of ["claim", "study"] as const) {
+    expect(await third.run({ action })).toEqual(full);
+  }
+  expect(third.jar.cookies).toBeNull();
+  const idle = await second.run({ action: "status" });
+  expect(idle).toMatchObject({ ok: true, data: { lease: null, mine: false } });
+  if (!idle.ok) throw Error("Device status unavailable");
+  expect(idle.data.devices.map(d => d.id)).toEqual(active.data.devices.map(d => d.id));
+  const device = idle.data.devices.find(d => !d.current)!.id;
+  expect((await second.run({ action: "remove", device })).ok).toBe(true);
+  const admitted = await third.run({ action: "claim" });
+  expect(admitted).toMatchObject({ ok: true, data: { mine: true } });
+  expect(third.jar.cookies).toBeTruthy();
+  if (!admitted.ok) throw Error("Replacement registration failed");
+  expect(admitted.data.devices).toHaveLength(2);
+  expect(admitted.data.devices.map(d => d.id)).not.toContain(device);
+  expect((await first.run({ action: "read" })).ok).toBe(false);
+});
+
 it("requires recent authentication for new browsers and renews only at the bounded interval",async()=>{
  const {studyDevice,studyGuard,leasedDatabase}=await import("../src/security/study-lease.ts");
  const scope=await createContentScope(database);
