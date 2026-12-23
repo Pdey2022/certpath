@@ -1,0 +1,11 @@
+# Phase 11B — isolated CISSP identity entry point
+
+The beta Worker is unbound. No production resources or public sign-up are enabled. Never attach this handler to the marketing or staging Worker.
+
+## Provisioning checklist
+
+- After approval create a dedicated beta Worker at app.certpath.uk with workers.dev and previews disabled. Bind BETA_DB to a fresh restricted database. Apply shared migrations in order followed by db/beta/0001_identity.sql. Never seed staging data. Verify the database ID before deployment.
+- Use a dedicated Cognito pool with a public authorisation-code client, PKCE, exact callback https://app.certpath.uk/identity/callback, verified email sign-up and recovery, Google federation and no automatic account linking. Configure sender authentication, provider abuse controls and sign-up restrictions. Test recovery and session revocation. The application switch controls CertPath membership only. Pause provider sign-ups separately to prevent orphan identities.
+- Set BETA_ISSUER, BETA_DOMAIN (regional Cognito domain), BETA_CLIENT, TURNSTILE_SITE and BETA_POLICY (approved combined document version). Store TURNSTILE_SECRET and a dedicated random BETA_EMAIL_KEY of at least 32 bytes as secrets. Preserve the email key across releases. Rotation requires migration. Bind BETA_LIMIT to a rate limiter, initially 10 requests per minute per route and IP.
+- Publish and verify /terms and /privacy on certpath.uk before enabling. Configure Turnstile for app.certpath.uk. Review logging for query strings and cookies. Use BETA_ENABLED=true for login and BETA_REGISTRATION=open for admission only after separate approval. Any other registration value pauses new memberships. The 25-member ceiling is enforced in SQLite. Existing learners use the same provider identity. Refer changed emails and duplicate providers to verified support.
+- Before launch exercise email delivery, verification, Google, recovery, duplicate sign-up, suspension, logout and capacity on an isolated test deployment. Confirm policy and cap changes during login. Account landing only, no learning entitlement. Connect the learner app and promotion separately. Sign-out revokes the local session. Provider session lifecycle and recovery revocation require integration testing.
