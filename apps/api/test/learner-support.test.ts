@@ -1616,3 +1616,53 @@ it("blocks email link issue and redemption during a hold without recording a fal
   expect(await redeemEmailSignInToken(database,link!.token,clock+1)).toBeNull();
   expect(await auditRows(invited.userId)).toBe(before);
 });
+
+it("audits operational alerts and excludes staff, private note text and superseded follow-ups",async()=>{
+  const {createContentScope}=await import("./content-fixtures.ts");
+  const {grantTestLearnerAccess}=await import("./factories.ts");
+  const {certificationId}=await createContentScope(database);
+  const key=crypto.randomUUID();
+  const a=await createLedger({email:key+"@example.test"});
+  const b=await createLedger({email:key+"+alias@example.test"});
+  const admin=await staffActor("global_admin"), manager=await staffActor("manager");
+  const path="/admin/commerce/alerts";
+  const read=(actor=admin,body:object={days:30,page:1})=>adminRequest("POST",path,{cookie:actor.cookie,token:actor.token,body});
+  expect((await read(manager)).status).toBe(403);
+  expect((await read(admin,{days:30,page:0})).status).toBe(400);
+  expect((await adminRequest("POST",path,{cookie:admin.cookie,body:{days:30,page:1}})).status).toBe(400);
+  const day=86400000;
+  const baseline=await (await read()).json() as import("@certpath/contracts").AlertReport;
+  for(const [start,end] of [[-20,1],[1,12]] as const)
+    await grantTestLearnerAccess(database,a.userId,certificationId,{startsAt:clock+start*day,expiresAt:clock+end*day});
+  await grantTestLearnerAccess(database,b.userId,certificationId,{startsAt:clock-day,expiresAt:clock+day});
+  for(const userId of [admin.userId,a.userId])for(let i=0;i<5;i++)
+    await createTestSessionCredentials(database,userId,{now:clock-i,expiresAt:clock+day});
+  const addNote=async(previous:string|null,status:string)=>adminRequest("POST","/admin/learners/"+a.userId+"/case",{
+    cookie:admin.cookie,token:admin.token,body:{action:"note",previous,note:{
+      text:"Private operator comment",category:"billing",priority:"urgent",status,followUp:"2020-01-01"
+    }},
+  });
+  expect((await addNote(null,"open")).status).toBe(200);
+  const response=await read();
+  expect(response.status).toBe(200);
+  expect(response.headers.get("cache-control")).toContain("no-store");
+  const data=await response.json() as import("@certpath/contracts").AlertReport;
+  expect(data.active).toBe(baseline.active+2);
+  expect(data.subscriptions).toHaveLength(baseline.subscriptions.length+1);
+  expect(data.subscriptions).toContainEqual(expect.objectContaining({feature:"standard",students:2,due:1}));
+  expect(data.rows.some(x=>x.userId===admin.userId)).toBe(false);
+  const ids=(kind:string)=>data.rows.filter(x=>x.kind===kind && [a.userId,b.userId].includes(x.userId)).map(x=>x.userId);
+  expect(ids("expiry")).toEqual([b.userId]);
+  expect(ids("inactive")).toEqual([a.userId]);
+  expect(ids("sessions")).toEqual([a.userId]);
+  expect(ids("duplicate").sort()).toEqual([a.userId,b.userId].sort());
+  expect(ids("followUp")).toEqual([a.userId]);
+  expect(JSON.stringify(data)).not.toContain(key);
+  expect(JSON.stringify(data)).not.toContain("Private operator");
+  const entry=await database.prepare("SELECT operation_id AS op FROM audit_events WHERE subject_id=? AND action='student_note'").bind(a.userId).first<{op:string}>();
+  expect((await addNote(entry!.op,"resolved")).status).toBe(200);
+  const after=await (await read(admin,{days:7,page:1,kind:"followUp"})).json() as import("@certpath/contracts").AlertReport;
+  expect(after.rows.some(x=>x.userId===a.userId)).toBe(false);
+  expect(after.rows.every(x=>x.kind==="followUp")).toBe(true);
+  expect(await database.prepare("SELECT count(*) AS n FROM audit_events WHERE actor_user_id=? AND subject_id='Alerts'").bind(admin.userId).first()).toMatchObject({n:3});
+});

@@ -1,3 +1,5 @@
+import {alertQuerySchema} from "@certpath/contracts";
+import {studentAlerts} from "./student-alerts.ts";
 import {staffSecuritySchema} from "@certpath/contracts"
 import {staffSecurity} from "./staff-security.ts"
 import {lifecycleSchema} from "@certpath/contracts"
@@ -280,6 +282,20 @@ export function createAdminCommerceApi(now: () => number = Date.now) {
     }
     context.set("configuration", configuration);
     await next();
+  });
+
+  api.post("/alerts",async context=>{
+    const time=now();
+    const admin=await requireAdmin(context,"commerce.read",time);
+    if("response" in admin)return admin.response;
+    const audit=await requireAdmin(context,"audit.read",time);
+    if("response" in audit)return audit.response;
+    const denied=await mutationProtection(context,admin.requester);
+    if(denied)return denied;
+    const parsed=await readJsonBody(context,alertQuerySchema);
+    if("response" in parsed)return parsed.response;
+    const data=await studentAlerts(context.env.DB,parsed.value,time,admin.requester,context.get("configuration").policy);
+    return data ? context.json(data) : errorResponse(context,403,"forbidden");
   });
 
   api.post("/tools", async (context) => {

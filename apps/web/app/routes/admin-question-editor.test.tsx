@@ -1670,3 +1670,32 @@ test("account tools compare an order without changing the selected learner and k
   assert.ok(JSON.stringify(writes).includes('"previous":"case:test"'));
   assert.ok(JSON.stringify(writes).includes('"status":"resolved"'));
 });
+
+test("operational alerts filter independently of the reporting period and verify the selected student",async()=>{
+  const {default:Alerts}=await import("../components/student-alerts");
+  const queries:object[]=[];
+  const request=async(path:string,body?:object)=>{
+    if(path==="/learners/lookup"){
+      assert.deepEqual(body,{userId:"selected"});
+      return {items:[{userId:"wrong",maskedContact:null,contactKind:null,emailVerified:null,
+        createdAt:1,lastActivityAt:null,memberships:[],membershipsTruncated:false,
+        accountStatus:"active",attemptCounts:{practice:0,mock:0}}]};
+    }
+    assert.equal(path,"/commerce/alerts");
+    queries.push(body!);
+    return {asOf:1000,since:0,active:2,studied:1,attempts:3,finished:2,
+      totals:[{kind:"expiry",n:1}],subscriptions:[],
+      rows:[{kind:"expiry",userId:"selected",title:"s***@e***.test",detail:"CISSP · standard",at:2000}],
+      cash:[{provider:"stripe-test",currency:"USD",sales:5900,refunds:1200}]};
+  };
+  render(createElement(Alerts,{request,renderStudent:()=>"Unexpected profile"}));
+  await screen.findByText("USD 47.00");
+  fireEvent.click(screen.getByRole("button",{name:/Expiring soon/}));
+  await screen.findByText("USD 47.00");
+  fireEvent.change(screen.getByLabelText("Reporting period"),{target:{value:"7"}});
+  await screen.findByText("USD 47.00");
+  assert.deepEqual(queries.at(-1),{days:7,page:1,kind:"expiry"});
+  fireEvent.click(screen.getByText("Review student"));
+  await screen.findByText(/Could not verify the selected student/);
+  assert.equal(screen.queryByText("Unexpected profile"),null);
+});

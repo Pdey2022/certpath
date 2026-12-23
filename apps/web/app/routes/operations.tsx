@@ -1,3 +1,4 @@
+import StudentAlerts from "../components/student-alerts";
 import StudentCase from "../components/student-case";
 import StudentProfile from "../components/student-profile";
 import StudentDirectory from "../components/student-directory";
@@ -81,12 +82,12 @@ function failure(error: unknown) {
   return "The service could not confirm this request. Refresh before retrying.";
 }
 
-function Students({ order, staff }: { order: string; staff: Staff }) {
+function Students({ order, staff, initial, close }: { order: string; staff: Staff; initial?:MaskedLearnerRecord; close?:()=>void }) {
   const [term, setTerm] = useState(order);
   const [kind, setKind] = useState(order ? "checkoutId" : "email");
   const [caseOpen,setCaseOpen]=useState(false);
   const [revision,setRevision]=useState(0);
-  const [student, setStudent] = useState<MaskedLearnerRecord>();
+  const [student, setStudent] = useState<MaskedLearnerRecord|undefined>(initial);
   const [history, setHistory] = useState<History>();
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState("");
@@ -132,7 +133,7 @@ function Students({ order, staff }: { order: string; staff: Staff }) {
   const path = "/learners/" + encodeURIComponent(student?.userId ?? "");
   return (
     <>
-      {!order && staff.role === "global_admin" ? (
+      {initial ? null : !order && staff.role === "global_admin" ? (
         <StudentDirectory request={request} open={find} busy={busy} hidden={!!student} />
       ) : <form onSubmit={lookup} className="card">
         <h2>Find a student</h2>
@@ -179,8 +180,8 @@ function Students({ order, staff }: { order: string; staff: Staff }) {
       <p role="status">{busy ? "Checking…" : notice}</p>
       {student && (
         <section className="card">
-          {!order && (
-            <button className="button-secondary" onClick={clear}>
+          {!order && !initial && (
+            <button className="button-secondary" onClick={close??clear}>
               Return to search
             </button>
           )}
@@ -215,7 +216,7 @@ function Students({ order, staff }: { order: string; staff: Staff }) {
             <button
               className="button-secondary"
               disabled={busy}
-              onClick={clear}
+              onClick={close??clear}
             >
               Close record
             </button>
@@ -334,7 +335,7 @@ function Commerce({
   }, [page, filter]);
   if (error) return <p role="alert">{error}</p>;
   if (!data) return <p role="status">Loading account and order data…</p>;
-  if (section === "Overview") return <Overview data={data} open={open} />;
+  if (section === "Overview") return <><Link to="/admin/reports">Review operational alerts and reports</Link><Overview data={data} open={open} /></>;
   return (
     <>
       <p>
@@ -645,6 +646,9 @@ export default function Operations({ children }: { children?: React.ReactNode } 
                   {pathname.includes("payments") ? "payments" : "overview"}
                 </button>
               )}
+              {section==="Reports" && commercial && staff.capabilities.includes("audit.read") &&
+                <StudentAlerts request={request} renderStudent={(record,close)=>
+                  <Students key={record.userId} staff={staff} order="" initial={record} close={close}/>}/>}
               {section === "Exam management" ? <ExamManagement /> : section === "Question bank" ? children : section === "Learning" ? <Learning request={request} /> : section === "Students" ? (
                 <Students key={order} order={order} staff={staff} />
               ) : section === "Staff" ? <StaffDirectory request={request} /> :
