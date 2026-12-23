@@ -41,7 +41,7 @@ function setup(published=true) {
       withSession(){return this;},
       prepare(sql:string) {
         const stmt=db.prepare(sql);
-        return {bind(...args:SQLInputValue[]) {
+        return {first:()=>stmt.get(),bind(...args:SQLInputValue[]) {
           return {first:()=>stmt.get(...args),all:()=>({results:stmt.all(...args)}),run:()=>({meta:stmt.run(...args)})};
         }};
       },
