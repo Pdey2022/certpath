@@ -15,6 +15,7 @@
     "packages/*"
   ],
   "scripts": {
+    "check:beta": "node apps/api/scripts/beta-schema.mjs --check",
     "dev": "npm run dev --workspace @certpath/web",
     "build:staging": "npm run build:staging --workspace @certpath/web",
     "build:site": "npm run build:site --workspace @certpath/web",
@@ -39,6 +40,6 @@
     "db:migrate:local": "npm run db:migrate:local --workspace @certpath/web",
     "benchmark:lambda:package": "npm run benchmark:lambda:package --workspace @certpath/api",
     "benchmark:lambda": "npm run benchmark:lambda --workspace @certpath/api",
-    "verify": "npm run check:isolation && npm run typecheck && npm test && npm run db:chain && npm run build && npm run build:beta --workspace @certpath/api"
+    "verify": "npm run check:isolation && npm run typecheck && npm test && npm run db:chain && npm run build && npm run build:beta --workspace @certpath/api && npm run check:beta"
   }
 }

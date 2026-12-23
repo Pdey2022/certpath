@@ -105,12 +105,15 @@ test("managed sign-in, challenge, signed callback, replay protection and logout"
     method:body?"POST":"GET",body
   });
   env.BETA_INSIGHTS="live";
+  env.BETA_GOOGLE="on";
   const post="method=google&policy=v1&cf-turnstile-response=test&measure=yes";
   const start=()=>request("/identity/start","",post);
   assert.equal((await betaRequest(start(),{...env,BETA_ENABLED:"false"},send)).status,503);
   assert.equal((await betaRequest(start(),{...env,BETA_LIMIT:{limit:async()=>({success:false})}},send)).status,429);
   assert.equal((await betaRequest(start(),env,async()=>Response.json({success:false}))).status,403);
   assert.equal((await betaRequest(request("/identity/start","",post.replace("v1","v0")),env,send)).status,403);
+  assert.equal((await betaRequest(start(),{...env,BETA_GOOGLE:"off"},send)).status,403);
+  assert.doesNotMatch(await (await betaRequest(request("/sign-in"),{...env,BETA_GOOGLE:"off"},send)).text(),/Continue with Google/);
   for(verified of [false,true]){
     const redirect=await betaRequest(start(),env,send);
     assert.equal(redirect.status,303);

@@ -1,0 +1,55 @@
+{
+  "name": "certpath-learner-beta",
+  "main": "beta-worker.mjs",
+  "compatibility_date": "2026-11-10",
+  "workers_dev": false,
+  "preview_urls": false,
+  "no_bundle": true,
+  "vars": {
+    "BETA_ENABLED": "false",
+    "BETA_STANDARD_ENABLED": "false",
+    "BETA_REGISTRATION": "closed",
+    "BETA_REDEMPTION": "closed",
+    "BETA_INSIGHTS": "off",
+    "BETA_GOOGLE": "off",
+    "BETA_POLICY": "pending",
+    "BETA_ISSUER": "https://cognito-idp.eu-north-1.amazonaws.com/eu-north-1_rJ1LuSm3p",
+    "BETA_DOMAIN": "https://eu-north-1rj1lusm3p.auth.eu-north-1.amazoncognito.com",
+    "BETA_CLIENT": "38o3r2bp3kavlumsk9b0k4a1t6",
+    "TURNSTILE_SITE": "0x4AAAAAAG-1CEqnMYTnelPz"
+  },
+  "d1_databases": [
+    {
+      "binding": "BETA_DB",
+      "database_name": "certpath-learner-beta",
+      "database_id": "148791e9-2932-4dad-80c9-1f895fda715b",
+      "migrations_dir": "beta-schema"
+    }
+  ],
+  "ratelimits": [
+    {
+      "name": "BETA_LIMIT",
+      "namespace_id": "117210",
+      "simple": {
+        "limit": 10,
+        "period": 60
+      }
+    },
+    {
+      "name": "BETA_ALERT_LIMIT",
+      "namespace_id": "117211",
+      "simple": {
+        "limit": 1,
+        "period": 60
+      }
+    },
+    {
+      "name": "BETA_STUDY_LIMIT",
+      "namespace_id": "117212",
+      "simple": {
+        "limit": 120,
+        "period": 60
+      }
+    }
+  ]
+}
