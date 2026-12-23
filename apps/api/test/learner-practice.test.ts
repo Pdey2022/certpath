@@ -1558,16 +1558,21 @@ describe("protected learner practice Worker/D1 boundary", () => {
       basis: { mocks: 2, questions: 20 },
     };
     expect(await dashboard()).toMatchObject({ ...ready, proPrompt: false });
+    // Content fixtures use a fixed clock. Match the dashboard's live clock for this staff action.
+    const now = Date.now();
+    const { tokenDigest } = await createTestSessionCredentials(database, scope.userId, {
+      now, mfaMethod: "totp",
+    });
     const enabled = await recordProEnablement(database, {
-      actor: { tokenDigest: scope.tokenDigest, userId: scope.userId },
+      actor: { tokenDigest, userId: scope.userId },
       certificationId: scope.certificationId,
       mutation: {
         enabled: true, reason: "Synthetic readiness test",
-        operationId: `fixture-enablement:${crypto.randomUUID()}`, now: Date.now(),
+        operationId: `fixture-enablement:${crypto.randomUUID()}`, now,
       },
       policy: contentMfaPolicy,
     });
-    expect(enabled.ok).toBe(true);
+    expect(enabled).toMatchObject({ ok: true });
     // Existing Standard access lasts only an hour.
     expect(await dashboard()).toMatchObject({ ...ready, proPrompt: false });
     await replaceGrantExpiry(database, learner.userId, Date.now() + 180 * 86_400_000, scope.certificationId);
