@@ -1,3 +1,5 @@
+import { access, dashboard, membership, save, study } from "./beta-membership.ts";
+import { samples } from "./beta-samples.ts";
 import { changeCampaign, campaignReport, redeem } from "./promotions.ts";
 import assert from "node:assert/strict";
 import test from "node:test";
@@ -15,6 +17,7 @@ function setup() {
   }
   db.exec(readFileSync(new URL("beta/0001_identity.sql",root),"utf8"));
   db.exec(readFileSync(new URL("beta/0002_promotions.sql",root),"utf8"));
+  db.exec(readFileSync(new URL("beta/0003_membership.sql",root),"utf8"));
   const env: BetaEnv = {
     BETA_DB: {
       prepare(sql:string) {
@@ -98,6 +101,12 @@ test("managed sign-in, challenge, signed callback, replay protection and logout"
     if(!verified) continue;
     const session=result.headers.getSetCookie().find(s=>s.startsWith("__Host-certpath_session="))!.split(";")[0];
     assert.equal((await betaRequest(request("/account",session),env)).status,200);
+    const pathSample="/sample/practice";
+    assert.equal((await betaRequest(request(pathSample),env)).status,403);
+    assert.equal((await betaRequest(request(pathSample,session),env)).status,200);
+    assert.equal((await betaRequest(request(pathSample,session,"position=1"),env)).status,403);
+    assert.equal((await betaRequest(request(pathSample,session,"position=1&choice=0"),env)).status,303);
+    assert.equal((await betaRequest(request(pathSample,session,"position=1&choice=1"),env)).status,409);
     assert.equal((await betaRequest(request("/logout",session,"logout"),env)).status,303);
     assert.equal((await betaRequest(request("/account",session),env)).status,403);
   }
@@ -131,6 +140,14 @@ test("coupons enforce global staff, expiry, access conflicts, one claim and capa
   };
   const claim=(i:number,t=now)=>redeem(store,digest(i)," founding100 ",t);
   const first=await add(0);
+  const snapshot=async(t:number)=>{
+    const member=await access(store,digest(0),t);
+    assert.ok(member);
+    return member;
+  };
+  const free=await snapshot(now);
+  assert.equal(free.until,null);
+  assert.ok(await save(store,digest(0),free,"practice",1,0,now));
   assert.equal(await claim(0,now+45*day),false);
   assert.equal(await edit("pause",1),true);
   assert.equal(await claim(0),false);
@@ -139,6 +156,17 @@ test("coupons enforce global staff, expiry, access conflicts, one claim and capa
   assert.equal(await claim(0),true);
   assert.equal(await claim(0,now+31*day),false);
   assert.equal(db.prepare("SELECT expires_at FROM learner_access_grants WHERE user_id=? AND feature='standard' AND source='grant'").get(first)?.expires_at,now+30*day);
+  assert.match(membership(await snapshot(now),now),/30 days/);
+  assert.match(membership(await snapshot(now+23*day),now+23*day),/Ending soon/);
+  const ended=await snapshot(now+30*day);
+  assert.equal(ended.until,null);
+  assert.match(await dashboard(store,ended,now+30*day),/1 of 25 answered/);
+  assert.match(membership(ended,now+30*day),/Free/);
+  db.prepare("INSERT INTO learner_access_grants(id,user_id,certification_id,feature,starts_at,expires_at,created_at,source) VALUES ('renewal',?,'exam','standard',?,?,?,'purchase')")
+    .run(first,now+30*day,now+55*day,now);
+  const upgraded=await snapshot(now+30*day);
+  assert.equal(upgraded.until,now+55*day);
+  assert.match(await dashboard(store,upgraded,now+30*day),/1 of 25 answered/);
   const paid=await add(1);
   db.prepare("INSERT INTO learner_access_grants(id,user_id,certification_id,feature,starts_at,expires_at,created_at,source) VALUES ('paid',?,'exam','standard',?,?,?,'purchase')")
     .run(paid,now,now+day,now);
@@ -160,7 +188,36 @@ test("coupons enforce global staff, expiry, access conflicts, one claim and capa
   const report=await campaignReport(store,now+2*day);
   assert.equal(report.history.length,26);
   assert.equal(report.campaigns.length,2);
-  assert.equal(db.prepare("SELECT count(*) n FROM learner_access_grants WHERE revoked_at IS NULL").get()?.n,27);
+  assert.equal(db.prepare("SELECT count(*) n FROM learner_access_grants WHERE revoked_at IS NULL").get()?.n,28);
   assert.equal(db.prepare("SELECT count(*) n FROM audit_events WHERE subject_type='campaign'").get()?.n,6);
+  db.close();
+});
+
+test("free study saves exactly 25 practice and 10 mock answers without granting Standard",async()=>{
+  const {db,env}=setup(),now=Date.now(),digest="a".repeat(64);
+  const id=await enrol(env,"test","free@example.test","v1",now);
+  assert.ok(id);
+  db.prepare("INSERT INTO app_sessions(token_digest,user_id,created_at,expires_at) VALUES (?,?,?,?)")
+    .run(digest,id,now,now+10000);
+  const member=await access(env.BETA_DB,digest,now);
+  assert.ok(member);
+  assert.equal(new Set([...samples.practice,...samples.mock].map(q=>q[0])).size,35);
+  for(const mode of ["practice","mock"] as const){
+    const count=mode==="practice"?25:10;
+    assert.equal(samples[mode].length,count);
+    assert.equal(await save(env.BETA_DB,digest,member,mode,2,1,now),false);
+    for(let i=1;i<=count;i++){
+      const html=await study(env.BETA_DB,id,mode);
+      assert.equal(html.includes("Answer:"),mode==="practice" && i>1);
+      assert.ok(await save(env.BETA_DB,digest,member,mode,i,i%4,now));
+      assert.equal(await save(env.BETA_DB,digest,member,mode,i,0,now),false);
+    }
+    const review=await study(env.BETA_DB,id,mode);
+    assert.equal(review.split("Answer:").length-1,count);
+    assert.ok(!review.includes("Save answer"));
+    assert.equal(await save(env.BETA_DB,digest,member,mode,count+1,0,now),false);
+  }
+  assert.equal(db.prepare("SELECT count(*) n FROM learner_access_grants").get()?.n,0);
+  assert.ok(!await access(env.BETA_DB,digest,now+10000));
   db.close();
 });
