@@ -1,3 +1,4 @@
+import { recordProEnablement } from "../src/security/pro-enablement.ts";
 import { selectAdaptive } from "../src/adaptive.ts";
 import { env } from "cloudflare:workers";
 import { describe, expect, it, vi } from "vitest";
@@ -1514,6 +1515,69 @@ describe("protected learner practice Worker/D1 boundary", () => {
     // Reading the dashboard must not add evidence of its own.
     expect(await snapshotCount()).toMatchObject({ count: 1 });
   });
+
+  it("separates high mock scores, promotion and the remaining Standard term", async () => {
+    const scope = await createContentScope(database);
+    // Even a perfect first mock covers less than 75% of this bank.
+    await publishTimedMockQuestions(scope, 14);
+    const learner = await createLearner(scope.certificationId);
+    const dashboard = async () => {
+      const response = await request(learner, "/dashboard");
+      expect(response.status).toBe(200);
+      return (await response.json()).groups[0].readiness;
+    };
+    const complete = async (correct: number) => {
+      const { body: { attempt } } = await createTimedMock(learner, scope);
+      const path = `/mocks/${attempt.id}`;
+      let expectedVersion = attempt.version;
+      for (let position = 0; position < 10; position++) {
+        const answer = await request(learner, path + "/answers", {
+          method: "POST",
+          body: {
+            expectedVersion, position, requestId: crypto.randomUUID(),
+            selectedOptionKey: position < correct ? "A" : "B",
+          },
+        });
+        expect(answer.status).toBe(200);
+        expectedVersion = (await answer.json()).attempt.version;
+      }
+      const result = await request(learner, path + "/submit", {
+        method: "POST",
+        body: { expectedVersion, requestId: crypto.randomUUID() },
+      });
+      expect(result.status).toBe(200);
+    };
+    await complete(8);
+    expect(await dashboard()).toMatchObject({
+      score: 80, band: "ready", isReady: false, proPrompt: false,
+      basis: { mocks: 1, questions: 10 },
+    });
+    await complete(10);
+    const ready = {
+      score: 90, band: "ready", isReady: true, isCurrent: true,
+      basis: { mocks: 2, questions: 20 },
+    };
+    expect(await dashboard()).toMatchObject({ ...ready, proPrompt: false });
+    // Content fixtures use a fixed clock. Match the dashboard's live clock for this staff action.
+    const now = Date.now();
+    const { tokenDigest } = await createTestSessionCredentials(database, scope.userId, {
+      now, mfaMethod: "totp",
+    });
+    const enabled = await recordProEnablement(database, {
+      actor: { tokenDigest, userId: scope.userId },
+      certificationId: scope.certificationId,
+      mutation: {
+        enabled: true, reason: "Synthetic readiness test",
+        operationId: `fixture-enablement:${crypto.randomUUID()}`, now,
+      },
+      policy: contentMfaPolicy,
+    });
+    expect(enabled).toMatchObject({ ok: true });
+    // Existing Standard access lasts only an hour.
+    expect(await dashboard()).toMatchObject({ ...ready, proPrompt: false });
+    await replaceGrantExpiry(database, learner.userId, Date.now() + 180 * 86_400_000, scope.certificationId);
+    expect(await dashboard()).toMatchObject({ ...ready, proPrompt: true });
+  }, 30_000);
 
   it("never records readiness from practice alone", async () => {    const scope = await createContentScope(database);
     await publishQuestion(scope, `readiness-practice-${crypto.randomUUID()}`);
