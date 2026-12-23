@@ -43,8 +43,8 @@ function setup(published=true) {
       withSession(){return this;},
       prepare(sql:string) {
         const stmt=db.prepare(sql);
-        return {first:()=>stmt.get(),bind(...args:SQLInputValue[]) {
-          return {first:()=>stmt.get(...args),all:()=>({results:stmt.all(...args)}),run:()=>({meta:stmt.run(...args)})};
+        return {first:()=>stmt.get()??null,bind(...args:SQLInputValue[]) {
+          return {first:()=>stmt.get(...args)??null,all:()=>({results:stmt.all(...args)}),run:()=>({meta:stmt.run(...args)})};
         }};
       },
       async batch(statements:{run():unknown}[]) {
