@@ -6,7 +6,7 @@ import { sha256 } from "./cognito-learner-sandbox.ts";
 type Mode = keyof typeof samples;
 type Answer = {position:number;choice:number;correct:number};
 type Access = {user_id:string;until:number|null;promo:number|null;claimed:number};
-const member = `FROM app_sessions s JOIN users u ON u.id=s.user_id
+export const member = `FROM app_sessions s JOIN users u ON u.id=s.user_id
  JOIN beta_members b ON b.user_id=u.id WHERE s.token_digest=?1
  AND s.revoked_at IS NULL AND s.expires_at>?2 AND u.status='active'
  AND b.exam='CISSP' AND ${holdUntil("u.id")}<=?2
@@ -37,8 +37,8 @@ async function answers(db:SecurityDatabase,id:string,mode:Mode) {
     .bind(id,mode).all<Answer>()).results;
 }
 
-export async function dashboard(db:SecurityDatabase,a:Access,now:number) {
-  let html=membership(a,now)+"<h2>Free study</h2>";
+export async function dashboard(db:SecurityDatabase,a:Access,now:number,plan="") {
+  let html=membership(a,now)+plan+'<h2 id="free">Free study</h2>';
   for(const mode of ["practice","mock"] as const) {
     const rows=await answers(db,a.user_id,mode);
     const size=samples[mode].length;

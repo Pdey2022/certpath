@@ -1,3 +1,4 @@
+import { wizard, updatePlan, planCard } from "./beta-plan.ts";
 import {access,dashboard,save,study} from "./beta-membership.ts";
 import { redeem } from "./promotions.ts";
 // Dedicated entry point. Never mount on a staging or marketing router.
@@ -34,7 +35,7 @@ function reply(status: number, body: string, headers: Headers = new Headers()) {
 }
 
 function page(content: string) {
-  return reply(200, '<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>CertPath | CISSP beta</title><style>section,details,fieldset{border:1px solid #c7d9db;border-radius:12px;padding:1rem;margin:1rem 0}summary,a{color:#075962;font-weight:650;cursor:pointer}progress{width:100%;accent-color:#075962}legend{font-weight:650}body{margin:4vh auto;padding:1rem;max-width:32rem;font:18px/1.55 system-ui;color:#153148}button{display:block;background:#075962;color:white;padding:.8rem;border:none;border-radius:.5rem;margin:1rem 0;font:inherit;cursor:pointer}label{display:block;margin:1rem 0}</style><main><b>CertPath · CISSP</b>'+content+'</main></html>');
+  return reply(200, '<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>CertPath | CISSP beta</title><style>select,input[type=date],input[type=number]{display:block;width:100%;box-sizing:border-box;padding:.6rem;border:1px solid #678992;border-radius:.5rem;font:inherit;color:inherit;background:white}fieldset{min-width:0}li{margin-bottom:.6rem}section,details,fieldset{border:1px solid #c7d9db;border-radius:12px;padding:1rem;margin:1rem 0}summary,a{color:#075962;font-weight:650;cursor:pointer}progress{width:100%;accent-color:#075962}legend{font-weight:650}body{margin:4vh auto;padding:1rem;max-width:32rem;font:18px/1.55 system-ui;color:#153148}button{display:block;background:#075962;color:white;padding:.8rem;border:none;border-radius:.5rem;margin:1rem 0;font:inherit;cursor:pointer}label{display:block;margin:1rem 0}</style><main><b>CertPath · CISSP</b>'+content+'</main></html>');
 }
 
 const denied = () => reply(403, 'Unable to continue. <a href="/sign-in">Return to sign in</a>');
@@ -81,13 +82,26 @@ async function handle(req: Request, env: BetaEnv, send: typeof fetch) {
       '<script src="https://challenges.cloudflare.com/turnstile/v0/api.js" async defer></script><div class="cf-turnstile" data-action="identity" data-sitekey="'+env.TURNSTILE_SITE+'"></div><button name="method" value="email">Continue with email</button><button name="method" value="google">Continue with Google</button></form><p>Choose email to reset a forgotten password.</p>');
   }
   if (req.method === "POST" && req.headers.get("Origin") !== origin) return denied();
-  if ((path==="/account" && req.method==="GET") ||
+  const planning=(req.method==="GET" && path==="/plan") ||
+    (req.method==="POST" && ["/plan/preview","/plan/save","/plan/done"].includes(path));
+  if (planning || (path==="/account" && req.method==="GET") ||
       ((path==="/sample/practice" || path==="/sample/mock") && ["GET","POST"].includes(req.method))) {
     const token=opaqueCookieToken(cookie,hostCookie);
     if (!token) return denied();
     const digest=await sessionDigest(token);
     const learner=await access(db,digest,now);
     if (!learner) return denied();
+    if(planning){
+      if(req.method==="GET") return page(await wizard(db,learner.user_id,now));
+      const length=Number(req.headers.get("Content-Length"));
+      if(!(length>0 && length<=1024) ||
+        req.headers.get("Content-Type")?.split(";")[0]!=="application/x-www-form-urlencoded") return denied();
+      const result=await updatePlan(db,learner.user_id,digest,path,new URLSearchParams(await req.text()),Date.now());
+      if(typeof result==="string") return page(result);
+      if(result===null) return reply(400,'Check the future exam date, study hours and confidence levels. <a href="/plan">Review plan</a>');
+      if(!result) return reply(409,'Your plan or study day has changed. <a href="/account">Reload account</a>');
+      return reply(303,"",new Headers({Location:"/account"}));
+    }
     if(path!=="/account") {
       const mode=path==="/sample/mock"?"mock":"practice";
       if(req.method==="GET") return page(await study(db,learner.user_id,mode));
@@ -104,7 +118,7 @@ async function handle(req: Request, env: BetaEnv, send: typeof fetch) {
     }
     const offer=env.BETA_REDEMPTION==="open" && !learner.claimed && !learner.until ?
       '<form method="post" action="/redeem"><h2>30 days of CISSP Standard</h2><p>No card required. No automatic renewal.</p><label>Coupon code <input name="code" value="FOUNDING100" required maxlength="32"></label><button>Redeem free access</button></form>' : "";
-    return page(await dashboard(db,learner,now)+offer+'<form method="post" action="/logout"><button>Sign out</button></form>');
+    return page(await dashboard(db,learner,now,await planCard(db,learner.user_id,now))+offer+'<form method="post" action="/logout"><button>Sign out</button></form>');
   }
   if (path==="/redeem" && req.method==="POST") {
     const token=opaqueCookieToken(cookie,hostCookie);

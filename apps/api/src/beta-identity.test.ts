@@ -1,3 +1,4 @@
+import {schedule,topics} from "./beta-plan.ts";
 import { access, dashboard, membership, save, study } from "./beta-membership.ts";
 import { samples } from "./beta-samples.ts";
 import { changeCampaign, campaignReport, redeem } from "./promotions.ts";
@@ -18,6 +19,7 @@ function setup() {
   db.exec(readFileSync(new URL("beta/0001_identity.sql",root),"utf8"));
   db.exec(readFileSync(new URL("beta/0002_promotions.sql",root),"utf8"));
   db.exec(readFileSync(new URL("beta/0003_membership.sql",root),"utf8"));
+  db.exec(readFileSync(new URL("beta/0004_study_plan.sql",root),"utf8"));
   const env: BetaEnv = {
     BETA_DB: {
       prepare(sql:string) {
@@ -101,6 +103,29 @@ test("managed sign-in, challenge, signed callback, replay protection and logout"
     if(!verified) continue;
     const session=result.headers.getSetCookie().find(s=>s.startsWith("__Host-certpath_session="))!.split(";")[0];
     assert.equal((await betaRequest(request("/account",session),env)).status,200);
+    const plan="target=&revision=0&hours=5&experience=1&reminders=1&d0=3&d1=1&d2=3&d3=3&d4=3&d5=3&d6=3&d7=3";
+    const postPlan=(body:string,path="/plan/save")=>betaRequest(request(path,session,body),env);
+    assert.equal((await betaRequest(request("/plan"),env)).status,403);
+    assert.match(await (await betaRequest(request("/plan",session),env)).text(),/Step 1 of 2/);
+    assert.match(await (await postPlan(plan,"/plan/preview")).text(),/Asset Security/);
+    assert.equal(db.prepare("SELECT count(*) n FROM beta_plans").get()?.n,0);
+    for(const bad of ["hours=0","experience=3","target=2099-02-31","target=2000-01-01","d0=4"]){
+      const key=bad.split("=")[0];
+      assert.equal((await postPlan(plan.replace(new RegExp(key+"=[^&]*"),bad))).status,400);
+    }
+    const cross=request("/plan/save",session,plan);
+    cross.headers.set("Origin","https://example.test");
+    assert.equal((await betaRequest(cross,env)).status,403);
+    assert.equal((await postPlan(plan)).status,303);
+    assert.equal((await postPlan(plan)).status,409);
+    const account=async()=> (await betaRequest(request("/account",session),env)).text();
+    assert.match(await account(),/session is still open/);
+    const mark="day="+new Date().toISOString().slice(0,10)+"&revision=1";
+    assert.equal((await postPlan(mark,"/plan/done")).status,303);
+    assert.equal((await postPlan(mark,"/plan/done")).status,409);
+    assert.equal((await postPlan(plan.replace("revision=0","revision=1").replace("hours=5","hours=8"))).status,303);
+    assert.match(await account(),/8 hours per week/);
+    assert.match(await account(),/Study days completed · 1/);
     const pathSample="/sample/practice";
     assert.equal((await betaRequest(request(pathSample),env)).status,403);
     assert.equal((await betaRequest(request(pathSample,session),env)).status,200);
@@ -220,4 +245,17 @@ test("free study saves exactly 25 practice and 10 mock answers without granting 
   assert.equal(db.prepare("SELECT count(*) n FROM learner_access_grants").get()?.n,0);
   assert.ok(!await access(env.BETA_DB,digest,now+10000));
   db.close();
+});
+
+test("CISSP plan balances time, prioritises misses and stops before the exam",()=>{
+  const now=Date.parse("2026-12-23T12:00Z");
+  const plan={target:null,hours:5,experience:1,confidence:"22222222",reminders:0,anchor:"2026-12-23",revision:1};
+  assert.equal(topics.length,samples.practice.length);
+  const week=schedule(plan,now,[{position:14,correct:0}]);
+  assert.equal(week.length,7);
+  assert.equal(week[0].topic,3);
+  assert.equal(week.reduce((sum,r)=>sum+r.minutes,0),300);
+  assert.equal(schedule({...plan,target:"2026-12-25"},now,[]).length,2);
+  assert.equal(schedule({...plan,target:"2026-12-23"},now,[]).length,0);
+  assert.equal(schedule({...plan,confidence:"33333331"},now,[])[0].topic,7);
 });
