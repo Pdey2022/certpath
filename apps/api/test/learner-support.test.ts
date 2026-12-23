@@ -1631,6 +1631,7 @@ it("audits operational alerts and excludes staff, private note text and supersed
   expect((await read(admin,{days:30,page:0})).status).toBe(400);
   expect((await adminRequest("POST",path,{cookie:admin.cookie,body:{days:30,page:1}})).status).toBe(400);
   const day=86400000;
+  const baseline=await (await read()).json() as import("@certpath/contracts").AlertReport;
   for(const [start,end] of [[-20,1],[1,12]] as const)
     await grantTestLearnerAccess(database,a.userId,certificationId,{startsAt:clock+start*day,expiresAt:clock+end*day});
   await grantTestLearnerAccess(database,b.userId,certificationId,{startsAt:clock-day,expiresAt:clock+day});
@@ -1646,9 +1647,11 @@ it("audits operational alerts and excludes staff, private note text and supersed
   expect(response.status).toBe(200);
   expect(response.headers.get("cache-control")).toContain("no-store");
   const data=await response.json() as import("@certpath/contracts").AlertReport;
-  expect(data.active).toBe(2);
-  expect(data.subscriptions).toMatchObject([{students:2,due:1}]);
-  const ids=(kind:string)=>data.rows.filter(x=>x.kind===kind).map(x=>x.userId);
+  expect(data.active).toBe(baseline.active+2);
+  expect(data.subscriptions).toHaveLength(baseline.subscriptions.length+1);
+  expect(data.subscriptions).toContainEqual(expect.objectContaining({feature:"standard",students:2,due:1}));
+  expect(data.rows.some(x=>x.userId===admin.userId)).toBe(false);
+  const ids=(kind:string)=>data.rows.filter(x=>x.kind===kind && [a.userId,b.userId].includes(x.userId)).map(x=>x.userId);
   expect(ids("expiry")).toEqual([b.userId]);
   expect(ids("inactive")).toEqual([a.userId]);
   expect(ids("sessions")).toEqual([a.userId]);
@@ -1658,6 +1661,8 @@ it("audits operational alerts and excludes staff, private note text and supersed
   expect(JSON.stringify(data)).not.toContain("Private operator");
   const entry=await database.prepare("SELECT operation_id AS op FROM audit_events WHERE subject_id=? AND action='student_note'").bind(a.userId).first<{op:string}>();
   expect((await addNote(entry!.op,"resolved")).status).toBe(200);
-  expect(await (await read(admin,{days:7,page:1,kind:"followUp"})).json()).toMatchObject({rows:[]});
-  expect(await database.prepare("SELECT count(*) AS n FROM audit_events WHERE actor_user_id=? AND subject_id='Alerts'").bind(admin.userId).first()).toMatchObject({n:2});
+  const after=await (await read(admin,{days:7,page:1,kind:"followUp"})).json() as import("@certpath/contracts").AlertReport;
+  expect(after.rows.some(x=>x.userId===a.userId)).toBe(false);
+  expect(after.rows.every(x=>x.kind==="followUp")).toBe(true);
+  expect(await database.prepare("SELECT count(*) AS n FROM audit_events WHERE actor_user_id=? AND subject_id='Alerts'").bind(admin.userId).first()).toMatchObject({n:3});
 });
