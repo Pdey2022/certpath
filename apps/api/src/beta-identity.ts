@@ -1,3 +1,4 @@
+import {access,dashboard,save,study} from "./beta-membership.ts";
 import { redeem } from "./promotions.ts";
 // Dedicated entry point. Never mount on a staging or marketing router.
 import { randomToken, sha256, verifyIdToken } from "./cognito-learner-sandbox.ts";
@@ -33,7 +34,7 @@ function reply(status: number, body: string, headers: Headers = new Headers()) {
 }
 
 function page(content: string) {
-  return reply(200, '<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>CertPath | CISSP beta</title><style>body{margin:8vh auto;padding:1rem;max-width:32rem;font:18px/1.55 system-ui;color:#153148}button{display:block;background:#075962;color:white;padding:.8rem;border:none;border-radius:.5rem;margin:1rem 0;font:inherit;cursor:pointer}label{display:block;margin:1rem 0}</style><main><b>CertPath · CISSP</b>'+content+'</main></html>');
+  return reply(200, '<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>CertPath | CISSP beta</title><style>section,details,fieldset{border:1px solid #c7d9db;border-radius:12px;padding:1rem;margin:1rem 0}summary,a{color:#075962;font-weight:650;cursor:pointer}progress{width:100%;accent-color:#075962}legend{font-weight:650}body{margin:4vh auto;padding:1rem;max-width:32rem;font:18px/1.55 system-ui;color:#153148}button{display:block;background:#075962;color:white;padding:.8rem;border:none;border-radius:.5rem;margin:1rem 0;font:inherit;cursor:pointer}label{display:block;margin:1rem 0}</style><main><b>CertPath · CISSP</b>'+content+'</main></html>');
 }
 
 const denied = () => reply(403, 'Unable to continue. <a href="/sign-in">Return to sign in</a>');
@@ -80,18 +81,30 @@ async function handle(req: Request, env: BetaEnv, send: typeof fetch) {
       '<script src="https://challenges.cloudflare.com/turnstile/v0/api.js" async defer></script><div class="cf-turnstile" data-action="identity" data-sitekey="'+env.TURNSTILE_SITE+'"></div><button name="method" value="email">Continue with email</button><button name="method" value="google">Continue with Google</button></form><p>Choose email to reset a forgotten password.</p>');
   }
   if (req.method === "POST" && req.headers.get("Origin") !== origin) return denied();
-  if (path === "/account" && req.method === "GET") {
-    const token = opaqueCookieToken(cookie,hostCookie);
-    if (!token || !await db.prepare("SELECT 1 FROM app_sessions s JOIN users u ON u.id=s.user_id JOIN beta_members b ON b.user_id=u.id WHERE s.token_digest=? AND s.revoked_at IS NULL AND s.expires_at>? AND u.status='active' AND "+holdUntil("u.id")+"<=? AND NOT EXISTS(SELECT 1 FROM staff_roles WHERE user_id=u.id)").bind(await sessionDigest(token),now,now).first()) return denied();
-    let offer="";
-    if (env.BETA_REDEMPTION==="open") {
-      const prior=await db.prepare("SELECT g.expires_at,g.revoked_at FROM beta_redemptions r JOIN learner_access_grants g ON r.grant_id=g.id JOIN app_sessions s ON s.user_id=r.user_id WHERE s.token_digest=?")
-        .bind(await sessionDigest(token)).first<{expires_at:number;revoked_at:number|null}>();
-      offer=prior ? "<p>"+(prior.revoked_at!==null ? "Complimentary access revoked." :
-        "Complimentary Standard access "+(prior.expires_at>now?"ends ":"ended ")+new Date(prior.expires_at).toUTCString())+"</p>" :
-        '<form method="post" action="/redeem"><h2>30 days of CISSP Standard</h2><p>No card required. No automatic renewal.</p><label>Coupon code <input name="code" value="FOUNDING100" required maxlength="32"></label><button>Redeem free access</button></form>';
+  if ((path==="/account" && req.method==="GET") ||
+      ((path==="/sample/practice" || path==="/sample/mock") && ["GET","POST"].includes(req.method))) {
+    const token=opaqueCookieToken(cookie,hostCookie);
+    if (!token) return denied();
+    const digest=await sessionDigest(token);
+    const learner=await access(db,digest,now);
+    if (!learner) return denied();
+    if(path!=="/account") {
+      const mode=path==="/sample/mock"?"mock":"practice";
+      if(req.method==="GET") return page(await study(db,learner.user_id,mode));
+      const length=Number(req.headers.get("Content-Length"));
+      if(!(length>0 && length<=256) ||
+        req.headers.get("Content-Type")?.split(";")[0]!=="application/x-www-form-urlencoded") return denied();
+      const form=new URLSearchParams(await req.text());
+      const pos=form.get("position"), choice=form.get("choice");
+      if(!pos || !/^[1-9][0-9]?$/.test(pos) || choice===null || !/^[0-3]$/.test(choice)
+        || form.getAll("position").length!==1 || form.getAll("choice").length!==1) return denied();
+      if(!await save(db,digest,learner,mode,Number(pos),Number(choice),Date.now()))
+        return reply(409,'Your progress has changed. <a href="'+path+'">Resume from the last saved answer</a>');
+      return reply(303,"",new Headers({Location:path}));
     }
-    return page('<h1>Your CISSP account is ready</h1>'+offer+'<form method="post" action="/logout"><button>Sign out</button></form>');
+    const offer=env.BETA_REDEMPTION==="open" && !learner.claimed && !learner.until ?
+      '<form method="post" action="/redeem"><h2>30 days of CISSP Standard</h2><p>No card required. No automatic renewal.</p><label>Coupon code <input name="code" value="FOUNDING100" required maxlength="32"></label><button>Redeem free access</button></form>' : "";
+    return page(await dashboard(db,learner,now)+offer+'<form method="post" action="/logout"><button>Sign out</button></form>');
   }
   if (path==="/redeem" && req.method==="POST") {
     const token=opaqueCookieToken(cookie,hostCookie);
