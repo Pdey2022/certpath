@@ -1,3 +1,4 @@
+import { QRCodeSVG } from "qrcode.react";
 import {afterAuthentication} from "../lib/staff-return"
 import { useState, type FormEvent } from "react";
 import { Link, useLocation, useNavigate } from "react-router";
@@ -119,6 +120,13 @@ export function StaffMfaVerify() {
         <p className="protected-editor-intro">
           Your password is not enough on its own. Enter the six-digit code from
           your authenticator app to finish signing in.
+        </p>
+        <p>
+          First sign-in or MFA reset?{" "}
+          <Link to={afterAuthentication("/admin/mfa/enrol", source.search)}>
+            Set up an authenticator
+          </Link>{" "}
+          with your one-time enrolment ticket.
         </p>
         {error && (
           <p className="form-errors" role="alert">
@@ -305,9 +313,8 @@ export function StaffMfaEnrol() {
         {state.step === "ticket" && (
           <section className="card setup-card" aria-label="Start enrolment">
             <p className="protected-editor-intro">
-              A password alone cannot create a second factor. Enter the
-              enrolment ticket that was printed for you by the owner's
-              provisioning run or by a Global Admin reset.
+              Enter your one-time enrolment ticket. If you only received a
+              password reset link, ask a Global Admin for a separate MFA ticket.
             </p>
             <form
               className="editor-form"
@@ -339,19 +346,20 @@ export function StaffMfaEnrol() {
         {state.step === "confirm" && (
           <section className="card setup-card" aria-label="Confirm enrolment">
             <p className="protected-editor-intro">
-              Add this secret to your authenticator app now. It is shown once
-              and cannot be recovered.
+              Scan this QR code in your authenticator app, then enter the six-digit
+              code below. Keep the QR code and setup key private.
             </p>
-            <dl>
-              <dt>Secret</dt>
-              <dd>
-                <code>{state.secret}</code>
-              </dd>
-              <dt>Setup link</dt>
-              <dd>
-                <code>{state.otpauthUri}</code>
-              </dd>
-            </dl>
+            <QRCodeSVG
+              value={state.otpauthUri}
+              size={240}
+              level="M"
+              marginSize={4}
+              role="img"
+              aria-label="Authenticator enrolment QR code"
+              style={{ display: "block", maxWidth: "100%", height: "auto" }}
+            />
+            <p>Can’t scan? Enter this setup key manually and choose time-based codes.</p>
+            <code style={{ overflowWrap: "anywhere" }}>{state.secret}</code>
             <form className="editor-form" autoComplete="off" onSubmit={submitCode}>
               <div className="form-grid">
                 <label>

@@ -86,6 +86,7 @@ export function learnerGuard(
   learnerUserId: string,
   now: number,
   policy: StaffMfaPolicy,
+  requireGlobalAdmin = false,
 ): StatementGuard {
   const placeholders = policy.allowedMethods.map(() => "?").join(", ");
   return {
@@ -99,6 +100,7 @@ export function learnerGuard(
         AND support_session.expires_at > ?
         AND support_actor.status = 'active'
         AND support_role.active = 1
+        ${requireGlobalAdmin ? "AND support_role.role = 'global_admin'" : ""}
         AND support_session.mfa_verified_at BETWEEN ? AND ?
         AND support_session.mfa_method IN (${placeholders})
         AND NOT EXISTS (
@@ -591,6 +593,7 @@ export async function deactivateLearner(
     input.learnerUserId,
     input.metadata.now,
     input.policy,
+    true,
   );
   const results = await database.batch([
     database

@@ -235,6 +235,7 @@ function Students({ order, staff, initial, close }: { order: string; staff: Staf
             </section>
           )}
           {student.accountStatus === "active" &&
+            staff.role === "global_admin" &&
             staff.capabilities.includes("learner.deactivate") &&
             (confirm ? (
               <form

@@ -17,7 +17,7 @@ amend, review, publish and retire assigned content and inspect its quality
 reports.
 
 Managers also handle learner support **across the platform**: look up an account,
-correct a profile and deactivate an account (password reset and resend
+and correct a profile (password reset and resend
 verification are wired as routes and answer `409 email_unavailable` while email
 is off). Learner data is masked by default - account id, masked contact,
 membership state, attempt counts and last activity - and full contact details
@@ -60,7 +60,7 @@ never accepts a capability from a client; `GET /api/admin/capabilities` only
 | `POST /api/admin/learners/lookup` | `learner.lookup` | ✔ | ✔ |
 | `GET /api/admin/learners/:id` | `learner.read` | ✔ | ✔ |
 | `POST /api/admin/learners/:id/contact-reveal` | `learner.reveal` | ✔ | ✔ |
-| `POST /api/admin/learners/:id/deactivate` | `learner.deactivate` | ✔ | ✔ |
+| `POST /api/admin/learners/:id/deactivate` | `learner.deactivate` | ✔ | — |
 | `POST /api/admin/learners/:id/contact` | `learner.contact.correct` | ✔ | ✔ |
 | `POST /api/admin/learners/:id/password-reset` | `learner.support.email` | 409 `email_unavailable` | 409 `email_unavailable` |
 | `POST /api/admin/learners/:id/resend-verification` | `learner.support.email` | 409 `email_unavailable` | 409 `email_unavailable` |
@@ -97,6 +97,8 @@ matches no account. A `404` there would distinguish a staff account from a
 nonexistent one, which is exactly what the rule exists to prevent.
 
 ### Deactivation is terminal
+
+Only a Global Admin can deactivate a learner.
 
 `users_no_reactivation` is a storage trigger: `disabled → active` aborts. There
 is no `learner.reactivate` capability. Undoing a deactivation requires an
