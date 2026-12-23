@@ -104,6 +104,8 @@ export function toMetaDescriptors(metadata: PublicMetadata | undefined) {
     { title: metadata.title },
     { name: "description", content: metadata.description },
     { name: "robots", content: metadata.robots },
+    { property: "og:site_name", content: "CertPath" },
+    { property: "og:locale", content: "en_GB" },
     { property: "og:type", content: "website" },
     { property: "og:title", content: metadata.title },
     { property: "og:description", content: metadata.description },

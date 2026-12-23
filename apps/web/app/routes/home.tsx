@@ -1,3 +1,4 @@
+import { CisspSite } from "../components/cissp-site";
 import { Link } from "react-router";
 import { isUiPreview } from "../lib/preview-mode";
 import { isPublicReleaseSite } from "../lib/release-mode";
@@ -23,8 +24,8 @@ export function loader({ request, context }: Route.LoaderArgs) {
     requestUrl: request.url,
     canonicalOrigin: env.PUBLIC_SITE_ORIGIN,
     path: "/",
-    title: "CertPath | CISSP and CISM exam preparation",
-    description:
+    title: isPublicReleaseSite ? "CISSP practice questions with explanations | CertPath" : "CertPath | CISSP and CISM exam preparation",
+    description: isPublicReleaseSite ? "Try three CISSP sample questions and review the reasoning behind each answer. Explore the planned free account and timed mock exams." :
       "Exam-specific preparation for CISSP and CISM. Compare Standard practice access with optional Pro adaptive preparation, then try the demo.",
     indexingEnabled: isIndexingEnabled(env.INDEXING_ENABLED),
   });
@@ -37,6 +38,7 @@ export function meta({ loaderData }: Route.MetaArgs) {
 }
 
 export default function Home() {
+  if (isPublicReleaseSite) return <CisspSite />;
   return (
     <PublicLayout>
       <main id="main-content" className="public-main">
