@@ -3,6 +3,7 @@ import test from "node:test";
 import {
   pathMatchesPrefix,
   publicSiteRedirect,
+  publicSiteRequestAllowed,
   pilotExcludedPaths,
   publicReleaseExcludedPaths,
 } from "./worker-routes";
@@ -72,5 +73,18 @@ test("public aliases redirect to the fixed HTTPS apex without losing the path or
   }
   for (const origin of ["https://certpath.uk", "http://localhost:8791", "https://certpath-site.certpath.workers.dev"]) {
     assert.equal(publicSiteRedirect(new URL(origin)), null);
+  }
+});
+
+test("public beta stays closed for new pages, private data and writes", () => {
+  for (const path of ["/", "/exams", "/exams/", "/robots.txt", "/sitemap.xml",
+    "/__manifest", "/_root.data", "/exams.data"]) {
+    assert.ok(publicSiteRequestAllowed("GET", path));
+    assert.ok(publicSiteRequestAllowed("HEAD", path));
+    assert.equal(publicSiteRequestAllowed("POST", path), false);
+  }
+  for (const path of [...publicReleaseExcludedPaths, "/register", "/coupon",
+    "/admin.data", "/APP/home", "/%61dmin", "/api/register", "/future"]) {
+    assert.equal(publicSiteRequestAllowed("GET", path), false, path);
   }
 });

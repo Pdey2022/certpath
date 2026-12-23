@@ -105,5 +105,24 @@ export function assertSiteDeployConfig(generatedConfig) {
     );
   }
 
+  assertClosedSite(generatedConfig);
   return { worker: generatedConfig.name, stamp };
+}
+
+export function assertClosedSite(config) {
+  const vars = config.vars ?? {};
+  const allowed = ["INDEXING_ENABLED", "PUBLIC_SITE_ORIGIN", "DEPLOYED_COMMIT"];
+  if (vars.INDEXING_ENABLED !== "false" ||
+      vars.PUBLIC_SITE_ORIGIN !== "https://certpath.uk" ||
+      Object.keys(vars).some((key) => !allowed.includes(key))) {
+    throw new CliError("site_launch_settings", "Unexpected public site settings", 1);
+  }
+  for (const key of ["d1_databases", "services", "kv_namespaces", "r2_buckets",
+    "hyperdrive", "send_email", "secrets_store_secrets", "workflows",
+    "vectorize", "analytics_engine_datasets"]) {
+    const value = config[key];
+    if (value !== undefined && (!Array.isArray(value) || value.length)) {
+      throw new CliError("site_private_binding", "Unexpected public site binding", 1);
+    }
+  }
 }

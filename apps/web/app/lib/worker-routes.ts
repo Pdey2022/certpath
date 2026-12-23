@@ -39,3 +39,14 @@ export function publicSiteRedirect(url: URL): string | null {
       !(url.hostname === "certpath.uk" && url.protocol === "http:")) return null;
   return "https://certpath.uk" + url.pathname + url.search;
 }
+
+// Static assets are served by Cloudflare before this Worker. Keep the router
+// closed to new pages until their public release has been reviewed.
+const publicReads = new Set([
+  "/", "/exams", "/exams/", "/robots.txt", "/sitemap.xml",
+  "/__manifest", "/_root.data", "/exams.data",
+]);
+
+export function publicSiteRequestAllowed(method: string, pathname: string): boolean {
+  return (method === "GET" || method === "HEAD") && publicReads.has(pathname);
+}

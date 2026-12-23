@@ -1,9 +1,8 @@
 import { createRequestHandler, RouterContextProvider } from "react-router";
 import { cloudflareContext } from "../app/lib/cloudflare-context";
 import {
-  pathMatchesPrefix,
+  publicSiteRequestAllowed,
   publicSiteRedirect,
-  publicReleaseExcludedPaths,
 } from "../app/lib/worker-routes";
 
 const requestHandler = createRequestHandler(
@@ -27,7 +26,7 @@ export default {
   async fetch(request, env, ctx) {
     const url = new URL(request.url);
     const { pathname } = url;
-    if (pathMatchesPrefix(pathname, publicReleaseExcludedPaths)) {
+    if (!publicSiteRequestAllowed(request.method, pathname)) {
       return withPreviewHeaders(
         Response.json(
           { error: { code: "preview_only" } },
