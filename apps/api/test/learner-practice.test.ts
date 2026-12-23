@@ -1106,6 +1106,9 @@ describe("protected learner practice Worker/D1 boundary", () => {
     rawToken: secondSessionCredentials.rawToken,
     tokenDigest: secondSessionCredentials.tokenDigest,
     };
+    expect((await request(secondSession,`/mocks/${started.attempt.id}`)).status).toBe(409);
+    const source=await (await request(secondSession,"/devices")).json() as {lease:string};
+    expect((await request(secondSession,"/devices",{method:"POST",body:{action:"transfer",lease:source.lease}})).status).toBe(200);
     const resumed = await request(secondSession, `/mocks/${started.attempt.id}`);
     assertPrivate(resumed);
     expect(resumed.status).toBe(200);
@@ -1126,8 +1129,9 @@ describe("protected learner practice Worker/D1 boundary", () => {
     requestId: crypto.randomUUID(),
     };
     const submitPath = `/mocks/${started.attempt.id}/submit`;
+    expect((await request(learner,submitPath,{method:"POST",body:submitInput})).status).toBe(409);
     const finalResponses = await Promise.all([
-    request(learner, submitPath, { method: "POST", body: submitInput }),
+    request(secondSession, submitPath, { method: "POST", body: submitInput }),
     request(secondSession, submitPath, { method: "POST", body: submitInput }),
     ]);
     expect(finalResponses.map((response) => response.status)).toEqual([200, 200]);
@@ -1146,7 +1150,7 @@ describe("protected learner practice Worker/D1 boundary", () => {
     });
     expect(finalized.items[0]?.options[0]).toHaveProperty("explanation");
 
-    const retry = await request(learner, submitPath, {
+    const retry = await request(secondSession, submitPath, {
     method: "POST",
     body: { expectedVersion: 2, requestId: crypto.randomUUID() },
     });
@@ -1810,4 +1814,35 @@ it("serialises competing study claims, rejects stale transfers and enforces two 
  expect((await act(winner,{action:"transfer",lease:moved.lease})).status).toBe(409);
  expect((await act(other,{action:"release",lease:moved.lease})).status).toBe(200);
  expect((await act(c,{action:"claim"})).status).toBe(200);
+});
+
+it("requires recent authentication for new browsers and renews only at the bounded interval",async()=>{
+ const {studyDevice,studyGuard,leasedDatabase}=await import("../src/security/study-lease.ts");
+ const scope=await createContentScope(database);
+ const learner=await createLearner(scope.certificationId);
+ const p={userId:learner.userId,tokenDigest:learner.tokenDigest,csrfSecret:new TextEncoder().encode(secret)};
+ let cookie="";
+ const browser={cookies:null,agent:"Firefox on Windows",set:(s:string)=>{cookie=s}};
+ const now=Date.now();
+ const claim=await studyDevice(database,p,browser,{action:"claim"},now);
+ if(!claim.ok||!claim.data.lease)throw Error("Cannot acquire");
+ expect(cookie).toContain("HttpOnly");
+ expect(cookie).toContain("Secure");
+ const lease=claim.data.lease;
+ const before=await studyDevice(database,p,browser,{action:"renew",lease},now+1000);
+ if(!before.ok)throw Error("Cannot inspect");
+ expect(before.data.until).toBe(claim.data.until);
+ const renewed=await studyDevice(database,p,browser,{action:"renew",lease},now+660000);
+ if(!renewed.ok)throw Error("Cannot renew");
+ expect(renewed.data.until!).toBeGreaterThan(claim.data.until!);
+ const next=await createTestSessionCredentials(database,learner.userId,{now,expiresAt:now+3600000});
+ const fresh={...p,tokenDigest:next.tokenDigest};
+ const recovered=await studyDevice(database,fresh,{...browser,cookies:cookie.split(";")[0]!},{action:"claim"},now+2000000);
+ if(!recovered.ok)throw Error("Expected returning browser to recover");
+ expect(recovered.data.devices).toHaveLength(1);
+ expect(recovered.data.lease).not.toBe(lease);
+ const stale=leasedDatabase(database,lease);
+ const denied=await database.prepare("SELECT 1 AS allowed FROM users u WHERE u.id=? AND "+studyGuard(stale,"u.id")).bind(p.userId).first();
+ expect(denied).toBeNull();
+ expect(await studyDevice(database,fresh,browser,{action:"transfer",lease:recovered.data.lease!},now+2000100)).toMatchObject({ok:false,error:"verify_device"});
 });
