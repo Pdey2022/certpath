@@ -41,7 +41,7 @@ const queue=`WITH ${students},${periods},${activity},
  THEN substr(contact,1,instr(contact,'+')-1)||substr(contact,instr(contact,'@')) ELSE contact END) AS copies
  FROM contacts WHERE contact<>''
  ), last_study AS (SELECT uid,max(updated) AS at FROM activity WHERE updated<=?1 GROUP BY uid),
- alerts(uid,kind,detail,at,ranked,tie) AS (
+ urgent(uid,kind,detail,at,ranked,tie) AS (
  SELECT o.user_id,'access',c.display_name||' · '||o.sku||' · '||o.id,o.paid_at,1,o.id
  FROM commerce_checkouts o JOIN certifications c ON c.id=o.certification_id
  WHERE o.status='paid' AND (
@@ -69,6 +69,8 @@ const queue=`WITH ${students},${periods},${activity},
  UNION ALL
  SELECT user_id,'sessions',count(*)||' sessions started in the last hour',max(created_at),4,user_id
  FROM app_sessions WHERE created_at BETWEEN ?1-3600000 AND ?1 GROUP BY user_id HAVING count(*)>=5
+ ), alerts(uid,kind,detail,at,ranked,tie) AS (
+ SELECT * FROM urgent
  UNION ALL
  SELECT p.user_id,'expiry',c.display_name||' · '||p.feature,p.ends,5,c.id||p.feature
  FROM current_plans p JOIN certifications c ON c.id=p.certification_id WHERE p.ends<=?1+604800000
