@@ -38,15 +38,23 @@ async function answers(db:SecurityDatabase,id:string,mode:Mode) {
     .bind(id,mode).all<Answer>()).results;
 }
 
-export async function dashboard(db:SecurityDatabase,a:Access,now:number,plan="") {
-  let html=membership(a,now)+plan+'<h2 id="free">Free study</h2>';
+export async function dashboard(db:SecurityDatabase,a:Access,now:number,plan="",summarise?:(rows:Answer[])=>string) {
+  let cards="",progress="",answered=0;
+  const total=samples.practice.length+samples.mock.length;
   for(const mode of ["practice","mock"] as const) {
     const rows=await answers(db,a.user_id,mode);
     const size=samples[mode].length;
-    html+='<section><h3>'+(mode==="practice"?"Practice":"Introductory mock")+'</h3><p>'+
+    answered+=rows.length;
+    if(mode==="practice" && summarise) progress=summarise(rows);
+    cards+='<section><h3>'+(mode==="practice"?"Practice":"Introductory mock")+'</h3><p>'+
       rows.length+' of '+size+' answered · '+(mode==="mock"?"One untimed attempt":"Feedback after each answer")+
-      '</p><form method="post" action="/devices"><input type="hidden" name="next" value="'+mode+'"><button name="action" value="claim">'+(rows.length===size?"Review results":rows.length?"Continue":"Start")+'</button></form></section>';
+      '</p><progress aria-label="'+mode+' completion" value="'+rows.length+'" max="'+size+'"></progress><form method="post" action="/devices"><input type="hidden" name="next" value="'+mode+'"><button name="action" value="claim">'+(rows.length===size?"Review results":rows.length?"Continue":"Start")+'</button></form></section>';
   }
+  let html='<nav aria-label="Study"><strong>CertPath</strong><a href="#free">Study</a>'+
+    (progress?'<a href="#progress">Progress</a>':'')+'<a href="#account">Account</a></nav>'+
+    '<header>'+membership(a,now)+'<strong>'+answered+' of '+total+' free questions answered</strong>'+
+    '<progress aria-label="Free study completion" value="'+answered+'" max="'+total+'"></progress></header>'+
+    plan+'<h2 id="free">Free study</h2><div class="cards">'+cards+'</div>'+progress;
   const past=await db.prepare(`SELECT * FROM (
     SELECT 'Practice' AS kind,completed_at,correct_count,question_count FROM practice_attempts
       WHERE user_id=?1 AND completed_at IS NOT NULL AND certification_id IN (SELECT id FROM certifications WHERE slug='cissp')
@@ -56,7 +64,8 @@ export async function dashboard(db:SecurityDatabase,a:Access,now:number,plan="")
     .all<{kind:string;completed_at:number;correct_count:number;question_count:number}>();
   if(past.results.length) html+="<h2>Recent Standard results</h2>"+past.results.map(r=>
     "<p>"+r.kind+" · "+r.correct_count+"/"+r.question_count+" · "+new Date(r.completed_at).toUTCString()+"</p>").join("");
-  if(!a.until) html+='<details><summary>Explore Standard</summary><p>Standard adds the full practice bank and timed mocks. Paid upgrades are closed during beta. Your free progress stays on this account.</p></details>';
+  html+='<h2 id="account">My account</h2>';
+  if(!a.until) html+='<details><summary>Explore Standard</summary><p><strong>Free</strong> · Practice and one introductory mock.</p><p>Standard adds the full practice bank and timed mocks. Paid upgrades are closed during beta. Your free progress stays on this account.</p><p><strong>Premium</strong> · Adaptive exam simulation is planned. Unavailable during beta.</p></details>';
   return html;
 }
 
