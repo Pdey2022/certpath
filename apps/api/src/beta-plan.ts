@@ -98,6 +98,19 @@ function week(p:Plan,now:number,rows:Evidence[]){
     '<small>Daily topics adapt to confidence and practice mistakes. The sample questions follow a fixed order.</small>';
 }
 
+export function domainSummary(rows:Evidence[]){
+  const scores=domains.map(([name],index)=>{
+    const seen=rows.filter(row=>topics[row.position-1]===index);
+    const right=seen.filter(row=>row.correct===1).length;
+    return '<div><strong>'+name+'</strong><br>'+
+      (seen.length ? right+' of '+seen.length+' correct' : 'No answers yet')+'</div>';
+  });
+  return '<section id="progress"><h2>Practice by domain</h2><p>'+
+    new Set(rows.map(row=>topics[row.position-1])).size+' of '+domains.length+
+    ' domains attempted. This sample is too small to estimate exam readiness.</p>'+
+    '<div class="domains">'+scores.join("")+'</div></section>';
+}
+
 export async function planCard(db:SecurityDatabase,id:string,now:number){
   const p=await read(db,id);
   if(!p) return '<section><h2>Welcome to CertPath</h2><p>Set your weekly hours and tell us which domains need attention. An exam date is optional.</p><a href="/plan">Create my study plan</a> · <a href="#free">Skip to practice</a></section>';
