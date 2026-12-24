@@ -1,3 +1,4 @@
+import {candidateFor} from "./beta-candidates.ts";
 import type { SecurityDatabase } from "./security/database.ts";
 import { certificationGuard } from "./security/capabilities.ts";
 import type { StaffMfaPolicy } from "./security/mfa.ts";
@@ -50,8 +51,8 @@ export async function qualityReport(db:SecurityDatabase){
     count(CASE WHEN a.choice=0 THEN 1 END) a,count(CASE WHEN a.choice=1 THEN 1 END) b,
     count(CASE WHEN a.choice=2 THEN 1 END) c,count(CASE WHEN a.choice=3 THEN 1 END) d
     FROM beta_items i LEFT JOIN beta_answers a USING(mode,position,revision)
-    GROUP BY i.mode,i.position,i.revision ORDER BY i.mode DESC,i.position,i.revision DESC`).bind().all();
+    GROUP BY i.mode,i.position,i.revision ORDER BY i.mode DESC,i.position,i.revision DESC`).bind().all<Parameters<typeof candidateFor>[0]>();
   const reports=await db.prepare(`SELECT id,mode,position,revision,reason,state,created FROM beta_flags
     ORDER BY CASE state WHEN 'investigating' THEN 0 WHEN 'open' THEN 1 ELSE 2 END,created LIMIT 100`).bind().all();
-  return {items:items.results,reports:reports.results};
+  return {items:items.results.map(row=>({...row,candidate:candidateFor(row)})),reports:reports.results};
 }
