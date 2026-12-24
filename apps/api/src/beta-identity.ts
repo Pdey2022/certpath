@@ -9,7 +9,7 @@ import {studyDevice,leasedDatabase} from "./security/study-lease.ts";
 import {createCsrfToken} from "./security/http-session.ts";
 import {begin,registered,record,feedbackPage,respond,invitation,pruneInsights} from "./beta-insights.ts";
 import {flag} from "./beta-membership.ts";
-import { wizard, updatePlan, planCard } from "./beta-plan.ts";
+import { wizard, updatePlan, domainSummary, planCard } from "./beta-plan.ts";
 import {access,dashboard,save,study} from "./beta-membership.ts";
 import { redeem } from "./promotions.ts";
 // Dedicated entry point. Never mount on a staging or marketing router.
@@ -54,8 +54,32 @@ function reply(status: number, body: string, headers: Headers = new Headers()) {
   return new Response(body, {status, headers});
 }
 
+const dashboardStyle=`
+body:has(.cards){max-width:60rem;background:#f3f7fa;font-size:1rem;margin:0 auto;padding:clamp(1rem,4vw,3rem);overflow-wrap:anywhere}
+main:has(.cards)>b{display:none}
+nav{display:flex;flex-wrap:wrap;align-items:center;gap:1rem;margin-bottom:1.5rem}
+nav strong{margin-right:auto;font-size:1.4rem;letter-spacing:-.04em;border-left:6px solid #07867e;padding-left:.6rem}
+nav a{padding:.7rem 0}
+header{background:linear-gradient(115deg,#102b45,#08545c);color:white;padding:clamp(1.25rem,4vw,2.5rem);border-radius:1.25rem}
+header h1{font-size:clamp(2rem,5vw,3rem);letter-spacing:-.04em;margin:0}
+header progress{accent-color:#58e4bd;display:block;margin-top:.5rem}
+.cards,.domains{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:1rem}
+main:has(.cards) :is(section,details,.offer){background:white;padding:1.4rem;border:1px solid #d6e2e9;border-radius:1rem;box-shadow:0 4px 14px #102b4508}
+:is(section,.offer)>:first-child{margin-top:0}
+.cards section{display:flex;flex-direction:column;margin:0;border-top:4px solid #087a75!important}
+.cards section+section{border-top-color:#5263ad!important}
+.cards progress{margin-top:auto}
+.cards button,.offer button{width:100%;font-weight:700;margin-bottom:0}
+.domains div{border-top:1px solid #d6e2e9;padding-top:.75rem;color:#486276}
+.domains strong{color:#153148}
+.offer input{display:block;width:100%;box-sizing:border-box;font:inherit;padding:.75rem;border:1px solid #678992;border-radius:.5rem}
+button:hover{background:#103852}
+:focus-visible{outline:3px solid #bb5600;outline-offset:4px}
+@media(max-width:42rem){.cards,.domains{grid-template-columns:1fr}nav strong{width:100%}}
+`;
+
 function page(content: string) {
-  return reply(200, '<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>CertPath | CISSP beta</title><style>select,input[type=date],input[type=number]{display:block;width:100%;box-sizing:border-box;padding:.6rem;border:1px solid #678992;border-radius:.5rem;font:inherit;color:inherit;background:white}fieldset{min-width:0}li{margin-bottom:.6rem}section,details,fieldset{border:1px solid #c7d9db;border-radius:12px;padding:1rem;margin:1rem 0}summary,a{color:#075962;font-weight:650;cursor:pointer}progress{width:100%;accent-color:#075962}legend{font-weight:650}body{margin:4vh auto;padding:1rem;max-width:32rem;font:18px/1.55 system-ui;color:#153148}button{display:block;background:#075962;color:white;padding:.8rem;border:none;border-radius:.5rem;margin:1rem 0;font:inherit;cursor:pointer}label{display:block;margin:1rem 0}</style><main><b>CertPath · CISSP</b>'+content+'</main></html>');
+  return reply(200, '<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>CertPath | CISSP beta</title><style>select,input[type=date],input[type=number]{display:block;width:100%;box-sizing:border-box;padding:.6rem;border:1px solid #678992;border-radius:.5rem;font:inherit;color:inherit;background:white}fieldset{min-width:0}li{margin-bottom:.6rem}section,details,fieldset{border:1px solid #c7d9db;border-radius:12px;padding:1rem;margin:1rem 0}summary,a{color:#075962;font-weight:650;cursor:pointer}progress{width:100%;accent-color:#075962}legend{font-weight:650}body{margin:4vh auto;padding:1rem;max-width:32rem;font:18px/1.55 system-ui;color:#153148}button{display:block;background:#075962;color:white;padding:.8rem;border:none;border-radius:.5rem;margin:1rem 0;font:inherit;cursor:pointer}label{display:block;margin:1rem 0}'+(content.includes('<div class="cards">')?dashboardStyle:"")+'</style><main><b>CertPath · CISSP</b>'+content+'</main></html>');
 }
 
 const denied = () => reply(403, 'Unable to continue. <a href="/sign-in">Return to sign in</a>');
@@ -288,8 +312,8 @@ async function handle(req: Request, env: BetaEnv, send: typeof fetch) {
       return reply(303,"",new Headers({Location:path}));
     }
     const offer=standard && env.BETA_REDEMPTION==="open" && !learner.claimed && !learner.until && await intake(db) ?
-      '<form method="post" action="/redeem"><h2>30 days of CISSP Standard</h2><p>No card required. No automatic renewal.</p><label>Coupon code <input name="code" value="FOUNDING100" required maxlength="32"></label><button>Redeem free access</button></form>' : "";
-    return page(await dashboard(db,learner,now,await planCard(db,learner.user_id,now))+offer+(standard && learner.until?'<p><a href="/app/practice/live">Standard practice</a> · <a href="/app/mock/live">Timed mock</a></p>':"")+'<p><a href="/devices">Manage study devices</a> · <a href="/privacy">Privacy and data</a></p>'+(measuring?'<p><a href="/feedback">Feedback and privacy</a></p>':"")+'<form method="post" action="/logout"><button>Sign out</button></form>');
+      '<form method="post" action="/redeem" class="offer"><h2>30 days of CISSP Standard</h2><p>No card required. No automatic renewal.</p><label>Coupon code <input name="code" autocomplete="off" value="FOUNDING100" required maxlength="32"></label><button>Redeem free access</button></form>' : "";
+    return page(await dashboard(db,learner,now,await planCard(db,learner.user_id,now),domainSummary)+offer+(standard && learner.until?'<p><a href="/app/practice/live">Standard practice</a> · <a href="/app/mock/live">Timed mock</a></p>':"")+'<p><a href="/devices">Manage study devices</a> · <a href="/privacy">Privacy and data</a></p>'+(measuring?'<p><a href="/feedback">Feedback and privacy</a></p>':"")+'<form method="post" action="/logout"><button>Sign out</button></form>');
   }
   if (path==="/redeem" && req.method==="POST") {
     const token=opaqueCookieToken(cookie,hostCookie);
@@ -358,7 +382,7 @@ async function handle(req: Request, env: BetaEnv, send: typeof fetch) {
   const data = await response.json() as {id_token?:string};
   if (typeof data.id_token !== "string") return denied();
   const result = await verifyIdToken(data.id_token,{issuer:env.BETA_ISSUER},env.BETA_CLIENT,tx.nonce_hash,send,Date.now());
-  if (!result.ok) return denied();
+  if (!result.ok) return reply(403,'<h1>Sign-in could not be completed</h1><p>CertPath requires a verified email. If you already verified yours, start a fresh sign-in. If this continues, contact support@certpath.uk.</p><a href="/sign-in">Return to sign in</a>');
   const {email,sub} = result.claims;
   if (typeof email !== "string" || email.length > 254 || !/^[^@\s]+@[^@\s]+$/.test(email)) return denied();
   if(rehearsal && tx.policy!=="private-test-v1")return denied();

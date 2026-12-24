@@ -246,7 +246,7 @@ jobs:
 
   beta-bootstrap:
     needs: verify
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && github.event.before == '230a390555247e7ad2b06eaedfbbe645bddfa1db'
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && github.event.before == '92f7c29bd6cb65254d62f5d2cc53fb1dfa75c900' && startsWith(github.event.head_commit.message, 'Phase 11N - Private learner dashboard (#279)')
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4

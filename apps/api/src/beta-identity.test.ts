@@ -7,7 +7,7 @@ import {join} from "node:path";
 import { begin,registered,record,respond,insights,pruneInsights } from "./beta-insights.ts";
 import {decide,qualityReport} from "./beta-quality.ts";
 import {flag} from "./beta-membership.ts";
-import {schedule,topics} from "./beta-plan.ts";
+import {domainSummary,schedule,topics} from "./beta-plan.ts";
 import { access, dashboard, membership, save, study } from "./beta-membership.ts";
 import { samples } from "./beta-samples.ts";
 import { changeCampaign, campaignReport, redeem } from "./promotions.ts";
@@ -347,6 +347,10 @@ test("free study saves exactly 25 practice and 10 mock answers without granting 
     .run(digest,id,now,now+10000);
   const member=await access(env.BETA_DB,digest,now);
   assert.ok(member);
+  const empty=await dashboard(env.BETA_DB,member,now,"",domainSummary);
+  assert.match(empty,/0 of 35 free questions answered/);
+  assert.match(empty,/0 of 8 domains attempted/);
+  assert.doesNotMatch(empty,/FOUNDING100/);
   assert.equal(new Set([...samples.practice,...samples.mock].map(q=>q[0])).size,35);
   for(const mode of ["practice","mock"] as const){
     const count=mode==="practice"?25:10;
@@ -358,6 +362,10 @@ test("free study saves exactly 25 practice and 10 mock answers without granting 
       assert.ok(await save(env.BETA_DB,digest,member,mode,i,i%4,now,1));
       assert.equal(await save(env.BETA_DB,digest,member,mode,i,0,now,1),false);
     }
+    const home=await dashboard(env.BETA_DB,member,now,"",domainSummary);
+    assert.ok(home.includes((mode==="practice"?25:35)+" of 35 free questions answered"));
+    assert.match(home,/8 of 8 domains attempted/);
+    assert.match(home,/Review results/);
     const review=await study(env.BETA_DB,id,mode);
     assert.equal(review.split("Answer:").length-1,count);
     assert.ok(!review.includes("Save answer"));
