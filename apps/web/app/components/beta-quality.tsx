@@ -1,7 +1,7 @@
 import {useEffect,useState} from "react";
 
 type Key={mode:string;position:number;revision:number;state:string};
-type Item=Key & {body:string;n:number;correct:number;a:number;b:number;c:number;d:number;changed:number|null};
+type Item=Key & {candidate?:[string,string,string,string,string,number,string];body:string;n:number;correct:number;a:number;b:number;c:number;d:number;changed:number|null};
 type Flag=Key & {id:string;reason:string;created:number};
 type Report={items:Item[];reports:Flag[]};
 const same=(a:Key,b:Key)=>a.mode===b.mode && a.position===b.position;
@@ -32,9 +32,10 @@ export default function BetaQuality({request}:{request:(path:string,body?:object
     onClick={()=>void change(row,action)}>{label}</button>;
   if(!data)return <p role="status">{message}</p>;
   const current=data.items.filter((item,i)=>data.items.findIndex(v=>same(v,item))===i);
+  const published=(mode:string)=>current.filter(i=>i.mode===mode && i.state==="published").length;
   const flags=(item:Item)=>data.reports.filter(f=>same(f,item)&&f.revision===item.revision);
   return <section><h2>CISSP · Free question bank</h2>
-    <p>{current.filter(i=>i.state==="published").length} of {current.length} published · {data.reports.filter(pending).length} pending in this queue</p>
+    <p>Practice {published("practice")}/25 published · Mock {published("mock")}/10 published · {data.reports.filter(pending).length} pending in this queue</p>
     <p>Review the answer and explanation before publishing. Withdrawing a question pauses learners at that position until a replacement is published.</p>
     <label>Show <select value={filter} onChange={e=>setFilter(e.target.value)}>
       <option value="all">All current questions</option><option value="reports">Pending reports across revisions</option>
@@ -58,6 +59,14 @@ export default function BetaQuality({request}:{request:(path:string,body?:object
           {f.state==="open" && button(f,"investigating","Investigate")}
           {f.state==="investigating" && <>{button(f,"confirmed","Confirm issue")}{button(f,"dismissed","Dismiss")}</>}</div>)}
         {latest && <>
+          {i.state==="draft" && i.candidate && <details>
+            <summary>Compare proposed revision</summary>
+            <p>{i.candidate[0]}</p>
+            <ol type="A">{counts.map((_,k)=><li key={k}>{i.candidate![k+1]} {k===i.candidate![5]?"✓ Correct":""}</li>)}</ol>
+            <p>{i.candidate[6]}</p>
+            <p>Saving creates a new draft. Review and publication are separate decisions.</p>
+            <button disabled={busy} className="button-secondary" onClick={()=>void change(i,"revise",i.candidate)}>Save proposal as new draft</button>
+          </details>}
           {i.state==="draft" && button(i,"review","Mark reviewed")}
           {i.state==="reviewed" && button(i,"publish","Publish")}
           {["published","reviewed"].includes(i.state) && button(i,"withdraw","Withdraw")}
