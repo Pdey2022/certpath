@@ -1,3 +1,4 @@
+import {readFileSync} from "node:fs";
 import {mkdirSync,readdirSync,copyFileSync} from "node:fs";
 import {join} from "node:path";
 import {fileURLToPath} from "node:url";
@@ -23,6 +24,12 @@ console.log("Prepared",n,"ordered migrations for the dedicated beta database");
 
 if(checking){
   try{
+    const config=JSON.parse(readFileSync(join(api,"wrangler.beta.json"),"utf8"));
+    // Siteverify, the OAuth exchange and Cognito JWKS requests all reject redirects.
+    if(config.compatibility_flags?.includes("no_fetch_redirect_error") ||
+       (config.compatibility_date<"2026-12-22" && !config.compatibility_flags?.includes("fetch_redirect_error"))){
+      throw Error("Beta identity requires Workers support for redirect: error");
+    }
     copyFileSync(join(api,"wrangler.beta.json"),join(temp,"wrangler.beta.json"));
     const run=(...args)=>execFileSync(process.execPath,args,{cwd:temp,stdio:"inherit"});
     execFileSync(process.execPath,[join(api,"scripts","build-beta.mjs"),join(temp,"beta-worker.mjs")],{cwd:api,stdio:"inherit"});

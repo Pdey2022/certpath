@@ -1,6 +1,7 @@
 {
   "name": "certpath-learner-beta",
   "main": "beta-worker.mjs",
+  "compatibility_flags": ["fetch_redirect_error"],
   "compatibility_date": "2026-11-10",
   "workers_dev": false,
   "preview_urls": false,
