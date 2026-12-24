@@ -46,7 +46,8 @@ export interface BetaEnv {
 
 function reply(status: number, body: string, headers: Headers = new Headers()) {
   headers.set("Cache-Control", "no-store");
-  headers.set("Referrer-Policy", "no-referrer");
+  // Preserve Origin on same-origin form submissions.
+  headers.set("Referrer-Policy", "same-origin");
   headers.set("X-Robots-Tag", "noindex, nofollow");
   headers.set("Content-Type", "text/html; charset=utf-8");
   headers.set("Content-Security-Policy", "default-src 'none'; script-src https://challenges.cloudflare.com; frame-src https://challenges.cloudflare.com; style-src 'unsafe-inline'; base-uri 'none'; frame-ancestors 'none'");
@@ -152,10 +153,39 @@ async function handle(req: Request, env: BetaEnv, send: typeof fetch) {
   const measuring=env.BETA_INSIGHTS==="live";
   if (req.method === "GET" && path === "/sign-in") {
     const accepting=open(env) && await intake(db);
-    return page((rehearsal?'<h1>Private CISSP sign-in</h1>':'<h1>Join the CISSP beta</h1>')+'<form method="post" action="/identity/start">' +
+    const scriptNonce=crypto.randomUUID().replaceAll("-","");
+    const formPage=page((rehearsal?'<h1>Private CISSP sign-in</h1>':'<h1>Join the CISSP beta</h1>')+'<form method="post" action="/identity/start">' +
       (rehearsal ? '<p>Public registration is closed.</p><label><input required type="checkbox" name="policy" value="private-test-v1"> I agree to create or use my private test account and store my test activity.</label>' : accepting ? '<label><input required type="checkbox" name="policy" value="'+env.BETA_POLICY+'"> I accept the <a href="https://certpath.uk/terms">beta terms and acceptable use rules</a>. See our <a href="https://certpath.uk/privacy">privacy notice</a> and <a href="https://certpath.uk/cookies">cookie information</a>.</label>' : '<p>Registration is closed. Existing learners can still sign in.</p>') +
       (accepting && measuring ? invitation : "")+
-      '<script src="https://challenges.cloudflare.com/turnstile/v0/api.js" async defer></script><div class="cf-turnstile" data-action="identity" data-sitekey="'+env.TURNSTILE_SITE+'"></div><button name="method" value="email">Continue with email</button>'+(env.BETA_GOOGLE==="on"?'<button name="method" value="google">Continue with Google</button>':'')+'</form><p>Choose email to reset a forgotten password.</p>');
+      `<p role="status" id="verification">Checking your browser…</p>
+      <noscript>Enable JavaScript to complete verification.</noscript>
+      <div class="cf-turnstile" data-action="identity" data-sitekey="${env.TURNSTILE_SITE}"
+        data-callback="verified" data-expired-callback="expired" data-error-callback="failed" data-timeout-callback="expired"></div>
+      <button disabled name="method" value="email">Continue with email</button>
+      ${env.BETA_GOOGLE==="on"?'<button disabled name="method" value="google">Continue with Google</button>':""}
+      </form><p>Choose email to reset a forgotten password.</p>
+      <script nonce="${scriptNonce}">
+      (function(){
+        const status=document.getElementById("verification");
+        const buttons=document.querySelectorAll("button[name=method]");
+        function display(ok,message){
+          status.textContent=message;
+          buttons.forEach(button=>button.disabled=!ok);
+        }
+        window.verified=function(){display(true,"Browser verified. You can continue.");};
+        window.expired=function(){display(false,"Verification expired. Refresh the page to try again.");};
+        window.failed=function(){display(false,"Verification failed. Refresh the page or try a standard browser with JavaScript enabled.");};
+        setTimeout(function(){
+          if(buttons[0].disabled && !document.querySelector(".cf-turnstile iframe"))
+            display(false,"If verification does not appear, open this page in Edge or Chrome.");
+        },15000);
+        window.addEventListener("pageshow",function(event){if(event.persisted)location.reload();});
+      })();
+      </script>
+      <script src="https://challenges.cloudflare.com/turnstile/v0/api.js" defer></script>`);
+    const csp=formPage.headers.get("Content-Security-Policy")!;
+    formPage.headers.set("Content-Security-Policy",csp.replace("script-src ","script-src 'nonce-"+scriptNonce+"' "));
+    return formPage;
   }
   if (req.method === "POST" && req.headers.get("Origin") !== origin) return denied();
   if(path==="/privacy" && ["GET","POST"].includes(req.method)){
@@ -294,14 +324,15 @@ async function handle(req: Request, env: BetaEnv, send: typeof fetch) {
     const form = new URLSearchParams(await req.text());
     const token = form.get("cf-turnstile-response");
     const method = form.get("method");
-    if (!token || token.length > 2048 || (method!=="email" && !(method==="google" && env.BETA_GOOGLE==="on")) ||
+    if (!token || token.length > 2048 || form.getAll("cf-turnstile-response").length!==1) return reply(403,'Browser verification is missing or expired. <a href="/sign-in">Verify again</a>');
+    if ( (method!=="email" && !(method==="google" && env.BETA_GOOGLE==="on")) ||
         (rehearsal && (form.getAll("policy").length!==1 || form.get("policy")!=="private-test-v1" || method!=="email")) ||
         (accepting && (form.getAll("policy").length!==1 || form.get("policy") !== env.BETA_POLICY))) return denied();
     const check = await send("https://challenges.cloudflare.com/turnstile/v0/siteverify",{
       method:"POST",redirect:"error",body:new URLSearchParams({secret:env.TURNSTILE_SECRET,response:token,remoteip:ip})
     });
     const result = await check.json() as {success:boolean;hostname:string;action:string};
-    if (!check.ok || result.success !== true || result.hostname !== url.hostname || result.action !== "identity") {await signal("challenge_failed");return denied();}
+    if (!check.ok || result.success !== true || result.hostname !== url.hostname || result.action !== "identity") {await signal("challenge_failed");return reply(403,'Browser verification failed. <a href="/sign-in">Verify again</a>');}
     const measurement=measuring && accepting && form.getAll("measure").length===1 && form.get("measure")==="yes" ? crypto.randomUUID():null;
     const verifier = randomToken(), state = randomToken(), nonce = randomToken();
     const challenge = btoa(String.fromCharCode(...new Uint8Array(await crypto.subtle.digest("SHA-256",new TextEncoder().encode(verifier))))).replaceAll("+","-").replaceAll("/","_").replaceAll("=","");

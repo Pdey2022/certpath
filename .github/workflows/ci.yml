@@ -246,7 +246,7 @@ jobs:
 
   beta-bootstrap:
     needs: verify
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && github.event.before == 'b1480b66456b016b268cbe80ecfedd508cdc9209'
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && github.event.before == 'd98445ab40105e0d22f266211286d444b00c8168'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
