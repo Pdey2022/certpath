@@ -6,7 +6,7 @@
   "preview_urls": false,
   "no_bundle": true,
   "vars": {
-    "BETA_ENABLED": "false",
+    "BETA_ENABLED": "private",
     "BETA_STANDARD_ENABLED": "false",
     "BETA_REGISTRATION": "closed",
     "BETA_REDEMPTION": "closed",
