@@ -586,7 +586,20 @@ test("private rehearsal binds the verified Cognito subject and closes public int
   for(const override of [{BETA_TEST_SUBJECT:""},{BETA_REGISTRATION:"open"},{BETA_REDEMPTION:"open"},{BETA_GOOGLE:"on"}]){
     assert.equal((await betaRequest(request("/sign-in"),{...env,...override})).status,503);
   }
-  assert.match(await (await betaRequest(request("/sign-in"),env)).text(),/Private CISSP/);
+  const signIn=await betaRequest(request("/sign-in"),env);
+  const html=await signIn.text();
+  assert.match(html,/Private CISSP/);
+  assert.equal(signIn.headers.get("Referrer-Policy"),"same-origin");
+  assert.match(html,/button disabled name="method" value="email"/);
+  assert.match(html,/data-callback="verified"/);
+  const nonceValue=html.match(/<script nonce="([a-f0-9]+)"/)?.[1];
+  assert.ok(nonceValue && signIn.headers.get("Content-Security-Policy")?.includes("'nonce-"+nonceValue+"'"));
+  const missing=await betaRequest(request("/identity/start","","method=email&policy=private-test-v1"),env,send);
+  assert.equal(missing.status,403);
+  assert.match(await missing.text(),/Browser verification/);
+  const badOrigin=request("/identity/start","","method=email&policy=private-test-v1&cf-turnstile-response=test");
+  badOrigin.headers.set("Origin","null");
+  assert.equal((await betaRequest(badOrigin,env,send)).status,403);
   assert.equal((await betaRequest(request("/identity/start","","method=email&cf-turnstile-response=test"),env,send)).status,403);
   const invited=subject;
   subject=crypto.randomUUID();
