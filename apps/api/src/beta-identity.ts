@@ -24,6 +24,7 @@ const binding = "__Host-certpath_beta";
 export interface BetaEnv {
   BETA_DB: SecurityDatabase;
   BETA_ENABLED: string;
+  BETA_TEST_SUBJECT?: string;
   BETA_DEVICE_SECRET:string;
   BETA_ALERT_LIMIT:BetaEnv["BETA_LIMIT"];
   BETA_STUDY_LIMIT:BetaEnv["BETA_LIMIT"];
@@ -61,6 +62,8 @@ const paused = () => reply(503, "Sign-in is temporarily unavailable.");
 const open = (env: BetaEnv) => env.BETA_REGISTRATION === "open" && !!env.BETA_POLICY && env.BETA_APPROVED_POLICY===env.BETA_POLICY;
 
 export async function enrol(env: BetaEnv, subject: string, email: string, policy: string | null, now: number) {
+  const rehearsal=env.BETA_ENABLED==="private";
+  if(rehearsal && (!env.BETA_TEST_SUBJECT || subject!==env.BETA_TEST_SUBJECT))return null;
   const db = env.BETA_DB;
   const enc = new TextEncoder();
   const key = await crypto.subtle.importKey("raw", enc.encode(env.BETA_EMAIL_KEY),
@@ -71,7 +74,9 @@ export async function enrol(env: BetaEnv, subject: string, email: string, policy
     "SELECT a.user_id, b.email_key FROM auth_identities a LEFT JOIN beta_members b ON b.user_id=a.user_id WHERE a.issuer=? AND a.subject=?"
   ).bind(env.BETA_ISSUER,subject).first<{user_id:string;email_key:string}>();
   if (existing) return existing.email_key === emailKey ? existing.user_id : null;
-  if (!open(env) || !policy || policy !== env.BETA_POLICY) return null;
+  if(rehearsal){
+    if(policy!=="private-test-v1" || !await intake(db))return null;
+  }else if (!open(env) || !policy || policy !== env.BETA_POLICY) return null;
   const id = crypto.randomUUID();
   // Unique email, issuer/subject and capacity checks roll back this entire batch.
   await db.batch([
@@ -85,7 +90,11 @@ export async function enrol(env: BetaEnv, subject: string, email: string, policy
 
 async function handle(req: Request, env: BetaEnv, send: typeof fetch) {
   const url = new URL(req.url);
-  if (url.origin !== origin || env.BETA_ENABLED !== "true" || !env.BETA_DB ||
+  const rehearsal=env.BETA_ENABLED==="private";
+  if(rehearsal && (!env.BETA_TEST_SUBJECT || !/^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i.test(env.BETA_TEST_SUBJECT)
+      || env.BETA_REGISTRATION!=="closed" || env.BETA_GOOGLE!=="off" || env.BETA_REDEMPTION!=="closed"
+      || env.BETA_STANDARD_ENABLED!=="false" || env.BETA_INSIGHTS!=="off"))return paused();
+  if (url.origin !== origin || (!rehearsal && env.BETA_ENABLED !== "true") || !env.BETA_DB ||
       !env.BETA_LIMIT || !env.BETA_ALERT_LIMIT || !env.BETA_STUDY_LIMIT || !env.BETA_DEVICE_SECRET || env.BETA_DEVICE_SECRET.length<32 || !env.TURNSTILE_SECRET || !env.BETA_EMAIL_KEY || env.BETA_EMAIL_KEY.length < 32 ||
       ![env.BETA_CLIENT,env.TURNSTILE_SITE,env.BETA_POLICY].every(v=>v && /^[\w-]{1,128}$/.test(v)) ||
       !/^https:\/\/cognito-idp\.([\w-]+)\.amazonaws\.com\/\1_[a-zA-Z0-9]+$/.test(env.BETA_ISSUER) ||
@@ -94,6 +103,14 @@ async function handle(req: Request, env: BetaEnv, send: typeof fetch) {
   const cookie = req.headers.get("Cookie");
   const now = Date.now();
   const path = url.pathname;
+  if(req.method==="GET" && path==="/")return reply(303,"",new Headers({Location:"/sign-in"}));
+  if(rehearsal && !["/sign-in","/identity/start","/identity/callback"].includes(path)){
+    const raw=opaqueCookieToken(cookie,hostCookie);
+    if(!raw || !await db.prepare(`SELECT 1 FROM app_sessions s JOIN auth_identities a ON a.user_id=s.user_id
+      JOIN beta_members b ON b.user_id=s.user_id WHERE s.token_digest=? AND s.revoked_at IS NULL
+      AND s.expires_at>? AND a.issuer=? AND a.subject=? AND b.policy='private-test-v1'`)
+      .bind(await sessionDigest(raw),now,env.BETA_ISSUER,env.BETA_TEST_SUBJECT!).first())return denied();
+  }
   const signal=(kind:Parameters<typeof warning>[2])=>warning(db,env.BETA_ALERT_LIMIT,kind,now);
   const secret=new TextEncoder().encode(env.BETA_DEVICE_SECRET);
   const throttled=async(kind:Parameters<typeof warning>[2])=>{
@@ -135,8 +152,8 @@ async function handle(req: Request, env: BetaEnv, send: typeof fetch) {
   const measuring=env.BETA_INSIGHTS==="live";
   if (req.method === "GET" && path === "/sign-in") {
     const accepting=open(env) && await intake(db);
-    return page('<h1>Join the CISSP beta</h1><form method="post" action="/identity/start">' +
-      (accepting ? '<label><input required type="checkbox" name="policy" value="'+env.BETA_POLICY+'"> I accept the <a href="https://certpath.uk/terms">beta terms and acceptable use rules</a>. See our <a href="https://certpath.uk/privacy">privacy notice</a> and <a href="https://certpath.uk/cookies">cookie information</a>.</label>' : '<p>Registration is closed. Existing learners can still sign in.</p>') +
+    return page((rehearsal?'<h1>Private CISSP sign-in</h1>':'<h1>Join the CISSP beta</h1>')+'<form method="post" action="/identity/start">' +
+      (rehearsal ? '<p>Public registration is closed.</p><label><input required type="checkbox" name="policy" value="private-test-v1"> I agree to create or use my private test account and store my test activity.</label>' : accepting ? '<label><input required type="checkbox" name="policy" value="'+env.BETA_POLICY+'"> I accept the <a href="https://certpath.uk/terms">beta terms and acceptable use rules</a>. See our <a href="https://certpath.uk/privacy">privacy notice</a> and <a href="https://certpath.uk/cookies">cookie information</a>.</label>' : '<p>Registration is closed. Existing learners can still sign in.</p>') +
       (accepting && measuring ? invitation : "")+
       '<script src="https://challenges.cloudflare.com/turnstile/v0/api.js" async defer></script><div class="cf-turnstile" data-action="identity" data-sitekey="'+env.TURNSTILE_SITE+'"></div><button name="method" value="email">Continue with email</button>'+(env.BETA_GOOGLE==="on"?'<button name="method" value="google">Continue with Google</button>':'')+'</form><p>Choose email to reset a forgotten password.</p>');
   }
@@ -278,6 +295,7 @@ async function handle(req: Request, env: BetaEnv, send: typeof fetch) {
     const token = form.get("cf-turnstile-response");
     const method = form.get("method");
     if (!token || token.length > 2048 || (method!=="email" && !(method==="google" && env.BETA_GOOGLE==="on")) ||
+        (rehearsal && (form.getAll("policy").length!==1 || form.get("policy")!=="private-test-v1" || method!=="email")) ||
         (accepting && (form.getAll("policy").length!==1 || form.get("policy") !== env.BETA_POLICY))) return denied();
     const check = await send("https://challenges.cloudflare.com/turnstile/v0/siteverify",{
       method:"POST",redirect:"error",body:new URLSearchParams({secret:env.TURNSTILE_SECRET,response:token,remoteip:ip})
@@ -289,7 +307,7 @@ async function handle(req: Request, env: BetaEnv, send: typeof fetch) {
     const challenge = btoa(String.fromCharCode(...new Uint8Array(await crypto.subtle.digest("SHA-256",new TextEncoder().encode(verifier))))).replaceAll("+","-").replaceAll("/","_").replaceAll("=","");
     await db.batch([
       db.prepare("DELETE FROM beta_logins WHERE expires_at<=?").bind(now),
-      db.prepare("INSERT INTO beta_logins(state_hash,verifier_hash,nonce_hash,policy,expires_at,measurement) VALUES(?,?,?,?,?,?)").bind(await sha256(state),await sha256(verifier),await sha256(nonce),accepting?env.BETA_POLICY:null,now+600000,measurement)
+      db.prepare("INSERT INTO beta_logins(state_hash,verifier_hash,nonce_hash,policy,expires_at,measurement) VALUES(?,?,?,?,?,?)").bind(await sha256(state),await sha256(verifier),await sha256(nonce),rehearsal?"private-test-v1":accepting?env.BETA_POLICY:null,now+600000,measurement)
     ]);
     if(measurement)await begin(db,measurement,now).catch(()=>{});
     const query = new URLSearchParams({client_id:env.BETA_CLIENT,redirect_uri:callback,response_type:"code",scope:"openid email",state,nonce,code_challenge:challenge,code_challenge_method:"S256",prompt:"login"});
@@ -312,6 +330,7 @@ async function handle(req: Request, env: BetaEnv, send: typeof fetch) {
   if (!result.ok) return denied();
   const {email,sub} = result.claims;
   if (typeof email !== "string" || email.length > 254 || !/^[^@\s]+@[^@\s]+$/.test(email)) return denied();
+  if(rehearsal && tx.policy!=="private-test-v1")return denied();
   const id = await enrol(env,sub,email,tx.policy,now).catch(()=>null);
   if (!id) return denied();
   if(measuring && tx.measurement)await registered(db,tx.measurement,id,now).catch(()=>{});

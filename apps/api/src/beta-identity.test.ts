@@ -552,3 +552,59 @@ test("Beta privacy requires policy approval, scoped exports and reviewed local e
   assert.equal(db.prepare("SELECT count(*) n FROM audit_events WHERE subject_type='privacy_request'").get()?.n,5);
   db.close();
 });
+
+test("private rehearsal binds the verified Cognito subject and closes public intake",async()=>{
+  let subject=crypto.randomUUID();
+  const {env,db}=setup();
+  const {publicKey,privateKey}=generateKeyPairSync("rsa",{modulusLength:2048});
+  let nonce="",verified=true;
+  const send:typeof fetch=async input=>{
+    const url=String(input);
+    if(url.endsWith("/siteverify"))return Response.json({success:true,hostname:"app.certpath.uk",action:"identity"});
+    if(url.endsWith("/jwks.json"))return Response.json({keys:[{...publicKey.export({format:"jwk"}),kid:"test",alg:"RS256",use:"sig"}]});
+    assert.ok(url.endsWith("/oauth2/token"));
+    const encode=(v:unknown)=>Buffer.from(JSON.stringify(v)).toString("base64url");
+    const iat=Math.floor(Date.now()/1000);
+    const payload=encode({alg:"RS256",kid:"test"})+"."+encode({iss:env.BETA_ISSUER,aud:"test",sub:subject,email:"one@example.test",email_verified:verified,token_use:"id",iat,exp:iat+300,nonce});
+    return Response.json({id_token:payload+"."+sign("sha256",Buffer.from(payload),privateKey).toString("base64url")});
+  };
+  const request=(path:string,cookie="",body?:string)=>new Request(origin+path,{
+    headers:{origin,cookie,"CF-Connecting-IP":"192.0.2.1","content-type":"application/x-www-form-urlencoded","content-length":String(body?.length??0)},
+    method:body?"POST":"GET",body
+  });
+
+  Object.assign(env,{BETA_ENABLED:"private",BETA_TEST_SUBJECT:subject,BETA_REGISTRATION:"closed",
+    BETA_GOOGLE:"off",BETA_STANDARD_ENABLED:"false",BETA_REDEMPTION:"closed",BETA_INSIGHTS:"off"});
+  const login=async()=>{
+    const redirect=await betaRequest(request("/identity/start","","method=email&policy=private-test-v1&cf-turnstile-response=test"),env,send);
+    assert.equal(redirect.status,303);
+    const query=new URL(redirect.headers.get("location")!).searchParams;
+    nonce=query.get("nonce")!;
+    const cookie=redirect.headers.get("set-cookie")!.split(";")[0];
+    return betaRequest(request("/identity/callback?code=test&state="+query.get("state"),cookie),env,send);
+  };
+  for(const override of [{BETA_TEST_SUBJECT:""},{BETA_REGISTRATION:"open"},{BETA_REDEMPTION:"open"},{BETA_GOOGLE:"on"}]){
+    assert.equal((await betaRequest(request("/sign-in"),{...env,...override})).status,503);
+  }
+  assert.match(await (await betaRequest(request("/sign-in"),env)).text(),/Private CISSP/);
+  assert.equal((await betaRequest(request("/identity/start","","method=email&cf-turnstile-response=test"),env,send)).status,403);
+  const invited=subject;
+  subject=crypto.randomUUID();
+  assert.equal((await login()).status,403);
+  subject=invited;
+  verified=false;
+  assert.equal((await login()).status,403);
+  assert.equal(db.prepare("SELECT count(*) n FROM beta_members").get()?.n,0);
+  verified=true;
+  const result=await login();
+  assert.equal(result.status,303);
+  const session=result.headers.getSetCookie().find(s=>s.startsWith("__Host-certpath_session="))!.split(";")[0];
+  assert.equal((await betaRequest(request("/account",session),env)).status,200);
+  assert.equal((await betaRequest(request("/account",session),{...env,BETA_TEST_SUBJECT:crypto.randomUUID()})).status,403);
+  assert.equal((await betaRequest(request("/redeem",session,"code=FOUNDING100"),env)).status,403);
+  assert.equal((await betaRequest(request("/logout",session,"logout"),env)).status,303);
+  assert.equal((await betaRequest(request("/account",session),env)).status,403);
+  assert.equal((await login()).status,303);
+  assert.equal(db.prepare("SELECT count(*) n FROM beta_members").get()?.n,1);
+  db.close();
+});
