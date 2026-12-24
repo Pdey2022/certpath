@@ -246,7 +246,7 @@ jobs:
 
   beta-bootstrap:
     needs: verify
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && startsWith(github.event.head_commit.message, 'Phase 11M - Private email rehearsal')
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && github.event.before == 'b1480b66456b016b268cbe80ecfedd508cdc9209'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
