@@ -1,12 +1,21 @@
 # CertPath project handover
 
-Updated 24 December 2026 · CISSP only · Phase 11O in progress
+Updated 24 December 2026 · CISSP only · Phase 11P in progress, 11O blocked
 
 ## Resume here
 
 Read this file, AGENTS.md, docs/product-design.md, docs/build-plan.md, docs/beta-quality.md and docs/phase-11k-readiness.md. Compare with current main and live settings before acting. Update this handover with each milestone, including evidence, remaining risks and the next step.
 
 **First task** — verify the protected staff console is bound to the isolated beta database and obtain the question publication counts. Both live study modes stopped at the first question. Resolve the content issue before completing 11O and moving to 12A. The owner approved recording practice answers and using the sole introductory mock attempt on the private test account. No public launch, payment activation or blanket content approval was requested.
+
+## Phase 11P editorial work
+
+The feature branch feature/11p-question-review adds 35 proposed replacements in apps/api/src/beta-candidates.ts. No live records or V1 fixtures were changed. Existing protected Question quality requests carry proposals only for matching V1 drafts. Compare each candidate and save it as a new draft if appropriate. Changes use the existing scoped mutation handler. Review the resulting draft separately before publication. The published counter now distinguishes practice from mock.
+
+- The uniquely longest correct answer falls from 13/25 to 6/25 in practice and from 9/10 to 3/10 in mock proposals. This is a wording check only. Independent subject review remains outstanding.
+- Verify the staff host and its beta D1 binding before deploying. The checked staging and pilot configurations target different databases. No beta staff host is confirmed. Do not repoint staging, expose the learner Worker to admin traffic, or copy staff credentials.
+- Validate that fresh MFA and CISSP scope are required for writes. Verify that answers cannot be submitted against drafts, superseded revisions retain their original scoring and anonymous requests cannot access the answer bank.
+- Resume Phase 11O after approval and publication. Do not infer any live publication count from repository fixtures.
 
 ## Current environment
 
