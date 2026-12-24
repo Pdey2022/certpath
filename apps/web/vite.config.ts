@@ -6,7 +6,9 @@ export default defineConfig({
   plugins: [
     cloudflare({
       viteEnvironment: { name: "ssr" },
-      ...(process.env.VITE_CERTPATH_STAGING === "true"
+      ...(process.env.VITE_CERTPATH_STAFF_BETA === "true"
+        ? { configPath: "./wrangler.staff-beta.json" }
+        : process.env.VITE_CERTPATH_STAGING === "true"
         ? { configPath: "./wrangler.staging.jsonc" }
         : process.env.VITE_CERTPATH_PILOT === "true"
           ? { configPath: "./wrangler.pilot.jsonc" }
