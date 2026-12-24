@@ -525,7 +525,9 @@ export default function Operations({ children }: { children?: React.ReactNode } 
     staff?.role === "global_admin" &&
     staff.capabilities.includes("commerce.read");
   const links = staff
-    ? sections.filter(
+    ? import.meta.env?.VITE_CERTPATH_STAFF_BETA === "true"
+      ? sections.filter(x=>x.label==="Question quality")
+      : sections.filter(
         (x) => ["Privacy requests","Beta safety"].includes(x.label) ? staff.role==="global_admin" && staff.capabilities.includes("security.manage") : x.label === "Beta insights" ? staff.role==="global_admin" && staff.capabilities.includes("audit.read") : x.label === "Staff" ? commercial && staff.capabilities.includes("staff.manage") : x.label === "Exam management" ? staff.role === "global_admin" : commercial || ["Question quality", "Students", "Question bank", "Learning"].includes(x.label),
       )
     : [];

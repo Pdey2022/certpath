@@ -12,7 +12,17 @@ Read this file, AGENTS.md, docs/product-design.md, docs/build-plan.md, docs/beta
 
 Read-only Cloudflare D1 checks on certpath-learner-beta returned 25 practice drafts and 10 mock drafts in beta_current, zero reviewed and zero published. No CISSP row exists in certifications for slug cissp. Active staff_roles count is zero. The account listed six Workers with no dedicated beta staff Worker. No live changes were made.
 
-### Next step · 11P.1
+### Phase 11P.1 · Dedicated staff console preparation
+
+The owner authorised planning and code only for staff-beta.certpath.uk. DNS, Access changes, secrets, user creation, role grants, deployment and publication are pending. The staff Worker is disabled, with no custom route, preview URL, workers.dev fallback or cron. The quality API also remains disabled. Use the separate staff build only. The defaults cannot accept traffic.
+
+Build from a clean checkout with npm ci --include=optional and npm run verify. In a separate build directory or clean checkout set VITE_CERTPATH_STAFF_BETA=true for npm run build --workspace @certpath/web. Clear other VITE_CERTPATH target flags. Inspect the generated config for certpath-staff-beta and DB bound only to certpath-learner-beta. Never deploy a default or staging artefact here.
+
+Planned gates are a dedicated Cloudflare Access application with a named staff policy, signed application JWT with the new audience, explicit ADMIN_TESTER_IPS, and existing application password and TOTP checks. Use the dedicated STAFF_ACCESS_AUD and new per-environment secrets. Keep the Access issuer pinned to the existing team. Check the staff security config for all required secrets and recovery procedures. The worker allows only sign-in, TOTP enrolment and verification, session exit, quality, capabilities and required UI assets. Recovery administration is outside this surface.
+
+Before activation, test wrong audience, unapproved IP, stale MFA, missing CSRF, unassigned Manager, learner cookie, deep links, session expiry, logout and direct asset access. Confirm no learner or billing routes are accessible. Run a browser rehearsal with a controlled identity. If checks fail, disable staff traffic and quality writes, retain review history and return to the last known good staff artefact.
+
+### Pending operator steps
 
 1. Confirm the owner's dedicated staff identity and proposed staff hostname. Do not promote a learner. Get explicit approval before granting roles or connecting a new host.
 2. Prepare a separate staff deployment behind Cloudflare Access and application MFA with a beta-only D1 binding. Use separate secrets. Keep the learner surface private. The existing tester provisioning script creates multiple synthetic staff and is unsuitable for this operation.
