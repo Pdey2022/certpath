@@ -1,0 +1,29 @@
+{
+  "name": "certpath-staff-beta",
+  "main": "./workers/staff-beta.ts",
+  "compatibility_date": "2026-11-10",
+  "workers_dev": false,
+  "preview_urls": false,
+  "assets": {
+    "binding": "ASSETS",
+    "run_worker_first": true
+  },
+  "vars": {
+    "INDEXING_ENABLED": "false",
+    "PUBLIC_SITE_ORIGIN": "https://staff-beta.certpath.uk",
+    "STAFF_MFA_MAX_AGE_MS": "900000",
+    "STAFF_MFA_ALLOWED_METHODS": "totp",
+    "BETA_QUALITY_ADMIN": "false",
+    "STAFF_BETA_ENABLED": "false"
+  },
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "certpath-learner-beta",
+      "database_id": "148791e9-2932-4dad-80c9-1f895fda715b"
+    }
+  ],
+  "observability": {
+    "enabled": false
+  }
+}
