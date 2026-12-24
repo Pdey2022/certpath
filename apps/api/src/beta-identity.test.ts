@@ -5,7 +5,7 @@ import {existsSync,mkdtempSync,unlinkSync,rmdirSync} from "node:fs";
 import {tmpdir} from "node:os";
 import {join} from "node:path";
 import { begin,registered,record,respond,insights,pruneInsights } from "./beta-insights.ts";
-import {decide,qualityReport} from "./beta-quality.ts";
+import {decide,qualityReport,qualitySchema} from "./beta-quality.ts";
 import {flag} from "./beta-membership.ts";
 import {domainSummary,schedule,topics} from "./beta-plan.ts";
 import { access, dashboard, membership, save, study } from "./beta-membership.ts";
@@ -389,6 +389,28 @@ test("CISSP plan balances time, prioritises misses and stops before the exam",()
   assert.equal(schedule({...plan,confidence:"33333331"},now,[])[0].topic,7);
 });
 
+test("staff candidates cover immutable V1 and require separate approval",async()=>{
+  const {env}=setup(false);
+  const {items}=await qualityReport(env.BETA_DB);
+  assert.equal(items.length,35);
+  for(const mode of ["practice","mock"] as const){
+    const rows=items.filter(row=>row.mode===mode);
+    assert.equal(rows.length,samples[mode].length);
+    let longest=0,shortest=0;
+    for(const row of rows){
+      const body=row.candidate;
+      assert.ok(body);
+      assert.ok(qualitySchema.safeParse({...row,action:"revise",body}).success);
+      assert.equal(body[5],samples[mode][row.position-1][5]);
+      const sizes=body.slice(1,5).map(s=>String(s).length);
+      const key=sizes.splice(body[5],1)[0];
+      if(key>Math.max(...sizes))longest++;
+      if(key<Math.min(...sizes))shortest++;
+    }
+    assert.ok(Math.max(longest,shortest)<=rows.length*0.4);
+  }
+});
+
 test("CISSP quality gates drafts, scoped reviews, reports and historical answers",async()=>{
   const {db,env}=setup(false),now=Date.now(),store=env.BETA_DB;
   const digest="a".repeat(64),editor="b".repeat(64);
@@ -423,6 +445,7 @@ test("CISSP quality gates drafts, scoped reviews, reports and historical answers
   assert.equal(await report(),false);
   const data=await qualityReport(store);
   assert.ok(!JSON.stringify(data).includes(id));
+  assert.equal(data.items.find(r=>r.mode==="practice" && r.position===1)?.candidate,undefined);
   const ticket=(data.reports[0] as {id:string}).id;
   assert.equal(await act("confirmed",1,ticket),false);
   assert.ok(await act("investigating",1,ticket));

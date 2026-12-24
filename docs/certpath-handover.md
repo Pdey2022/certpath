@@ -1,0 +1,84 @@
+# CertPath project handover
+
+Updated 24 December 2026 · CISSP only · Phase 11P in progress, 11O blocked
+
+## Resume here
+
+Read this file, AGENTS.md, docs/product-design.md, docs/build-plan.md, docs/beta-quality.md and docs/phase-11k-readiness.md. Compare with current main and live settings before acting. Update this handover with each milestone, including evidence, remaining risks and the next step.
+
+**First task** — plan the isolated beta staff deployment and obtain owner approval for the staff identity and infrastructure changes. Both live study modes stopped at the first question. Resolve the content issue before completing 11O and moving to 12A. The owner approved recording practice answers and using the sole introductory mock attempt on the private test account. No public launch, payment activation or blanket content approval was requested.
+
+## Phase 11P live inspection · 24 December 2026
+
+Read-only Cloudflare D1 checks on certpath-learner-beta returned 25 practice drafts and 10 mock drafts in beta_current, zero reviewed and zero published. No CISSP row exists in certifications for slug cissp. Active staff_roles count is zero. The account listed six Workers with no dedicated beta staff Worker. No live changes were made.
+
+### Next step · 11P.1
+
+1. Confirm the owner's dedicated staff identity and proposed staff hostname. Do not promote a learner. Get explicit approval before granting roles or connecting a new host.
+2. Prepare a separate staff deployment behind Cloudflare Access and application MFA with a beta-only D1 binding. Use separate secrets. Keep the learner surface private. The existing tester provisioning script creates multiple synthetic staff and is unsuitable for this operation.
+3. Provision the CISSP catalogue row and an authorised staff identity using a reviewed, auditable setup. Confirm database identity, backup and rollback first. Keep quality administration disabled until unauthenticated access, wrong scope and missing MFA have been tested.
+4. Validate the staff queue against the live counts above, save proposed revisions selectively and review before publishing. Verify the count for each mode. Then finish the private journey.
+
+## Phase 11P editorial work
+
+The feature branch feature/11p-question-review adds 35 proposed replacements in apps/api/src/beta-candidates.ts. No live records or V1 fixtures were changed. Existing protected Question quality requests carry proposals only for matching V1 drafts. Compare each candidate and save it as a new draft if appropriate. Changes use the existing scoped mutation handler. Review the resulting draft separately before publication. The published counter now distinguishes practice from mock.
+
+- The uniquely longest correct answer falls from 13/25 to 6/25 in practice and from 9/10 to 3/10 in mock proposals. This is a wording check only. Independent subject review remains outstanding.
+- Verify the staff host and its beta D1 binding before deploying. The checked staging and pilot configurations target different databases. No beta staff host is confirmed. Do not repoint staging, expose the learner Worker to admin traffic, or copy staff credentials.
+- Validate that fresh MFA and CISSP scope are required for writes. Verify that answers cannot be submitted against drafts, superseded revisions retain their original scoring and anonymous requests cannot access the answer bank.
+- Resume Phase 11O after approval and publication. Do not infer any live publication count from repository fixtures.
+
+## Current environment
+
+- [Repository](https://github.com/Pdey2022/certpath) · [Public site](https://certpath.uk) · [Private sign-in](https://app.certpath.uk/sign-in) · [Learner dashboard](https://app.certpath.uk/account)
+- Keep certpath.uk. Use support@certpath.uk and privacy@certpath.uk. Check inbound delivery and reply identity before launch.
+- Cloudflare Worker and D1 target are both named certpath-learner-beta. Keep separate from learner-auth-staging, public certpath-site and Stripe sandbox. Do not put admin routes on the public learner Worker.
+- Private Cognito test in Stockholm uses one allowed subject. Invitation, new password and sign-in worked after the owner authorised manual email verification for this account. Public verification and recovery still need end-to-end testing. Keep verified-email checks. Never store credentials, callback parameters, personal account identifiers or secrets in this file.
+- Last checked configuration used BETA_ENABLED=private, BETA_STANDARD_ENABLED=false and BETA_REDEMPTION=closed. Public registration, Google sign-in and payment activation are outside this test.
+- Earlier milestones covered learner administration, progress and subscription diagnostics (9G), devices and staff MFA (10), beta controls, coupons and readiness (11A–K), domain, mail and isolated infrastructure (11L), and private identity testing (11M). Recheck any launch dependencies independently.
+- [11N PR #279](https://github.com/Pdey2022/certpath/pull/279) merged as 45e412c8913f8a445ebe196cda2b3a07e092ab85. [Verification and deployments](https://github.com/Pdey2022/certpath/actions/runs/51643697347) passed. Private dashboard checked at desktop and phone widths. The beta deploy job was scoped to this specific merge. Future merges do not automatically deploy beta. Check .github/workflows/ci.yml before releases.
+- Use npm ci --include=optional then npm run verify. The previous local copy lacked dependencies. Use GitHub CI for full validation. Relevant files under apps/api/src include beta-identity.ts, beta-membership.ts, beta-plan.ts, beta-quality.ts, beta-samples.ts and beta-identity.test.ts.
+
+## Phase 11O evidence
+
+| Check | Evidence and next action |
+| --- | --- |
+| Plan | Saved experienced practitioner, five hours/week, no target date, low Asset Security confidence, other domains moderate. Asset Security came first. The seven days totalled 300 minutes. Plan survived navigation and reload. These are test inputs. |
+| Dashboard | Free account, 25 practice and 10 mock questions, eight domains. Baseline 0/35. Standard information visible, no live redemption. |
+| Devices | Initially no active session. Starting study registered Chrome on Windows as active. Transfer confirmation passed in automated tests only. Check session release after blocked starts. |
+| Practice and mock | Both Start buttons led to “The next question is under review. Your progress is saved.” No question appeared and no answer was submitted. Verify remaining attempt state before retrying. |
+| CI only | Synthetic tests passed for answer saving, delayed mock feedback, logout, session transfer, coupon capacity, duplicate rejection, expiry, retention and entitlement. These do not demonstrate live content or payment readiness. |
+| Outstanding | Live explanations, score reconciliation, sign-out and return, mock completion, cross-device behaviour, and controlled Standard redemption when separately enabled. |
+
+### Unblock the question bank
+
+1. The study handler requires a published revision in beta_current for the next mode and position. The live response means neither first item was available. The subsequent Phase 11P check confirmed all 35 positions were drafts. Check migration db/beta/0005_quality.sql and the protected Question quality report. Check BETA_QUALITY_ADMIN only on the approved Access and MFA protected staff deployment. Confirm the database before any changes.
+2. Source V1 contains 35 items with four distinct alternatives and an explanation each. The keyed option is uniquely longest in 22/35 items, including 9/10 mocks, measured by character count. This is a cue even with shuffled options. Rewrite implausible distractors and balance length. Review domain mapping and explanations. The 25 practice items have uneven domain coverage and cannot stand in for a balanced diagnostic.
+3. Use audited draft revision, review and publish actions with a Global Admin or CISSP-scoped Manager. Preserve immutable V1 and historical scores. Check each item for accuracy, originality, single best answer and plausible options. Do not bulk-flip database flags. Confirm 25/25 practice and 10/10 mock positions published before intake.
+4. Improve the blocked experience. Check availability before claiming a session, show an unavailable state instead of Start and provide a way back. Keep server-side publication checks.
+5. Retest one correct and one incorrect practice answer, feedback and review. Compare dashboard counts by domain. Pause and resume the mock, check feedback is withheld until completion and verify the final score and review-only state. Sign out, sign back in privately and compare plan, counts and results. Keep synthetic attempts out of commercial metrics.
+
+## Product direction and proposed roadmap
+
+Help a learner answer three questions on every visit. What improved? What needs attention? What should I do next? Prioritise trustworthy original questions and useful explanations. Treat the following as plans, not shipped entitlements or approved prices.
+
+| Phase | Deliverable and acceptance criteria |
+| --- | --- |
+| 12A | Offer an optional 15-minute diagnostic of 24 original questions, three per CISSP domain. Save and resume separately from the one-shot mock. Show preliminary counts, uncertainty and a suggested first study activity. No pass prediction. |
+| 12B | Daily dashboard with one recommended activity, estimated time, optional exam countdown, weekly goal, coverage and trends. Show honest empty states. |
+| 12C | Confidence before submission, hints, bookmarks and similar questions. Explain the key, distractors, managerial reasoning, practical use and takeaway. Separate lucky guesses from confident mistakes. |
+| 12D | Revision queue for mistakes, guesses, bookmarks and spaced review. Track recovery separately from first attempts. |
+| 12E | Optional reminders, streaks, weekly challenges, personal bests, calendar and learning milestones. Avoid public rankings and punitive mechanics. |
+| 12F | Domain evidence, coverage and readiness with minimum evidence thresholds. Distinguish repeats, show insufficient data and avoid official exam claims. |
+| 12G | Contextual upgrade offers after useful feedback, with transparent duration and retained progress. Recommend adaptive Premium after sufficient Standard preparation. Confirm naming against existing Pro terminology. |
+| 12H | Consent-aware funnel, cohort retention, upgrade and purchase events, optional reasons for declining. Exclude staff/test activity and protected content. |
+| 12I | Public product walkthrough, sample explanations, clear plan comparison and support contacts. |
+| 12J | Review question quality, accessibility, phone usability, verification and recovery, privacy, backups, operational alerts and launch gates. |
+| 13A | Only after explicit launch approval, open founding learner enrolment in monitored cohorts. |
+
+### Commercial hypotheses to validate
+
+- Free currently includes 25 practice items and one 10-item mock. Consider 50 practice items, diagnostic, basic plan and revision preview when sufficient reviewed content exists.
+- Standard could include the full bank, timed mocks, analytics and smart revision. Test £19.99 for 30 days or £39.99 for 90 days. Premium could add adaptive simulations and advanced strategy at £59.99 for 90 days. No pricing change was made.
+- Proposed founding programme offers 30 complimentary Standard days, no card or auto-renewal, progress retained, optional feedback and a possible first-purchase discount. Aim for 10, then 25, then 65 additional learners. Confirm actual campaign capacity and enforcement at each step. Publish a coupon only when approved.
+- Experimental targets, not industry benchmarks, are 75% registration to first answer, 60% diagnostic completion, 40% return within 24 hours, 25% day-seven retention, 20% free completion, 15% upgrade page views and 5% paid conversion. Define cohort denominators and observation windows before measurement. Small pilots provide qualitative evidence first.
