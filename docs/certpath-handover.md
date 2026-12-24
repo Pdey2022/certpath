@@ -6,7 +6,18 @@ Updated 24 December 2026 · CISSP only · Phase 11P in progress, 11O blocked
 
 Read this file, AGENTS.md, docs/product-design.md, docs/build-plan.md, docs/beta-quality.md and docs/phase-11k-readiness.md. Compare with current main and live settings before acting. Update this handover with each milestone, including evidence, remaining risks and the next step.
 
-**First task** — verify the protected staff console is bound to the isolated beta database and obtain the question publication counts. Both live study modes stopped at the first question. Resolve the content issue before completing 11O and moving to 12A. The owner approved recording practice answers and using the sole introductory mock attempt on the private test account. No public launch, payment activation or blanket content approval was requested.
+**First task** — plan the isolated beta staff deployment and obtain owner approval for the staff identity and infrastructure changes. Both live study modes stopped at the first question. Resolve the content issue before completing 11O and moving to 12A. The owner approved recording practice answers and using the sole introductory mock attempt on the private test account. No public launch, payment activation or blanket content approval was requested.
+
+## Phase 11P live inspection · 24 December 2026
+
+Read-only Cloudflare D1 checks on certpath-learner-beta returned 25 practice drafts and 10 mock drafts in beta_current, zero reviewed and zero published. No CISSP row exists in certifications for slug cissp. Active staff_roles count is zero. The account listed six Workers with no dedicated beta staff Worker. No live changes were made.
+
+### Next step · 11P.1
+
+1. Confirm the owner's dedicated staff identity and proposed staff hostname. Do not promote a learner. Get explicit approval before granting roles or connecting a new host.
+2. Prepare a separate staff deployment behind Cloudflare Access and application MFA with a beta-only D1 binding. Use separate secrets. Keep the learner surface private. The existing tester provisioning script creates multiple synthetic staff and is unsuitable for this operation.
+3. Provision the CISSP catalogue row and an authorised staff identity using a reviewed, auditable setup. Confirm database identity, backup and rollback first. Keep quality administration disabled until unauthenticated access, wrong scope and missing MFA have been tested.
+4. Validate the staff queue against the live counts above, save proposed revisions selectively and review before publishing. Verify the count for each mode. Then finish the private journey.
 
 ## Phase 11P editorial work
 
@@ -41,7 +52,7 @@ The feature branch feature/11p-question-review adds 35 proposed replacements in 
 
 ### Unblock the question bank
 
-1. The study handler requires a published revision in beta_current for the next mode and position. The live response means neither first item was available. Exact database counts are unverified. Check migration db/beta/0005_quality.sql and the protected Question quality report. Check BETA_QUALITY_ADMIN only on the approved Access and MFA protected staff deployment. Confirm the database before any changes.
+1. The study handler requires a published revision in beta_current for the next mode and position. The live response means neither first item was available. The subsequent Phase 11P check confirmed all 35 positions were drafts. Check migration db/beta/0005_quality.sql and the protected Question quality report. Check BETA_QUALITY_ADMIN only on the approved Access and MFA protected staff deployment. Confirm the database before any changes.
 2. Source V1 contains 35 items with four distinct alternatives and an explanation each. The keyed option is uniquely longest in 22/35 items, including 9/10 mocks, measured by character count. This is a cue even with shuffled options. Rewrite implausible distractors and balance length. Review domain mapping and explanations. The 25 practice items have uneven domain coverage and cannot stand in for a balanced diagnostic.
 3. Use audited draft revision, review and publish actions with a Global Admin or CISSP-scoped Manager. Preserve immutable V1 and historical scores. Check each item for accuracy, originality, single best answer and plausible options. Do not bulk-flip database flags. Confirm 25/25 practice and 10/10 mock positions published before intake.
 4. Improve the blocked experience. Check availability before claiming a session, show an unavailable state instead of Start and provide a way back. Keep server-side publication checks.
