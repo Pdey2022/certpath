@@ -268,3 +268,46 @@ jobs:
           set -euo pipefail
           test "$CLOUDFLARE_ACCOUNT_ID" = ef67137c4d1556f7f51f1cb3f1f420f3
           node node_modules/wrangler/bin/wrangler.js deploy --config apps/api/wrangler.beta.json
+
+  staff-beta-bootstrap:
+    needs: verify
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && github.event.before == 'b08a15cae22280fbc96ea1691f8b3c71b78d146f' && startsWith(github.event.head_commit.message, 'Phase 11P.2 - Disabled staff console (#282)')
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci --include=optional
+      - name: Build staff-only artefact
+        env:
+          VITE_CERTPATH_STAFF_BETA: "true"
+        run: npm run build --workspace @certpath/web
+      - name: Verify disabled target and binding
+        working-directory: apps/web
+        run: |
+          node --input-type=commonjs <<'JS'
+          const c=require('./build/server/wrangler.json');
+          const expected=require('./wrangler.staff-beta.json');
+          const assert=require('node:assert/strict');
+          assert.equal(c.name,'certpath-staff-beta');
+          assert.equal(c.workers_dev,false);
+          assert.equal(c.preview_urls,false);
+          assert(!c.routes?.length && !c.route && !c.triggers?.crons?.length);
+          assert.equal(c.vars.STAFF_BETA_ENABLED,'false');
+          assert.equal(c.vars.BETA_QUALITY_ADMIN,'false');
+          assert.equal(c.assets.run_worker_first,true);
+          assert.equal(c.d1_databases.length,1);
+          assert.equal(c.d1_databases[0].binding,'DB');
+          assert.equal(c.d1_databases[0].database_id,expected.d1_databases[0].database_id);
+          JS
+      - name: Deploy disabled Worker without routes or migrations
+        working-directory: apps/web
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          set -euo pipefail
+          test "$CLOUDFLARE_ACCOUNT_ID" = ef67137c4d1556f7f51f1cb3f1f420f3
+          node ../../node_modules/wrangler/bin/wrangler.js deploy --config build/server/wrangler.json
