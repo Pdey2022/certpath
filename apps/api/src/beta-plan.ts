@@ -146,9 +146,64 @@ export function domainSummary(rows:Evidence[]){
     practiceTrend(rows)+'<div class="domains">'+scores.join("")+'</div></section>';
 }
 
+type Activity={stamp:string;answers:number;reviews:number;planned:number};
+
+async function momentum(db:SecurityDatabase,id:string,now:number){
+  const history=await db.prepare(`SELECT stamp,sum(a) answers,sum(r) reviews,max(p) planned FROM (
+    SELECT day stamp,0 a,0 r,1 p FROM beta_plan_days WHERE user_id=?
+    UNION ALL SELECT date(answered_at/1000,'unixepoch'),1,0,0 FROM beta_answers WHERE user_id=? AND answered_at<=?
+    UNION ALL SELECT date(answered_at/1000,'unixepoch'),1,0,0 FROM beta_diagnostic WHERE user_id=? AND answered_at<=?
+    UNION ALL SELECT date(reviewed_at/1000,'unixepoch'),0,1,0 FROM beta_reviews WHERE user_id=? AND reviewed_at<=?
+  ) WHERE stamp<=? GROUP BY stamp ORDER BY stamp`)
+    .bind(id,id,now,id,now,id,now,iso(now)).all<Activity>();
+  return activityCard(history.results,now);
+}
+
+export function activityCard(history:Activity[],now:number){
+  const today=iso(now);
+  const days=new Map(history.filter(row=>row.stamp<=today).map(row=>[row.stamp,row]));
+  let previous="",run=0,best=0,week=0,retries=0;
+  for(const stamp of [...days.keys()].sort()){
+    run=previous===iso(Date.parse(stamp)-day)?run+1:1;
+    best=Math.max(best,run);
+    previous=stamp;
+    if(stamp>=iso(now-6*day))week++;
+    retries+=days.get(stamp)!.reviews;
+  }
+  const current=previous>=iso(now-day)?run:0;
+  const badges:[string,boolean][]=[
+    ["First study day",days.size>0],["Three days in a row",best>=3],
+    ["First revision retry",retries>0],["Ten study days",days.size>=10]
+  ];
+  const next=[1,3,5,10,20,30].find(n=>n>days.size)??(Math.floor(days.size/10)+1)*10;
+  const cells=Array.from({length:28},(_,index)=>{
+    const stamp=iso(now-(27-index)*day),row=days.get(stamp);
+    const label=new Date(stamp).toLocaleDateString("en-GB",{weekday:"short",timeZone:"UTC"});
+    return '<li class="'+(row?"finished":"")+'"'+(stamp===today?' aria-current="date"':'')+
+      '><time datetime="'+stamp+'">'+label+'<br>'+Number(stamp.slice(-2))+'</time>'+
+      '<span class="sr">'+date(stamp)+(row?" studied":" no activity")+'</span>'+(row?" ✓":"")+'</li>';
+  });
+  const entries=[...days.keys()].filter(d=>d>=iso(now-27*day)).sort().reverse().map(d=>{
+    const row=days.get(d)!;
+    return '<details><summary>'+date(d)+'</summary><p>New answers · '+row.answers+
+      ' · Retries · '+row.reviews+(row.planned?' · Plan session completed':'')+'</p></details>';
+  });
+  const duration=(n:number)=>n+(n===1?" day":" days");
+  return '<section id="momentum"><h2>Study momentum</h2><p><strong>Current streak · '+duration(current)+
+    '</strong> · Personal best · '+duration(best)+'</p><p>Weekly challenge · Study on 3 different days in the last 7 (UTC). '+week+
+    ' active'+(week>=3?' · Goal reached':'')+'</p><progress aria-label="Active days towards three-day goal" max="3" value="'+Math.min(week,3)+'"></progress>'+
+    '<p>Study days · '+days.size+' · Next milestone · '+next+'</p>'+
+    '<details><summary>My badges · '+badges.filter(([,earned])=>earned).length+' of 4 earned</summary><ul>'+
+    badges.map(([name,earned])=>'<li>'+(earned?"✓ Earned":"In progress")+' · '+name+'</li>').join("")+'</ul></details>'+
+    '<details><summary>Study calendar · Last 28 days</summary><p>'+date(iso(now-27*day))+' – '+date(today)+
+    ' · UTC. A tick marks a day with a sample or diagnostic answer, a retry or a completed plan session. Each day counts once.</p>'+
+    '<ol class="strip">'+cells.join("")+'</ol>'+(entries.length?'<p>Choose a date below to see your activity.</p>'+entries.join(""):'<a href="#free">Explore practice</a>')+'</details></section>';
+}
+
 export async function planCard(db:SecurityDatabase,id:string,now:number){
   const p=await read(db,id);
-  if(!p) return '<section><h2>Welcome to CertPath</h2><p>Set your weekly hours and tell us which domains need attention. An exam date is optional.</p><a href="/plan">Create my study plan</a> · <a href="#free">Skip to practice</a></section>';
+  const activity=await momentum(db,id,now);
+  if(!p) return '<section><h2>Welcome to CertPath</h2><p>Set your weekly hours and tell us which domains need attention. An exam date is optional.</p><a href="/plan">Create my study plan</a> · <a href="#free">Skip to practice</a></section>'+activity;
   const rows=(await evidence(db,id)).results;
   const today=iso(now);
   const stats=await db.prepare("SELECT count(*) total,max(day) latest FROM beta_plan_days WHERE user_id=?").bind(id).first<{total:number;latest:string|null}>();
@@ -165,7 +220,7 @@ export async function planCard(db:SecurityDatabase,id:string,now:number){
     (active && !done?'<form action="/plan/done" method="post"><input type="hidden" name="day" value="'+today+'"><input type="hidden" name="revision" value="'+p.revision+'"><button>Mark today complete</button></form>':done?'<p role="status">Today’s session completed.</p>':'')+
     '<a href="/plan">Edit study plan</a></section><div>'+calendar+'<section><h3>Milestones</h3><p>Study days completed · '+(stats?.total??0)+'</p><progress max="25" value="'+rows.length+'" aria-label="Practice answers"></progress><p>'+
     (rows.length===25?"Practice set complete":rows.length+" of 25 practice answers saved. Next goal · "+([5,10,15,20,25].find(n=>n>rows.length)))+
-    '</p></section></div></div>';
+    '</p></section></div></div>'+activity;
 }
 
 export async function updatePlan(db:SecurityDatabase,id:string,digest:string,path:string,form:URLSearchParams,now:number){

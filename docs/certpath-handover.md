@@ -33,6 +33,14 @@ Branch feature/12c-confidence builds on #285. This is development work only. App
 - Export includes confidence and bookmark state. Existing approved erasure removes the answer row. Test this alongside migration, device transfer, logout and return on the private beta before release.
 - Phase 12D adds scheduling on its own branch. Phase 11P.3 still requires separate approval before live actions.
 
+## Phase 12E · Study momentum
+
+Development only on feature/12e-study-momentum, stacked on #287. No new migration or tracking. Requires beta schema through 0011. No release, registration, staff or publishing change.
+
+- The dashboard derives private streaks, best run, four badges and a next milestone from distinct UTC dates with a plan completion, diagnostic or sample answer, or revision retry. Standard practice is outside this beta summary. The streak stays active through the day after the last session. A gap preserves the best run.
+- A rolling three-in-seven challenge is independent of the existing anchored plan week and optional dashboard reminder. The 28-day calendar expands into daily counts without answer keys or mock scores.
+- Before release check mobile layout, keyboard access, midnight rollover, accounts with and without a plan and erasure. Next is 12F, domain evidence and coverage with minimum sample thresholds.
+
 ## Phase 12D · Smart revision
 
 Development branch feature/12d-smart-revision builds on #286. Apply beta 0011_smart_revision.sql after 0010 in an isolated test database before deploying this code. Review history belongs to the original answer and is included in exports and removed by cascade on erasure. No live change is included.
