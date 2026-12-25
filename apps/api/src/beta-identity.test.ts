@@ -7,7 +7,7 @@ import {join} from "node:path";
 import { begin,registered,record,respond,insights,pruneInsights } from "./beta-insights.ts";
 import {decide,qualityReport,qualitySchema} from "./beta-quality.ts";
 import {flag} from "./beta-membership.ts";
-import {domainSummary,schedule,topics,studyWeek} from "./beta-plan.ts";
+import {activityCard,domainSummary,schedule,topics,studyWeek} from "./beta-plan.ts";
 import { access, dashboard, membership, save, study, bookmark, revisionPage, reflection, retry, nextReview } from "./beta-membership.ts";
 import { samples } from "./beta-samples.ts";
 import { changeCampaign, campaignReport, redeem } from "./promotions.ts";
@@ -782,6 +782,7 @@ test("private rehearsal binds the verified Cognito subject and closes public int
   assert.equal(summary.split("of 3 correct").length,9);
   assert.match(summary,/cannot predict a pass/);
   assert.match(await home(),/View my results/);
+  assert.match(await home(),/New answers · 24 · Retries · 0/);
   assert.equal(db.prepare("SELECT count(*) n FROM beta_answers").get()?.n,0);
   assert.equal((await betaRequest(request("/account",session),{...env,BETA_TEST_SUBJECT:crypto.randomUUID()})).status,403);
   assert.equal((await betaRequest(request("/redeem",session,"code=FOUNDING100"),env)).status,403);
@@ -790,4 +791,21 @@ test("private rehearsal binds the verified Cognito subject and closes public int
   assert.equal((await login()).status,303);
   assert.equal(db.prepare("SELECT count(*) n FROM beta_members").get()?.n,1);
   db.close();
+});
+
+test("study momentum counts distinct UTC days and keeps earned milestones after a break",()=>{
+  const rows=["2026-12-30","2026-12-31","2027-01-01","2027-01-01","2027-02-01"].map(stamp=>({stamp,answers:3,reviews:1,planned:1}));
+  const render=(d:string)=>activityCard(rows,Date.parse(d));
+  const card=render("2027-01-02T23:59:59Z");
+  assert.match(card,/Current streak · 3 days/);
+  assert.match(card,/3 active · Goal reached/);
+  assert.match(card,/Study days · 3 · Next milestone · 5/);
+  assert.match(card,/My badges · 3 of 4 earned/);
+  assert.equal(card.split("<time ").length,29);
+  assert.equal(card.split("New answers").length,4);
+  assert.doesNotMatch(card,/2027-02-01/);
+  assert.match(render("2027-01-03"),/Current streak · 0 days.*Personal best · 3 days/);
+  assert.match(render("2027-01-08"),/0 active/);
+  assert.match(render("2027-01-30"),/Explore practice/);
+  assert.match(activityCard([],Date.parse("2027-01-01")),/0 of 4 earned/);
 });
