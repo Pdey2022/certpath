@@ -9,7 +9,7 @@ import {warning,intake,manageDevices} from "./beta-safety.ts";
 import {studyDevice,leasedDatabase} from "./security/study-lease.ts";
 import {createCsrfToken} from "./security/http-session.ts";
 import {begin,registered,record,feedbackPage,respond,invitation,pruneInsights} from "./beta-insights.ts";
-import {flag} from "./beta-membership.ts";
+import {flag,bookmark,revisionPage} from "./beta-membership.ts";
 import { wizard, updatePlan, domainSummary, planCard } from "./beta-plan.ts";
 import {access,dashboard,save,study} from "./beta-membership.ts";
 import { redeem } from "./promotions.ts";
@@ -96,7 +96,7 @@ button:hover{background:#103852}
 `;
 
 function page(content: string) {
-  return reply(200, '<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>CertPath | CISSP beta</title><style>select,input[type=date],input[type=number]{display:block;width:100%;box-sizing:border-box;padding:.6rem;border:1px solid #678992;border-radius:.5rem;font:inherit;color:inherit;background:white}fieldset{min-width:0}li{margin-bottom:.6rem}section,details,fieldset{border:1px solid #c7d9db;border-radius:12px;padding:1rem;margin:1rem 0}summary,a{color:#075962;font-weight:650;cursor:pointer}progress{width:100%;accent-color:#075962}legend{font-weight:650}body{margin:4vh auto;padding:1rem;max-width:32rem;font:18px/1.55 system-ui;color:#153148}button{display:block;background:#075962;color:white;padding:.8rem;border:none;border-radius:.5rem;margin:1rem 0;font:inherit;cursor:pointer}label{display:block;margin:1rem 0}'+(content.includes('<div class="cards">')?dashboardStyle:"")+'</style><main><b>CertPath · CISSP</b>'+content+'</main></html>');
+  return reply(200, '<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>CertPath | CISSP beta</title><style>select,input[type=date],input[type=number]{display:block;width:100%;box-sizing:border-box;padding:.6rem;border:1px solid #678992;border-radius:.5rem;font:inherit;color:inherit;background:white}fieldset{min-width:0}li{margin-bottom:.6rem}section,details,fieldset{border:1px solid #c7d9db;border-radius:12px;padding:1rem;margin:1rem 0}summary,a{color:#075962;font-weight:650;cursor:pointer}progress{width:100%;accent-color:#075962}legend{font-weight:650}body{margin:4vh auto;padding:1rem;max-width:32rem;font:18px/1.55 system-ui;color:#153148}button{display:block;background:#075962;color:white;padding:.8rem;border:none;border-radius:.5rem;margin:1rem 0;font:inherit;cursor:pointer}label{display:block;margin:1rem 0}.coach{background:#edf7f5;border-left:4px solid #087a75;padding:1rem}.confidence label{padding:.65rem;border:1px solid #c7d9db;border-radius:.6rem;cursor:pointer}.confidence label:has(:checked){background:#e1f6f0;border-color:#08655e}.confidence input{accent-color:#075962}.bookmark{background:white;color:#075962;border:1px solid #075962}'+(content.includes('<div class="cards">')?dashboardStyle:"")+'</style><main><b>CertPath · CISSP</b>'+content+'</main></html>');
 }
 
 const denied = () => reply(403, 'Unable to continue. <a href="/sign-in">Return to sign in</a>');
@@ -268,7 +268,7 @@ async function handle(req: Request, env: BetaEnv, send: typeof fetch) {
     if(!address || !(await env.BETA_STUDY_LIMIT.limit({key:"study-ip:"+address})).success)return throttled("study_limit");
   }
   if (devices || (path==="/sample/report" && req.method==="POST") || planning || (path==="/account" && req.method==="GET") ||
-      ((assessment || path==="/sample/practice" || path==="/sample/mock") && ["GET","POST"].includes(req.method))) {
+      ((assessment || path==="/sample/revision" || path==="/sample/practice" || path==="/sample/mock") && ["GET","POST"].includes(req.method))) {
     const token=opaqueCookieToken(cookie,hostCookie);
     if (!token) return denied();
     const digest=await sessionDigest(token);
@@ -311,6 +311,7 @@ async function handle(req: Request, env: BetaEnv, send: typeof fetch) {
         if(!renewal.ok)return denied();
       }
       const active=leasedDatabase(db,device.data.lease);
+      if(path==="/sample/revision" && req.method==="GET")return page(await revisionPage(active,learner.user_id));
       if(assessment && req.method==="GET")return page(await diagnostic(active,learner.user_id));
       if(req.method==="GET") return page(await study(active,learner.user_id,mode));
       const length=Number(req.headers.get("Content-Length"));
@@ -326,12 +327,18 @@ async function handle(req: Request, env: BetaEnv, send: typeof fetch) {
         if(!await flag(db,digest,form,Date.now())) return reply(409,'Report unavailable or already submitted. <a href="/account">Return to account</a>');
         return reply(303,"",new Headers({Location:"/sample/"+form.get("mode")}));
       }
+      if(form.has("bookmark") || path==="/sample/revision"){
+        if((path!=="/sample/revision" && form.get("mode")!==mode) ||
+           !await bookmark(active,digest,form,Date.now()))return denied();
+        return reply(303,"",new Headers({Location:path}));
+      }
+      if(form.getAll("confidence").length>1 || form.getAll("revision").length!==1)return denied();
       const revision=form.get("revision");
       if(!revision || !/^[1-9][0-9]{0,8}$/.test(revision)) return denied();
       const pos=form.get("position"), choice=form.get("choice");
       if(!pos || !/^[1-9][0-9]?$/.test(pos) || choice===null || !/^[0-3]$/.test(choice)
         || form.getAll("position").length!==1 || form.getAll("choice").length!==1) return denied();
-      if(!await save(active,digest,learner,mode,Number(pos),Number(choice),Date.now(),Number(revision)))
+      if(!await save(active,digest,learner,mode,Number(pos),Number(choice),Date.now(),Number(revision),form.get("confidence")))
         return reply(409,'Your progress has changed. <a href="'+path+'">Resume from the last saved answer</a>');
       if(measuring){
         await record(db,digest,"study",now).catch(()=>{});
