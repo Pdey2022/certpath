@@ -133,17 +133,48 @@ function practiceTrend(rows:Evidence[]){
       '<p>Answer '+(10-rows.length)+' more to compare two sets of five.</p>');
 }
 
-export function domainSummary(rows:Evidence[]){
-  const scores=domains.map(([name],index)=>{
-    const seen=rows.filter(row=>topics[row.position-1]===index);
-    const right=seen.filter(row=>row.correct===1).length;
-    return '<div><strong>'+name+'</strong><br>'+
-      (seen.length ? right+' of '+seen.length+' correct<progress aria-label="'+name+' correct" max="'+seen.length+'" value="'+right+'"></progress>' : 'No answers yet')+'</div>';
+type DomainAnswer=Evidence & {confidence?:string|null;last_correct?:number|null};
+
+export function domainSummary(rows:DomainAnswer[],diagnostic:Evidence[]=[],free=true){
+  const practice=[...new Map(rows.filter(r=>Number.isInteger(r.position)&&r.position>=1&&r.position<=topics.length)
+    .map(r=>[r.position,r] as const)).values()];
+  const complete=diagnostic.length===24 && Array.from({length:24},(_,i)=>i+1)
+    .every(pos=>diagnostic.some(r=>r.position===pos));
+  const scores=domains.map(([name,task],index)=>{
+    const sample=practice.filter(r=>topics[r.position-1]===index);
+    const baseline=complete?diagnostic.filter(r=>Math.floor((r.position-1)/3)===index):[];
+    const count=sample.length+baseline.length;
+    const correct=(set:Evidence[])=>set.filter(r=>r.correct===1).length;
+    const right=correct(sample)+correct(baseline);
+    const uncertain=sample.filter(r=>r.correct && (r.confidence==="guess"||r.confidence==="unsure")).length;
+    const retries=sample.filter(r=>r.last_correct!=null);
+    const label=count<4?"More evidence needed":right/count<0.6?"Review first":
+      right/count>=0.8 && !uncertain?"Early strength":"Keep practising";
+    return {name,task,count,right,label,uncertain,sample,baseline,retries,correct};
   });
+  const covered=scores.filter(s=>s.count>=4).length;
+  const focus=[...scores].sort((a,b)=>
+    (b.count-b.right)-(a.count-a.right)||b.uncertain-a.uncertain||a.count-b.count)[0];
+  const tiles=scores.map(({name,task,count,right,label,uncertain,sample,baseline,retries,correct})=>
+    '<div><details><summary><strong>'+name+'</strong><br>'+label+' · '+right+'/'+count+
+    '</summary><p>Practice · '+correct(sample)+' of '+sample.length+' correct'+
+    (complete?'<br>Diagnostic · '+correct(baseline)+' of 3 correct':'')+
+    '<br>Correct but uncertain · '+uncertain+' (practice only)'+
+    (retries.length?'<br>Latest retries · '+retries.filter(r=>r.last_correct===1).length+' of '+retries.length+' correct, excluded from score':'')+
+    '</p><p>'+task+'</p></details></div>').join("");
   return '<section id="progress"><h2>Practice by domain</h2><p>'+
-    new Set(rows.map(row=>topics[row.position-1])).size+' of '+domains.length+
-    ' domains attempted. This sample is too small to estimate exam readiness.</p>'+
-    practiceTrend(rows)+'<div class="domains">'+scores.join("")+'</div></section>';
+    scores.filter(s=>s.count).length+' of '+domains.length+' domains attempted · '+covered+
+    ' of 8 with enough answers for an early indication.</p>'+
+    '<progress aria-label="Domains with four or more answers" max="8" value="'+covered+'"></progress>'+
+    '<p>Exam readiness · Insufficient evidence. This sample is too small to estimate exam readiness.</p>'+
+    (practice.length||complete?'<p><strong>Suggested focus · '+focus.name+'</strong><br>'+focus.task+'</p>':
+      '<p><a href="#free">Start practice</a> to find your first focus area.</p>')+
+    '<details><summary>How these suggestions work</summary><p>Each first practice answer counts once.'+
+    (complete?' Your completed diagnostic also counts.':'')+
+    ' Mocks and retries are excluded. Below four answers we show counts only. From four answers, below 60% suggests review. At least 80% suggests an early strength unless you guessed or felt unsure on a correct practice answer. Otherwise keep practising.</p>'+
+    '<p>Focus starts with the most missed questions, then uncertain correct answers, then the least coverage. These are study suggestions, not exam cut-offs.</p></details>'+
+    practiceTrend(practice)+'<div class="domains">'+tiles+'</div>'+
+    (free?'<p>Free practice · '+practice.length+' of 25 answered. <a href="#standard">See how Standard extends practice</a></p>':'')+'</section>';
 }
 
 type Activity={stamp:string;answers:number;reviews:number;planned:number};

@@ -33,6 +33,12 @@ Branch feature/12c-confidence builds on #285. This is development work only. App
 - Export includes confidence and bookmark state. Existing approved erasure removes the answer row. Test this alongside migration, device transfer, logout and return on the private beta before release.
 - Phase 12D adds scheduling on its own branch. Phase 11P.3 still requires separate approval before live actions.
 
+## Phase 12F · Domain insights
+
+Development branch feature/12f-domain-insights builds on #288. No new schema or release. Eight expandable domain cards combine distinct free practice positions with the completed 24-item diagnostic only when preview is enabled. Partial diagnostics, mocks, Standard history and retries do not contribute. Latest retry counts are separate.
+
+Four answers unlock a study suggestion. Below 60% suggests review, 80% or more without uncertain correct practice answers suggests an early strength. These are provisional product heuristics. Never infer pass probability from this sample. Focus prioritises missed items, uncertain correct answers and then limited coverage. Free learners can jump to the existing Standard comparison. Check responsive layout, live content mapping and keyboard navigation before release. Next is 12G, contextual upgrade offers.
+
 ## Phase 12E · Study momentum
 
 Development only on feature/12e-study-momentum, stacked on #287. No new migration or tracking. Requires beta schema through 0011. No release, registration, staff or publishing change.

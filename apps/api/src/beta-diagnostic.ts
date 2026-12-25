@@ -33,7 +33,7 @@ const items:[string,string,string,string,string][]=[
   ["How should a release pipeline verify that an approved signer supplied a package and it is unchanged?","Validate the signature with a trusted key","Compare its size to the previous version","Check the version against the roadmap","Download it over an encrypted connection"]
 ];
 const back='<a href="/account">Back to account</a>';
-async function answers(db:SecurityDatabase,id:string){
+export async function answers(db:SecurityDatabase,id:string){
   return (await db.prepare("SELECT position,correct FROM beta_diagnostic WHERE user_id=? ORDER BY position")
     .bind(id).all<{position:number;correct:number}>()).results;
 }
@@ -42,8 +42,7 @@ async function order(id:string,pos:number){
   const rank=(i:number)=>parseInt(hash.slice(i*8,i*8+8),16);
   return [0,1,2,3].sort((a,b)=>rank(a)-rank(b));
 }
-export async function diagnosticCard(db:SecurityDatabase,id:string){
-  const n=(await answers(db,id)).length;
+export function diagnosticCard(n:number){
   return '<section><h2>Where should I start?</h2><p>Optional CISSP diagnostic · '+n+
     ' of 24 answered · About 15 minutes in total</p><p>Three questions per domain. Your answers are saved as you go. This is separate from your mock.</p>'+
     (n===24?'<a href="/sample/diagnostic">View my results</a>':
