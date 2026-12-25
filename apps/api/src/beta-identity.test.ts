@@ -8,7 +8,7 @@ import { begin,registered,record,respond,insights,pruneInsights } from "./beta-i
 import {decide,qualityReport,qualitySchema} from "./beta-quality.ts";
 import {flag} from "./beta-membership.ts";
 import {domainSummary,schedule,topics,studyWeek} from "./beta-plan.ts";
-import { access, dashboard, membership, save, study, bookmark, revisionPage, reflection } from "./beta-membership.ts";
+import { access, dashboard, membership, save, study, bookmark, revisionPage, reflection, retry, nextReview } from "./beta-membership.ts";
 import { samples } from "./beta-samples.ts";
 import { changeCampaign, campaignReport, redeem } from "./promotions.ts";
 import assert from "node:assert/strict";
@@ -35,6 +35,7 @@ function setup(published=true) {
   db.exec(readFileSync(new URL("beta/0008_privacy.sql",root),"utf8"));
   db.exec(readFileSync(new URL("beta/0009_diagnostic.sql",root),"utf8"));
   db.exec(readFileSync(new URL("beta/0010_confidence.sql",root),"utf8"));
+  db.exec(readFileSync(new URL("beta/0011_smart_revision.sql",root),"utf8"));
   if(published)db.exec(`
     INSERT INTO users(id,status,created_at,updated_at) VALUES ('fixture-editor','active',1,1);
     UPDATE beta_items SET state='reviewed',actor='fixture-editor',reviewer='fixture-editor',changed=1;
@@ -357,6 +358,48 @@ test("coupons enforce global staff, expiry, access conflicts, one claim and capa
   db.close();
 });
 
+test("revision respects UTC due dates, immutable first scores, ownership and mock completion",async()=>{
+  const {env,db}=setup(),store=env.BETA_DB,now=Date.now(),day=86400000,digest="a".repeat(64);
+  const id=await enrol(env,"review","review@example.test","v1",now);
+  assert.ok(id);
+  db.prepare("INSERT INTO app_sessions(token_digest,user_id,created_at,expires_at) VALUES (?,?,?,?)")
+    .run(digest,id,now,now+100*day);
+  const a=await access(store,digest,now);
+  assert.ok(a);
+  const answer=samples.practice[0];
+  const wrong=(answer[5]+1)%4;
+  db.prepare("INSERT INTO beta_answers(user_id,mode,position,choice,correct,answered_at,revision,confidence) VALUES (?,'practice',1,?,0,?,1,'confident')").run(id,wrong,now);
+  assert.ok(await save(store,digest,a,"mock",1,1,now,1,"guess"));
+  const page=(n:number)=>revisionPage(store,id,now+n*day,"next");
+  assert.doesNotMatch(await page(0),/Check my recall/);
+  const first=await page(1);
+  assert.match(first,/Check my recall/);
+  assert.doesNotMatch(first,/Reveal answer|Original choice/);
+  const choices=[...first.matchAll(/name="choice" value="([0-3])"> ([^<]+)<\/label>/g)];
+  assert.equal(choices.length,4);
+  const right=choices.find(c=>c[2]===answer[answer[5]+1])![1];
+  const submit=(n:number,attempt:number,choice:string,mode="practice",token=digest)=>
+    retry(store,token,id,new URLSearchParams({mode,position:"1",attempt:String(attempt),choice}),now+n*day);
+  assert.equal(await submit(0,1,right),false);
+  assert.equal(await submit(1,1,right,"mock"),false);
+  assert.equal(await submit(1,1,right,"practice","b".repeat(64)),false);
+  assert.equal(await submit(1,2,right),false);
+  assert.ok(await submit(1,1,right));
+  assert.equal(await submit(1,1,right),false);
+  assert.equal(await submit(2,2,right),false);
+  assert.match(await page(2),/latest retry · 1 of 1/);
+  const again=await page(4);
+  const miss=[...again.matchAll(/name="choice" value="([0-3])"> ([^<]+)<\/label>/g)].find(c=>c[2]!==answer[answer[5]+1])![1];
+  assert.ok(await submit(4,2,miss));
+  assert.doesNotMatch(await page(4),/Check my recall/);
+  assert.match(await page(5),/Check my recall/);
+  assert.equal(db.prepare("SELECT correct FROM beta_answers WHERE mode='practice'").get()?.correct,0);
+  assert.equal(db.prepare("SELECT count(*) n FROM beta_reviews").get()?.n,2);
+  assert.deepEqual([0,1,2,3,4,5].map(n=>nextReview(Date.parse("2026-12-31T23:59:00Z"),n)),
+    ["2027-01-01","2027-01-03","2027-01-07","2027-01-14","2027-01-30","2027-01-30"]);
+  db.close();
+});
+
 test("confidence feedback distinguishes guesses and confident mistakes",()=>{
   assert.match(reflection(1,"guess"),/Correct on a guess/);
   assert.match(reflection(0,"confident"),/High-confidence mistake/);
@@ -611,9 +654,12 @@ test("Beta privacy requires policy approval, scoped exports and reviewed local e
   assert.ok(await respond(store,token,new URLSearchParams("kind=consent&value=1"),now));
   db.prepare("INSERT INTO beta_diagnostic VALUES (?,1,3,0,?)").run(id,now);
   db.prepare("INSERT INTO beta_diagnostic VALUES (?,1,1,1,?)").run(other,now);
+  db.prepare("INSERT INTO beta_answers(user_id,mode,position,choice,correct,answered_at,revision) VALUES (?,'practice',1,0,0,?,1)").run(id,now);
+  db.prepare("INSERT INTO beta_reviews VALUES (?,'practice',1,1,0,0,0,?,'2027-01-01')").run(id,now);
   const file=await act("action=export");
   assert.ok(file instanceof Response);
   const body=await file.text();
+  assert.equal(JSON.parse(body).reviews.length,1);
   assert.deepEqual(JSON.parse(body).diagnosticV1,[{position:1,choice:3,correct:0,answered_at:now}]);
   assert.match(body,/More questions/);
   assert.doesNotMatch(body,/Mobile improvements/);
@@ -634,6 +680,7 @@ test("Beta privacy requires policy approval, scoped exports and reviewed local e
   assert.ok(await process("review"));
   assert.equal(await process("purged","wrong"),false);
   assert.ok(await process("purged","ERASE "+ticket.id));
+  assert.equal(db.prepare("SELECT count(*) n FROM beta_reviews WHERE user_id=?").get(id)?.n,0);
   assert.equal(db.prepare("SELECT count(*) n FROM beta_diagnostic WHERE user_id=?").get(id)?.n,0);
   assert.equal(db.prepare("SELECT count(*) n FROM beta_diagnostic WHERE user_id=?").get(other)?.n,1);
   assert.equal(await access(store,token,now),null);
