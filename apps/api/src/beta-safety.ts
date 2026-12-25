@@ -80,7 +80,7 @@ export async function manageDevices(db:SecurityDatabase,req:Request,userId:strin
     const update=await studyDevice(db,principal,browser,command.data,now);
     if(!update.ok)return {...fail(update.error==="device_limit"?"Two browsers already registered. Remove one first.":
       update.error==="verify_device"?"Sign in again to verify this browser.":"Study is active elsewhere or the device list changed."),error:update.error};
-    headers.set("Location",next==="practice"||next==="mock"||next==="diagnostic"?"/sample/"+next:"/devices");
+    headers.set("Location",next==="practice"||next==="mock"||next==="revision"||next==="diagnostic"?"/sample/"+next:"/devices");
     return {headers,status:303,body:""};
   }
   const state=result.data;
