@@ -782,6 +782,7 @@ test("private rehearsal binds the verified Cognito subject and closes public int
   assert.equal(summary.split("of 3 correct").length,9);
   assert.match(summary,/cannot predict a pass/);
   assert.match(await home(),/View my results/);
+  assert.match(await home(),/8 of 8 domains attempted · 0 of 8 with enough/);
   assert.match(await home(),/New answers · 24 · Retries · 0/);
   assert.equal(db.prepare("SELECT count(*) n FROM beta_answers").get()?.n,0);
   assert.equal((await betaRequest(request("/account",session),{...env,BETA_TEST_SUBJECT:crypto.randomUUID()})).status,403);
@@ -808,4 +809,22 @@ test("study momentum counts distinct UTC days and keeps earned milestones after 
   assert.match(render("2027-01-08"),/0 active/);
   assert.match(render("2027-01-30"),/Explore practice/);
   assert.match(activityCard([],Date.parse("2027-01-01")),/0 of 4 earned/);
+});
+
+test("domain suggestions require distinct answers and separate confidence and retries",()=>{
+  const baseline=Array.from({length:24},(_,i)=>({position:i+1,correct:1}));
+  const one={position:1,correct:1};
+  assert.doesNotMatch(domainSummary([one],baseline.slice(1)),/Diagnostic ·/);
+  assert.doesNotMatch(domainSummary([one],baseline.map(r=>({...r,position:1}))),/Diagnostic ·/);
+  const card=domainSummary([one,one],baseline);
+  assert.match(card,/Early strength · 4\/4/);
+  assert.match(card,/1 of 8 with enough/);
+  assert.match(card,/Exam readiness · Insufficient evidence/);
+  assert.match(domainSummary([{...one,confidence:"guess"}],baseline),/Keep practising · 4\/4/);
+  const low=domainSummary([{position:3,correct:0,last_correct:1}],baseline.map(r=>({...r,correct:0})),false);
+  assert.match(low,/Suggested focus · Asset Security/);
+  assert.match(low,/Review first · 0\/4/);
+  assert.match(low,/Latest retries · 1 of 1 correct/);
+  assert.doesNotMatch(low,/href="#standard"/);
+  assert.match(domainSummary([],baseline),/More evidence needed · 3\/3/);
 });
