@@ -188,8 +188,9 @@ export function activityCard(history:Activity[],now:number){
     return '<details><summary>'+date(d)+'</summary><p>New answers · '+row.answers+
       ' · Retries · '+row.reviews+(row.planned?' · Plan session completed':'')+'</p></details>';
   });
-  return '<section id="momentum"><h2>Study momentum</h2><p><strong>Current streak · '+current+
-    ' days</strong> · Personal best · '+best+' days</p><p>Weekly challenge · Study on 3 different days in the last 7 (UTC). '+week+
+  const duration=(n:number)=>n+(n===1?" day":" days");
+  return '<section id="momentum"><h2>Study momentum</h2><p><strong>Current streak · '+duration(current)+
+    '</strong> · Personal best · '+duration(best)+'</p><p>Weekly challenge · Study on 3 different days in the last 7 (UTC). '+week+
     ' active'+(week>=3?' · Goal reached':'')+'</p><progress aria-label="Active days towards three-day goal" max="3" value="'+Math.min(week,3)+'"></progress>'+
     '<p>Study days · '+days.size+' · Next milestone · '+next+'</p>'+
     '<details><summary>My badges · '+badges.filter(([,earned])=>earned).length+' of 4 earned</summary><ul>'+
