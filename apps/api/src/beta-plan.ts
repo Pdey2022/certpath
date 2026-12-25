@@ -160,7 +160,7 @@ export function domainSummary(rows:DomainAnswer[],diagnostic:Evidence[]=[],free=
     '</summary><p>Practice · '+correct(sample)+' of '+sample.length+' correct'+
     (complete?'<br>Diagnostic · '+correct(baseline)+' of 3 correct':'')+
     '<br>Correct but uncertain · '+uncertain+' (practice only)'+
-    (retries.length?'<br>Latest retries · '+correct(retries)+' of '+retries.length+' correct, excluded from score':'')+
+    (retries.length?'<br>Latest retries · '+retries.filter(r=>r.last_correct===1).length+' of '+retries.length+' correct, excluded from score':'')+
     '</p><p>'+task+'</p></details></div>').join("");
   return '<section id="progress"><h2>Practice by domain</h2><p>'+
     scores.filter(s=>s.count).length+' of '+domains.length+' domains attempted · '+covered+
