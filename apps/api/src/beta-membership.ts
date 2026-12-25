@@ -5,7 +5,7 @@ import { samples } from "./beta-samples.ts";
 import { sha256 } from "./cognito-learner-sandbox.ts";
 
 type Mode = keyof typeof samples;
-type Answer = {body:string;status:string|null;position:number;choice:number;correct:number};
+type Answer = {confidence:string|null;bookmarked:number;body:string;status:string|null;position:number;choice:number;correct:number};
 type Access = {user_id:string;until:number|null;promo:number|null;claimed:number};
 export const member = `FROM app_sessions s JOIN users u ON u.id=s.user_id
  JOIN beta_members b ON b.user_id=u.id WHERE s.token_digest=?1
@@ -34,7 +34,7 @@ export function membership(a:Access,now:number) {
 }
 
 async function answers(db:SecurityDatabase,id:string,mode:Mode) {
-  return (await db.prepare("SELECT a.position,a.choice,a.correct,i.body,f.state status FROM beta_answers a JOIN beta_items i USING(mode,position,revision) LEFT JOIN beta_flags f USING(user_id,mode,position,revision) WHERE a.user_id=? AND a.mode=? ORDER BY a.position")
+  return (await db.prepare("SELECT a.confidence,a.bookmarked,a.position,a.choice,a.correct,i.body,f.state status FROM beta_answers a JOIN beta_items i USING(mode,position,revision) LEFT JOIN beta_flags f USING(user_id,mode,position,revision) WHERE a.user_id=? AND a.mode=? ORDER BY a.position")
     .bind(id,mode).all<Answer>()).results;
 }
 
@@ -45,13 +45,17 @@ export async function canStartSample(db:SecurityDatabase,mode:Mode,count:number)
 }
 
 export async function dashboard(db:SecurityDatabase,a:Access,now:number,plan="",summarise?:(rows:Answer[])=>string) {
-  let cards="",progress="",answered=0;
+  let cards="",progress="",answered=0,reviewCount=0,priority=0;
   const total=samples.practice.length+samples.mock.length;
   for(const mode of ["practice","mock"] as const) {
     const rows=await answers(db,a.user_id,mode);
     const size=samples[mode].length;
     const available=await canStartSample(db,mode,rows.length);
     answered+=rows.length;
+    if(mode==="practice" || rows.length===size){
+      reviewCount+=rows.filter(needsReview).length;
+      priority+=rows.filter(r=>!r.correct && r.confidence==="confident").length;
+    }
     if(mode==="practice" && summarise) progress=summarise(rows);
     cards+='<section><h3>'+(mode==="practice"?"Practice":"Introductory mock")+'</h3><p>'+
       rows.length+' of '+size+' answered · '+(mode==="mock"?"One untimed attempt":"Feedback after each answer")+
@@ -62,6 +66,9 @@ export async function dashboard(db:SecurityDatabase,a:Access,now:number,plan="",
     '<header>'+membership(a,now)+'<strong>'+answered+' of '+total+' free questions answered</strong>'+
     '<progress aria-label="Free study completion" value="'+answered+'" max="'+total+'"></progress></header>'+
     plan+'<h2 id="free">Free study</h2><div class="cards">'+cards+'</div>'+progress;
+  if(reviewCount) html+='<section><h2>Review next</h2><p>'+reviewCount+' saved for revision · '+priority+
+    ' high-confidence mistakes</p><form method="post" action="/devices"><input type="hidden" name="next" value="revision">'+
+    '<button name="action" value="claim">Review saved questions</button></form></section>';
   const past=await db.prepare(`SELECT * FROM (
     SELECT 'Practice' AS kind,completed_at,correct_count,question_count FROM practice_attempts
       WHERE user_id=?1 AND completed_at IS NOT NULL AND certification_id IN (SELECT id FROM certifications WHERE slug='cissp')
@@ -82,23 +89,113 @@ async function order(id:string,mode:Mode,pos:number) {
   return [0,1,2,3].sort((i,j)=>parseInt(hash.slice(i*4,i*4+4),16)-parseInt(hash.slice(j*4,j*4+4),16));
 }
 
-export async function save(db:SecurityDatabase,digest:string,a:Access,mode:Mode,pos:number,choice:number,now:number,revision:number) {
+export async function save(db:SecurityDatabase,digest:string,a:Access,mode:Mode,pos:number,choice:number,now:number,revision:number,confidence:string|null=null) {
   if(!Number.isInteger(pos)||pos<1||pos>samples[mode].length||
       !Number.isInteger(choice)||choice<0||choice>3) return false;
+  if(confidence!==null && !levels.includes(confidence))return false;
   const original=(await order(a.user_id,mode,pos))[choice];
-  const row=await db.prepare(`INSERT INTO beta_answers(user_id,mode,position,choice,correct,answered_at,revision)
+  const row=await db.prepare(`INSERT INTO beta_answers(user_id,mode,position,choice,correct,answered_at,revision,confidence)
     SELECT u.id,?3,?4,?5,(SELECT json_extract(body,'$[5]')=?5 FROM beta_current
-      WHERE mode=?3 AND position=?4),?2,?6 ${member} AND u.id=?7 AND ${studyGuard(db,"u.id")}
+      WHERE mode=?3 AND position=?4),?2,?6,?8 ${member} AND u.id=?7 AND ${studyGuard(db,"u.id")}
     AND EXISTS(SELECT 1 FROM beta_current WHERE mode=?3 AND position=?4 AND revision=?6 AND state='published')
     AND ?4=(SELECT count(*)+1 FROM beta_answers WHERE user_id=u.id AND mode=?3)
     ON CONFLICT DO NOTHING RETURNING position`)
-    .bind(digest,now,mode,pos,original,revision,a.user_id).first();
+    .bind(digest,now,mode,pos,original,revision,a.user_id,confidence).first();
   return !!row;
 }
 
 function escape(value:string) {
   return value.replaceAll("&","&amp;").replaceAll("<","&lt;").replaceAll(">","&gt;");
 }
+const levels=["confident","unsure","guess"];
+const labels=["Confident","Somewhat confident","Guessing"];
+const prompts=[
+  "Which service would cause the greatest harm if it stayed offline for another day? Check its dependencies before agreeing the recovery order.",
+  "Who can commit the organisation to the remaining risk? Check delegated authority before recording acceptance.",
+  "What is the smallest dataset that still answers the business question? Consider whether totals alone would work.",
+  "Who understands the business impact of disclosure and who applies the handling rules? Separate those responsibilities.",
+  "Could one person complete the entire transaction without independent approval? Look for a control that intervenes before payment.",
+  "Which permissions would remain if the new role were simply added? Compare actual entitlements with current duties.",
+  "Which conditions can change after a role is assigned? Consider both the requester and the environment.",
+  "Count independent types of evidence. Would compromising one type undermine both checks?",
+  "What decision remains after proving identity? Consider the specific resource and action requested.",
+  "Draw a timeline from the last recoverable transaction to the outage. What quantity does the business need to limit?",
+  "When must payroll be usable again? Distinguish the service deadline from the amount of data at risk.",
+  "What evidence would let the service owner sign off on recovery? Check the usefulness of the restored records.",
+  "Trace both systems back to their dependencies. Where do the supposedly independent paths meet?",
+  "What stops an unwanted connection? Ask where the traffic policy is enforced.",
+  "Identify what changed in the business record. Would the impact still exist if nobody else could read it?",
+  "Which alternative can keep serving users while maintenance is in progress? Ask when the team last tested it.",
+  "How would you establish which event came first if two regions reported different times?",
+  "Can you account for every handover as well as the contents of the evidence?",
+  "Does the exercise need to test decisions or interrupt real services? Choose the least disruptive format that meets the goal.",
+  "Who owns each follow-up action and how will you verify completion?",
+  "At what point can the team identify trust boundaries without waiting for executable code?",
+  "Who can challenge the assumptions of the person who wrote the change?",
+  "Are you checking the original fix or looking for a recurrence in a later release?",
+  "What approved settings should a new device meet before its owner receives it?",
+  "Put both figures on the same annual basis. Which cost must the risk owner deduct from the gross saving?",
+  "What proportion of all departures met the removal deadline? Consider whether ticket closure proves removal.",
+  "What evidence shows the supplier can meet the business deadline in a real handover?",
+  "Who has authority to decide whether the business can accept this risk?",
+  "Check both the scope of the work and the time window. Which permissions would still be excessive?",
+  "When does the control act relative to the event? Distinguish noticing, blocking and repairing.",
+  "Could a single incident affect the primary service and every backup? Check independence as well as recovery testing.",
+  "Which services must work before the business can use the restored application?",
+  "Who will reconsider the exception and when? Check whether the decision can lapse unnoticed.",
+  "Does the assessment require a running application or only access to its source or components?",
+  "What fresh evidence would persuade an independent auditor that the original issue has been resolved?"
+];
+function needsReview(r:Answer){
+  return !!r.bookmarked || !r.correct || r.confidence==="guess" || r.confidence==="unsure";
+}
+export function reflection(correct:number,confidence:string|null){
+  if(!confidence)return correct?"Explain your reasoning without looking at the answer.":"Revisit the key decision before trying a similar scenario.";
+  if(confidence==="guess")return correct?"Correct on a guess. Try explaining why the other options fall short.":"Start with the core concept, then rule out one option at a time.";
+  if(confidence==="unsure")return correct?"You chose correctly. Explain why your second choice was weaker.":"Compare your choice with the stated objective before revising.";
+  return correct?"You were confident and correct. What change would make a different option stronger?":"High-confidence mistake. Recheck the assumption behind your decision first.";
+}
+function coaching(r:Answer,mode:Mode,review=false){
+  const prompt=prompts[(mode==="mock"?25:0)+r.position-1];
+  return '<p class="coach">'+(r.confidence?'<strong>'+labels[levels.indexOf(r.confidence)]+'</strong> · ':"")+
+    reflection(r.correct,r.confidence)+'</p><details><summary>Think like a security manager</summary><p>'+prompt+'</p></details>'+
+    '<form method="post" action="/sample/'+(review?"revision":mode)+'">'+
+    '<input type="hidden" name="mode" value="'+mode+'"><input type="hidden" name="position" value="'+r.position+'">'+
+    '<button class="bookmark" name="bookmark" value="'+(r.bookmarked?0:1)+'">'+(r.bookmarked?"Remove bookmark":"Bookmark question")+'</button></form>';
+}
+
+export async function bookmark(db:SecurityDatabase,digest:string,form:URLSearchParams,now:number){
+  const mode=form.get("mode"),position=form.get("position"),value=form.get("bookmark");
+  if(form.size!==3 || (mode!=="practice" && mode!=="mock") || !position || !/^[1-9][0-9]?$/.test(position)
+    || (value!=="1" && value!=="0"))return false;
+  return !!await db.prepare(`UPDATE beta_answers SET bookmarked=?5
+    WHERE user_id IN (SELECT u.id ${member} AND ${studyGuard(db,"u.id")})
+    AND mode=?3 AND position=?4 AND (?3='practice' OR
+    (SELECT count(*) FROM beta_answers m WHERE m.user_id=beta_answers.user_id AND m.mode='mock')=10)
+    RETURNING position`).bind(digest,now,mode,Number(position),Number(value)).first();
+}
+
+export async function revisionPage(db:SecurityDatabase,id:string){
+  const queue:{r:Answer;mode:Mode}[]=[];
+  for(const mode of ["practice","mock"] as const){
+    const rows=await answers(db,id,mode);
+    if(mode==="mock" && rows.length!==samples.mock.length)continue;
+    for(const r of rows.filter(needsReview))queue.push({r,mode});
+  }
+  const rank=(r:Answer)=>!r.correct?(r.confidence==="confident"?0:1):r.confidence==="guess"?2:3;
+  queue.sort((a,b)=>rank(a.r)-rank(b.r));
+  let html='<a href="/account">Back to account</a><h1>Review saved questions</h1><p>Mistakes and uncertain answers stay here even if you remove a bookmark. Reviewing does not change your score.</p>';
+  if(!queue.length)return html+"<p>No questions to review yet.</p>";
+  for(const {r,mode} of queue){
+    const q=JSON.parse(r.body) as typeof samples.practice[number];
+    html+='<section><small>'+(mode==="practice"?"Practice":"Mock")+' · '+r.position+(r.bookmarked?" · Bookmarked":"")+
+      '</small><h2>'+escape(q[0])+'</h2><p>Recall your answer before revealing the explanation.</p>'+
+      '<details><summary>Reveal answer</summary><p>You chose '+escape(String(q[1+r.choice]))+'</p><strong>'+
+      escape(String(q[1+q[5]]))+'</strong><p>'+escape(q[6])+'</p></details>'+coaching(r,mode,true)+'</section>';
+  }
+  return html;
+}
+
 export async function study(db:SecurityDatabase,id:string,mode:Mode) {
   const rows=await answers(db,id,mode);
   const items=samples[mode], pos=rows.length+1;
@@ -110,7 +207,7 @@ export async function study(db:SecurityDatabase,id:string,mode:Mode) {
       const q=JSON.parse(r.body) as typeof items[number];
       html+='<section><h3>'+r.position+'. '+escape(q[0])+'</h3><p>'+(r.correct?"Correct":"Incorrect")+
         ' · You chose '+escape(String(q[1+r.choice]))+'</p><p>Answer: '+escape(String(q[1+q[5]]))+'</p><p>'+escape(q[6])+'</p>'+
-        (r.status?'<p>Report status · '+escape(r.status)+'</p>':
+        coaching(r,mode)+(r.status?'<p>Report status · '+escape(r.status)+'</p>':
         '<details><summary>Report this question</summary><form method="post" action="/sample/report">'+
         '<input type="hidden" name="mode" value="'+mode+'"><input type="hidden" name="position" value="'+r.position+'">'+
         '<label>Issue<select name="reason" required><option value="">Choose an issue</option><option value="answer">Incorrect answer</option><option value="ambiguous">Ambiguous wording</option><option value="outdated">Outdated material</option><option value="explanation">Inaccurate explanation</option></select></label><button>Send report</button></form></details>')+'</section>';
@@ -125,6 +222,8 @@ export async function study(db:SecurityDatabase,id:string,mode:Mode) {
       (mode==="mock"?"<p>One attempt. Answers are final and saved as you go. Return any time to finish. Feedback appears at the end.</p>":"")+
       '<form method="post"><input type="hidden" name="revision" value="'+current.revision+'"><input type="hidden" name="position" value="'+pos+'"><fieldset><legend>'+escape(q[0])+'</legend>'+
       (await order(id,mode,pos)).map((index,i)=>'<label><input type="radio" required name="choice" value="'+i+'"> '+escape(String(q[index+1]))+'</label>').join("")+
+      '</fieldset><fieldset class="confidence"><legend>How confident are you? (optional)</legend>'+
+      levels.map((value,i)=>'<label><input type="radio" name="confidence" value="'+value+'"> '+labels[i]+'</label>').join("")+
       '</fieldset><button>Save answer</button></form>';
   }
   return html;
