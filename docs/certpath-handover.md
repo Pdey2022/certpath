@@ -33,6 +33,14 @@ Branch feature/12c-confidence builds on #285. This is development work only. App
 - Export includes confidence and bookmark state. Existing approved erasure removes the answer row. Test this alongside migration, device transfer, logout and return on the private beta before release.
 - Phase 12D adds scheduling on its own branch. Phase 11P.3 still requires separate approval before live actions.
 
+## Phase 12H · Conversion insights
+
+Development branch feature/12h-conversion-insights on #290. No deployment, migration, flag or checkout change. The existing protected beta insights JSON now includes funnel and interest. No new tracking identity or linkage between feedback and activity.
+
+- Include observed opt-in registrations after the signup UTC date and next six dates have ended. Count a saved study event as activation, including plan completion, diagnostic answers and retries. Count complimentary Standard redemptions separately. Both can happen in either order. No claim does not prove abandonment or even offer exposure. Exact day 7 and 30 returns use separate mature denominators. Empty rates are null. Consent withdrawal stops new collection and can reduce measured return rates.
+- Latest voluntary survey indicates interest separately. Optional fixed-choice decline reason is stored with the survey response. Staff and marked test accounts are excluded. Existing retention, export and erasure apply.
+- Paid conversion and checkout abandonment remain null until an approved paid flow has verified purchase and checkout events. Verify consent, cohort boundaries, feedback and flags before launch. Next is 12I, public walkthrough and sample explanations.
+
 ## Phase 12G · Contextual plan comparison
 
 Development only, feature/12g-plan-comparison stacks on #289. No change to billing, access, registration, data collection or campaign state. Free learners get feedback-linked guidance after five practice answers or a completed diagnostic. The comparison links to the existing 30-day coupon form only when rendered. Redemption still checks availability. No paid checkout.
