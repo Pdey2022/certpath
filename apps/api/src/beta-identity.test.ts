@@ -6,7 +6,7 @@ import {tmpdir} from "node:os";
 import {join} from "node:path";
 import { begin,registered,record,respond,insights,pruneInsights } from "./beta-insights.ts";
 import {decide,qualityReport,qualitySchema} from "./beta-quality.ts";
-import {flag} from "./beta-membership.ts";
+import {comparePlans,flag} from "./beta-membership.ts";
 import {activityCard,domainSummary,schedule,topics,studyWeek} from "./beta-plan.ts";
 import { access, dashboard, membership, save, study, bookmark, revisionPage, reflection, retry, nextReview } from "./beta-membership.ts";
 import { samples } from "./beta-samples.ts";
@@ -827,4 +827,20 @@ test("domain suggestions require distinct answers and separate confidence and re
   assert.match(low,/Latest retries · 1 of 1 correct/);
   assert.doesNotMatch(low,/href="#standard"/);
   assert.match(domainSummary([],baseline),/More evidence needed · 3\/3/);
+});
+
+test("plan guidance follows evidence and preserves the coupon and Premium gates",()=>{
+  const rows=Array.from({length:5},(_,i)=>({position:i+1,correct:i===2?0:1}));
+  assert.doesNotMatch(domainSummary(rows.slice(1)),/#standard/);
+  assert.match(domainSummary(rows),/Review your missed answers in Asset Security first/);
+  assert.match(domainSummary(rows),/href="#standard"/);
+  assert.doesNotMatch(domainSummary(rows,[],false),/#standard/);
+  const practice={kind:"Practice",question_count:10},mock={kind:"Timed mock",question_count:25};
+  const history=[practice,practice,mock];
+  assert.match(comparePlans(false,[],true),/30 days.*No card or automatic renewal.*href="#coupon"/);
+  assert.doesNotMatch(comparePlans(false,history),/#coupon|consider an adaptive/);
+  assert.doesNotMatch(comparePlans(true,[practice,mock]),/consider an adaptive/);
+  assert.doesNotMatch(comparePlans(true,[practice,practice,{...mock,question_count:24}]),/consider an adaptive/);
+  assert.match(comparePlans(true,history),/Premium · Planned.*consider an adaptive/);
+  assert.doesNotMatch(comparePlans(true,history,true),/#coupon|<form/);
 });
