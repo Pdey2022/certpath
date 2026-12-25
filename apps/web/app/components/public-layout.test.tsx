@@ -75,15 +75,27 @@ test("CISSP site keeps enrolment closed and walks through three samples", async 
   const { fireEvent } = await import("@testing-library/react");
   render(createElement(CisspSite, {}));
   assert.ok(screen.getByText(/Registration closed/));
+  assert.ok(screen.getByText("Example dashboard"));
+  assert.ok(document.querySelector('a[href="mailto:support@certpath.uk"]'));
+  assert.ok(document.querySelector('a[href="mailto:privacy@certpath.uk"]'));
   assert.equal(document.querySelectorAll('a[href*="sign-in"], a[href*="register"]').length,0);
   for (let i=0;i<3;i++) {
     assert.ok(screen.getByRole("button",{name:"Check answer"}).hasAttribute("disabled"));
     fireEvent.click(screen.getAllByRole("radio")[(2-i+4)%4]);
     fireEvent.click(screen.getByRole("button",{name:"Check answer"}));
     assert.ok(screen.getByText("Correct"));
+    assert.ok(screen.getByText("Your sample dashboard"));
+    assert.equal(document.querySelectorAll("#dashboard details").length,i+1);
     if(i!==2) fireEvent.click(screen.getByRole("button",{name:/Next question/}));
   }
-  assert.ok(screen.getByText(/3 of 3 correct/));
+  assert.ok(screen.getByText(/Practice complete · 3 of 3 correct/));
+  assert.ok(document.querySelector('a[href="#dashboard"]'));
+  assert.equal(document.querySelector(".cp-results strong")?.textContent,"3 of 3 correct");
   fireEvent.click(screen.getByRole("button",{name:/Try again/}));
   assert.ok(screen.getByText("1 / 3"));
+  assert.ok(screen.getByText("Example dashboard"));
+  fireEvent.click(screen.getAllByRole("radio")[0]);
+  fireEvent.click(screen.getByRole("button",{name:"Check answer"}));
+  assert.equal(document.querySelector(".cp-results strong")?.textContent,"0 of 1 correct");
+  assert.match(document.querySelector("#dashboard summary")?.textContent??"",/Review/);
 });

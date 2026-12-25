@@ -33,6 +33,12 @@ Branch feature/12c-confidence builds on #285. This is development work only. App
 - Export includes confidence and bookmark state. Existing approved erasure removes the answer row. Test this alongside migration, device transfer, logout and return on the private beta before release.
 - Phase 12D adds scheduling on its own branch. Phase 11P.3 still requires separate approval before live actions.
 
+## Phase 12I · Public CISSP walkthrough
+
+Development branch feature/12i-public-walkthrough on #291. The public site reuses the three illustrative samples. An example dashboard switches to visitor results after the first check, with explanations, review guidance and reset. Answers stay in component memory. No-JavaScript visitors can read all three examples and reasoning. The site shows the planned joining steps, support and privacy contacts and Free, Standard and Premium comparison. Premium is a public preview label only. No entitlement rename.
+
+Registration, founding coupon, checkout and indexing remain closed. No deployment. The public release smoke test now checks the CISSP-only showcase instead of requiring CISM. Before release run the built Worker smoke test and check mobile, keyboard, resets, policy pages, offer dates and naming. Next is 12J, pilot readiness review.
+
 ## Phase 12H · Conversion insights
 
 Development branch feature/12h-conversion-insights on #290. No deployment, migration, flag or checkout change. The existing protected beta insights JSON now includes funnel and interest. No new tracking identity or linkage between feedback and activity.
