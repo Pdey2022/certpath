@@ -1,6 +1,12 @@
 # CertPath project handover
 
-Updated 25 December 2026 · CISSP only · Phase 11P.2 infrastructure deployed, staff access deferred, 11O blocked
+Updated 25 December 2026 · CISSP only · Phase 11P.2 infrastructure deployed, staff bootstrap approved and pending, 11O blocked
+
+## Phase 13A · Staff preflight
+
+The owner approved a single beta Global Admin for admin@certpath.uk with temporary forwarding to the existing personal destination. Cloudflare showed the new rule active. Delivery and mailbox MFA remain unverified. The inbox also receives support mail. Move to independent recovery before commercial launch.
+
+Live beta D1 binding matched the staff Worker config. Preflight found one learner, zero active staff roles, zero staff credentials and no CISSP record. A recovery bookmark was obtained. No grants, secrets, policies or database records changed. A local offline credential preparation helper passed its self-test. Wait for private setup completion, recheck the target and recovery point, then provision only the approved operator with an audit record. Never commit verifiers or tickets. Keep registration and publication closed.
 
 ## Phase 11P.3 · Staff setup plan for admin@certpath.uk
 
@@ -84,7 +90,7 @@ Development branch feature/12d-smart-revision builds on #286. Apply beta 0011_sm
 
 Read this file, AGENTS.md, docs/product-design.md, docs/build-plan.md, docs/beta-quality.md and docs/phase-11k-readiness.md. Compare with current main and live settings before acting. Update this handover with each milestone, including evidence, remaining risks and the next step.
 
-**First task** — respect the owner’s deferral of privileged account creation. Resume provisioning only when the owner supplies a dedicated staff identity and approves the grant. Both live study modes stopped at the first question. Resolve the content issue before completing 11O. The 12A–12J branches are development work only. The owner approved recording practice answers and using the sole introductory mock attempt on the private test account. No public launch, payment activation or blanket content approval was requested.
+**First task** — follow Phase 13A above. It supersedes the previous grant deferral. Both live study modes stopped at the first question. Resolve the content issue before completing 11O. The 12A–12J branches are development work only. The owner approved recording practice answers and using the sole introductory mock attempt on the private test account. No public launch, payment activation or blanket content approval was requested.
 
 ## Phase 11P.2 deployed state
 
