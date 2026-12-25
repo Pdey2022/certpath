@@ -355,8 +355,8 @@ async function handle(req: Request, env: BetaEnv, send: typeof fetch) {
     }
     const baseline=preview?await diagnosticAnswers(db,learner.user_id):[];
     const offer=standard && env.BETA_REDEMPTION==="open" && !learner.claimed && !learner.until && await intake(db) ?
-      '<form method="post" action="/redeem" class="offer"><h2>30 days of CISSP Standard</h2><p>No card required. No automatic renewal.</p><label>Coupon code <input name="code" autocomplete="off" value="FOUNDING100" required maxlength="32"></label><button>Redeem free access</button></form>' : "";
-    return page(await dashboard(db,learner,now,(preview?diagnosticCard(baseline.length):"")+await planCard(db,learner.user_id,now),rows=>domainSummary(rows,baseline,!learner.until))+offer+(standard && learner.until?'<p><a href="/app/practice/live">Standard practice</a> · <a href="/app/mock/live">Timed mock</a></p>':"")+'<p><a href="/devices">Manage study devices</a> · <a href="/privacy">Privacy and data</a></p>'+(measuring?'<p><a href="/feedback">Feedback and privacy</a></p>':"")+'<form method="post" action="/logout"><button>Sign out</button></form>');
+      '<form method="post" action="/redeem" id="coupon" class="offer"><h2>30 days of CISSP Standard</h2><p>No card required. No automatic renewal.</p><label>Coupon code <input name="code" autocomplete="off" value="FOUNDING100" required maxlength="32"></label><button>Redeem free access</button></form>' : "";
+    return page(await dashboard(db,learner,now,(preview?diagnosticCard(baseline.length):"")+await planCard(db,learner.user_id,now),rows=>domainSummary(rows,baseline,!learner.until),!!offer)+offer+(standard && learner.until?'<p><a href="/app/practice/live">Standard practice</a> · <a href="/app/mock/live">Timed mock</a></p>':"")+'<p><a href="/devices">Manage study devices</a> · <a href="/privacy">Privacy and data</a></p>'+(measuring?'<p><a href="/feedback">Feedback and privacy</a></p>':"")+'<form method="post" action="/logout"><button>Sign out</button></form>');
   }
   if (path==="/redeem" && req.method==="POST") {
     const token=opaqueCookieToken(cookie,hostCookie);

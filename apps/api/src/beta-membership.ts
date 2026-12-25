@@ -53,7 +53,24 @@ export async function canStartSample(db:SecurityDatabase,mode:Mode,count:number)
   ).bind(mode,count+1).first();
 }
 
-export async function dashboard(db:SecurityDatabase,a:Access,now:number,plan="",summarise?:(rows:Answer[])=>string) {
+type CompletedSession={kind:string;question_count:number};
+
+// A recommendation to explore a different format, never an exam prediction or entitlement.
+export function comparePlans(active:boolean,recent:CompletedSession[],offerOpen=false){
+  const enough=active && recent.filter(r=>r.kind==="Practice" && r.question_count>=10).length>=2 &&
+    recent.some(r=>r.kind==="Timed mock" && r.question_count>=25);
+  const offer=!active && offerOpen;
+  return '<details id="standard"><summary>Compare CISSP plans</summary>'+
+    '<h3>Free'+(active?'':' · Current plan')+'</h3><p>25 practice questions and one 10-question introductory mock. No expiry.</p>'+
+    '<h3>Standard'+(active?' · Current plan':'')+'</h3><p>Full practice bank and timed mocks. Your free results stay on this account.</p>'+
+    (offer?'<p>Try 30 days with a valid beta coupon. No card or automatic renewal. After the trial you return to Free and keep your results.</p><a href="#coupon">Review coupon</a>':'')+
+    '<p>Paid upgrades are closed during beta.</p>'+
+    '<h3>Premium · Planned</h3><p>Adaptive exam simulation is unavailable during beta.</p>'+
+    (enough?'<p>You have practised in both formats. When Premium launches, consider an adaptive simulation to practise adjusting your pace as question difficulty changes.</p>':'')+
+    '</details>';
+}
+
+export async function dashboard(db:SecurityDatabase,a:Access,now:number,plan="",summarise?:(rows:Answer[])=>string,offerOpen=false) {
   let cards="",progress="",answered=0;
   const queue:Review[]=[];
   const total=samples.practice.length+samples.mock.length;
@@ -86,7 +103,7 @@ export async function dashboard(db:SecurityDatabase,a:Access,now:number,plan="",
   if(past.results.length) html+="<h2>Recent Standard results</h2>"+past.results.map(r=>
     "<p>"+r.kind+" · "+r.correct_count+"/"+r.question_count+" · "+new Date(r.completed_at).toUTCString()+"</p>").join("");
   html+='<h2 id="account">My account</h2>';
-  if(!a.until) html+='<details id="standard"><summary>Explore Standard</summary><p><strong>Free</strong> · Practice and one introductory mock.</p><p>Standard adds the full practice bank and timed mocks. Paid upgrades are closed during beta. Your free progress stays on this account.</p><p><strong>Premium</strong> · Adaptive exam simulation is planned. Unavailable during beta.</p></details>';
+  html+=comparePlans(!!a.until,past.results,offerOpen);
   return html;
 }
 
