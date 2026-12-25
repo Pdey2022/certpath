@@ -173,7 +173,7 @@ export function domainSummary(rows:DomainAnswer[],diagnostic:Evidence[]=[],free=
     (complete?' Your completed diagnostic also counts.':'')+
     ' Mocks and retries are excluded. Below four answers we show counts only. From four answers, below 60% suggests review. At least 80% suggests an early strength unless you guessed or felt unsure on a correct practice answer. Otherwise keep practising.</p>'+
     '<p>Focus starts with the most missed questions, then uncertain correct answers, then the least coverage. These are study suggestions, not exam cut-offs.</p></details>'+
-    practiceTrend(practice)+'<div class="domains">'+tiles.join("")+'</div>'+
+    practiceTrend(practice)+'<div class="domains">'+tiles+'</div>'+
     (free?'<p>Free practice · '+practice.length+' of 25 answered. <a href="#standard">See how Standard extends practice</a></p>':'')+'</section>';
 }
 
