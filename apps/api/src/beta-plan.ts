@@ -155,6 +155,11 @@ export function domainSummary(rows:DomainAnswer[],diagnostic:Evidence[]=[],free=
   const covered=scores.filter(s=>s.count>=4).length;
   const focus=[...scores].sort((a,b)=>
     (b.count-b.right)-(a.count-a.right)||b.uncertain-a.uncertain||a.count-b.count)[0];
+  const guidance=focus.count>focus.right?
+    'Review your missed answers in '+focus.name+' first. Standard adds fresh practice questions so you can check whether the reasoning transfers.':
+    focus.uncertain?'Explain your uncertain answers in '+focus.name+' before trying fresh questions with Standard.':
+    practice.length===topics.length?'You have finished the free practice set. Standard timed mocks let you practise pacing across a longer session.':
+    'Continue free practice to cover more domains. Standard adds timed mocks when you want to practise under a time limit.';
   const tiles=scores.map(({name,task,count,right,label,uncertain,sample,baseline,retries,correct})=>
     '<div><details><summary><strong>'+name+'</strong><br>'+label+' · '+right+'/'+count+
     '</summary><p>Practice · '+correct(sample)+' of '+sample.length+' correct'+
@@ -174,7 +179,7 @@ export function domainSummary(rows:DomainAnswer[],diagnostic:Evidence[]=[],free=
     ' Mocks and retries are excluded. Below four answers we show counts only. From four answers, below 60% suggests review. At least 80% suggests an early strength unless you guessed or felt unsure on a correct practice answer. Otherwise keep practising.</p>'+
     '<p>Focus starts with the most missed questions, then uncertain correct answers, then the least coverage. These are study suggestions, not exam cut-offs.</p></details>'+
     practiceTrend(practice)+'<div class="domains">'+tiles+'</div>'+
-    (free?'<p>Free practice · '+practice.length+' of 25 answered. <a href="#standard">See how Standard extends practice</a></p>':'')+'</section>';
+    (free && (practice.length>=5 || complete)?'<p>'+guidance+'</p><a href="#standard">Compare CISSP plans</a>':'')+'</section>';
 }
 
 type Activity={stamp:string;answers:number;reviews:number;planned:number};
