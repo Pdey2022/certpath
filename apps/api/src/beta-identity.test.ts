@@ -8,7 +8,7 @@ import { begin,registered,record,respond,insights,pruneInsights } from "./beta-i
 import {decide,qualityReport,qualitySchema} from "./beta-quality.ts";
 import {flag} from "./beta-membership.ts";
 import {domainSummary,schedule,topics,studyWeek} from "./beta-plan.ts";
-import { access, dashboard, membership, save, study } from "./beta-membership.ts";
+import { access, dashboard, membership, save, study, bookmark, revisionPage, reflection } from "./beta-membership.ts";
 import { samples } from "./beta-samples.ts";
 import { changeCampaign, campaignReport, redeem } from "./promotions.ts";
 import assert from "node:assert/strict";
@@ -34,6 +34,7 @@ function setup(published=true) {
   db.exec(readFileSync(new URL("beta/0007_safety.sql",root),"utf8"));
   db.exec(readFileSync(new URL("beta/0008_privacy.sql",root),"utf8"));
   db.exec(readFileSync(new URL("beta/0009_diagnostic.sql",root),"utf8"));
+  db.exec(readFileSync(new URL("beta/0010_confidence.sql",root),"utf8"));
   if(published)db.exec(`
     INSERT INTO users(id,status,created_at,updated_at) VALUES ('fixture-editor','active',1,1);
     UPDATE beta_items SET state='reviewed',actor='fixture-editor',reviewer='fixture-editor',changed=1;
@@ -203,7 +204,20 @@ test("managed sign-in, challenge, signed callback, replay protection and logout"
     assert.ok(JSON.stringify(alerts).includes("study_limit"));
     assert.ok(!JSON.stringify(alerts).includes("192.0.2.1"));
     assert.equal((await betaRequest(request(pathSample,session,"position=1"),env)).status,403);
-    assert.equal((await betaRequest(request(pathSample,session,"position=1&revision=1&choice=0"),env)).status,303);
+    const firstAnswer="position=1&revision=1&choice=0&confidence=guess";
+    assert.equal((await betaRequest(request(pathSample,session,firstAnswer+"&confidence=unsure"),env)).status,403);
+    assert.equal((await betaRequest(request(pathSample,session,firstAnswer),env)).status,303);
+    const feedback=await (await betaRequest(request(pathSample,session),env)).text();
+    assert.match(feedback,/Think like a security manager/);
+    assert.match(feedback,/Guessing/);
+    const pin="mode=practice&position=1&bookmark=1";
+    assert.equal((await betaRequest(request(pathSample,session,pin),env)).status,303);
+    const revision="/sample/revision";
+    const revisionHtml=async()=> (await betaRequest(request(revision,session),env)).text();
+    assert.match(await revisionHtml(),/Bookmarked/);
+    assert.equal((await betaRequest(request(revision,session,pin.replace("bookmark=1","bookmark=0")),env)).status,303);
+    assert.doesNotMatch(await revisionHtml(),/Bookmarked/);
+    assert.match(await revisionHtml(),/Reveal answer/);
     assert.equal((await betaRequest(request(pathSample,session,"position=1&revision=1&choice=1"),env)).status,409);
     const browserSession=async(n:number)=>{
       const raw=Buffer.alloc(32,n).toString("base64url");
@@ -343,6 +357,13 @@ test("coupons enforce global staff, expiry, access conflicts, one claim and capa
   db.close();
 });
 
+test("confidence feedback distinguishes guesses and confident mistakes",()=>{
+  assert.match(reflection(1,"guess"),/Correct on a guess/);
+  assert.match(reflection(0,"confident"),/High-confidence mistake/);
+  assert.notEqual(reflection(0,"unsure"),reflection(1,"unsure"));
+  assert.doesNotMatch(reflection(1,null),/guess/i);
+});
+
 test("free study saves exactly 25 practice and 10 mock answers without granting Standard",async()=>{
   const {db,env}=setup(),now=Date.now(),digest="a".repeat(64);
   const id=await enrol(env,"test","free@example.test","v1",now);
@@ -363,7 +384,15 @@ test("free study saves exactly 25 practice and 10 mock answers without granting 
     for(let i=1;i<=count;i++){
       const html=await study(env.BETA_DB,id,mode);
       assert.equal(html.includes("Answer:"),mode==="practice" && i>1);
-      assert.ok(await save(env.BETA_DB,digest,member,mode,i,i%4,now,1));
+      assert.match(html,/How confident are you/);
+      if(i===1)assert.equal(await save(env.BETA_DB,digest,member,mode,i,i%4,now,1,"bad"),false);
+      assert.ok(await save(env.BETA_DB,digest,member,mode,i,i%4,now,1,"unsure"));
+      if(mode==="mock" && i===1){
+        const form=new URLSearchParams("mode=mock&position=1&bookmark=1");
+        assert.equal(await bookmark(env.BETA_DB,digest,form,now),false);
+        assert.doesNotMatch(await revisionPage(env.BETA_DB,id),/Mock · 1/);
+        assert.doesNotMatch(await study(env.BETA_DB,id,mode),/Bookmark question|Think like a security manager/);
+      }
       assert.equal(await save(env.BETA_DB,digest,member,mode,i,0,now,1),false);
     }
     const home=await dashboard(env.BETA_DB,member,now,"",domainSummary);
@@ -372,6 +401,11 @@ test("free study saves exactly 25 practice and 10 mock answers without granting 
     assert.match(home,/Review results/);
     const review=await study(env.BETA_DB,id,mode);
     assert.equal(review.split("Answer:").length-1,count);
+    assert.equal(review.split("Think like a security manager").length-1,count);
+    if(mode==="mock"){
+      assert.ok(await bookmark(env.BETA_DB,digest,new URLSearchParams("mode=mock&position=1&bookmark=1"),now));
+      assert.match(await revisionPage(env.BETA_DB,id),/Mock · 1 · Bookmarked/);
+    }
     assert.ok(!review.includes("Save answer"));
     assert.equal(await save(env.BETA_DB,digest,member,mode,count+1,0,now,1),false);
   }

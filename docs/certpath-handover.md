@@ -22,7 +22,16 @@ Branch feature/12b-daily-dashboard builds on the private diagnostic in PR #284. 
 
 For practice and mock, an unpublished next question replaces the action button with an explanation. Device claim and transfer for these modes recheck availability. Completed attempts can still be reviewed. Check the live learner dashboard after deployment at both phone and desktop widths. Regression cases include no plan, exam day, a partial final week, year boundary, completion, withheld content, first ten answers and a completed mock. The live 11O publication blocker remains open.
 
-Next product milestone is 12C, confidence and explanatory feedback. Staff setup remains planning only. Follow the 11P.3 checklist before making any privileged changes.
+Phase 12C follows in the next section. Staff setup remains planning only. Follow the 11P.3 checklist before making any privileged changes.
+
+## Phase 12C · Confidence, feedback and bookmarks
+
+Branch feature/12c-confidence builds on #285. This is development work only. Apply db/beta/0010_confidence.sql after 0009 to a backed-up private test database before deploying code that reads these columns. Do not deploy this branch to an unmigrated database. Historic answers retain null confidence. No public registration or publishing change.
+
+- Confidence is optional on practice and introductory mock answers. Practice shows feedback immediately. Mock feedback, bookmarks, counts and review remain hidden until the tenth answer is saved. The diagnostic is separate.
+- Review saved questions lists high-confidence errors first, then other errors, guesses, uncertain answers and manual bookmarks. Removing a bookmark does not remove a mistake from this list. Reveal answer uses the saved item revision and does not change scoring. The 35 management prompts are tied to original sample positions. Check each against its approved revision before publishing or changing topics.
+- Export includes confidence and bookmark state. Existing approved erasure removes the answer row. Test this alongside migration, device transfer, logout and return on the private beta before release.
+- Next milestone is 12D, spaced revision with due dates, repeat attempts and separate measures of improvement. No automatic scheduling exists yet. Phase 11P.3 still requires separate approval before live actions.
 
 ## Resume here
 
