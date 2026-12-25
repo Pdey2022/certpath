@@ -84,15 +84,20 @@ test("CISSP site keeps enrolment closed and walks through three samples", async 
     fireEvent.click(screen.getAllByRole("radio")[(2-i+4)%4]);
     fireEvent.click(screen.getByRole("button",{name:"Check answer"}));
     assert.ok(screen.getByText("Correct"));
+    assert.equal(document.activeElement,document.querySelector(".cp-feedback"));
     assert.ok(screen.getByText("Your sample dashboard"));
     assert.equal(document.querySelectorAll("#dashboard details").length,i+1);
-    if(i!==2) fireEvent.click(screen.getByRole("button",{name:/Next question/}));
+    if(i!==2) {
+      fireEvent.click(screen.getByRole("button",{name:/Next question/}));
+      assert.equal(document.activeElement,document.querySelector("#practice legend"));
+    }
   }
   assert.ok(screen.getByText(/Practice complete · 3 of 3 correct/));
   assert.ok(document.querySelector('a[href="#dashboard"]'));
   assert.equal(document.querySelector(".cp-results strong")?.textContent,"3 of 3 correct");
   fireEvent.click(screen.getByRole("button",{name:/Try again/}));
   assert.ok(screen.getByText("1 / 3"));
+  assert.equal(document.activeElement,document.querySelector("#practice legend"));
   assert.ok(screen.getByText("Example dashboard"));
   fireEvent.click(screen.getAllByRole("radio")[0]);
   fireEvent.click(screen.getByRole("button",{name:"Check answer"}));
