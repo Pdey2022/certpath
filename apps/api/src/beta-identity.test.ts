@@ -7,7 +7,7 @@ import {join} from "node:path";
 import { begin,registered,record,respond,insights,pruneInsights } from "./beta-insights.ts";
 import {decide,qualityReport,qualitySchema} from "./beta-quality.ts";
 import {flag} from "./beta-membership.ts";
-import {domainSummary,schedule,topics} from "./beta-plan.ts";
+import {domainSummary,schedule,topics,studyWeek} from "./beta-plan.ts";
 import { access, dashboard, membership, save, study } from "./beta-membership.ts";
 import { samples } from "./beta-samples.ts";
 import { changeCampaign, campaignReport, redeem } from "./promotions.ts";
@@ -181,12 +181,15 @@ test("managed sign-in, challenge, signed callback, replay protection and logout"
     assert.equal((await postPlan(plan)).status,409);
     const account=async()=> (await betaRequest(request("/account",session),env)).text();
     assert.match(await account(),/session is still open/);
+    assert.match(await account(),/0 of 7 sessions marked complete/);
     const mark="day="+new Date().toISOString().slice(0,10)+"&revision=1";
     assert.equal((await postPlan(mark,"/plan/done")).status,303);
     assert.equal((await postPlan(mark,"/plan/done")).status,409);
     assert.equal((await postPlan(plan.replace("revision=0","revision=1").replace("hours=5","hours=8"))).status,303);
     assert.match(await account(),/8 hours per week/);
     assert.match(await account(),/Study days completed · 1/);
+    assert.match(await account(),/1 of 7 sessions marked complete/);
+    assert.match(await account(),/Tomorrow ·/);
     const pathSample="/sample/practice";
     assert.equal((await betaRequest(request(pathSample),env)).status,403);
     assert.equal((await betaRequest(request(pathSample,session),env)).status,409);
@@ -377,6 +380,21 @@ test("free study saves exactly 25 practice and 10 mock answers without granting 
   db.close();
 });
 
+test("weekly goals roll over at UTC midnight and stop at the exam",()=>{
+  const p={hours:5,anchor:"2026-12-28",revision:1,confidence:"22222222",target:null,reminders:0,experience:1};
+  const done=new Set(["2026-12-29","2027-01-03"]);
+  assert.match(studyWeek(p,Date.parse("2027-01-03T23:59:59Z"),done),/2 of 7 sessions/);
+  assert.match(studyWeek(p,Date.parse("2027-01-04T00:00:00Z"),done),/0 of 7 sessions/);
+  const short={...p,target:"2026-12-30"};
+  const html=studyWeek(short,Date.parse("2026-12-29"),done);
+  assert.match(html,/1 of 2 sessions/);
+  assert.match(html,/85 minutes planned/);
+  assert.equal(studyWeek(short,Date.parse(short.target),done),"");
+  const rows=Array.from({length:10},(_,i)=>({position:i+1,correct:i<5?0:1}));
+  assert.match(domainSummary(rows),/Latest five · 5\/5.*Previous five · 0\/5/);
+  assert.doesNotMatch(domainSummary(rows.slice(1)),/Previous five/);
+});
+
 test("CISSP plan balances time, prioritises misses and stops before the exam",()=>{
   const now=Date.parse("2026-12-23T12:00Z");
   const plan={target:null,hours:5,experience:1,confidence:"22222222",reminders:0,anchor:"2026-12-23",revision:1};
@@ -433,6 +451,9 @@ test("CISSP quality gates drafts, scoped reviews, reports and historical answers
   for(const row of db.prepare("SELECT * FROM beta_items").all())
     assert.deepEqual(JSON.parse(String(row.body)),samples[row.mode as keyof typeof samples][Number(row.position)-1]);
   const submit=()=>save(store,digest,member,"practice",1,0,now,1);
+  const blocked=await dashboard(store,member,now);
+  assert.equal(blocked.split("Next question under review").length,3);
+  assert.doesNotMatch(blocked,/value="claim"/);
   assert.match(await study(store,id,"practice"),/under review/);
   assert.equal(await submit(),false);
   assert.equal(await act("publish"),false);

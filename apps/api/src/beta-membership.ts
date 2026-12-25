@@ -38,17 +38,24 @@ async function answers(db:SecurityDatabase,id:string,mode:Mode) {
     .bind(id,mode).all<Answer>()).results;
 }
 
+export async function canStartSample(db:SecurityDatabase,mode:Mode,count:number){
+  return count===samples[mode].length || !!await db.prepare(
+    "SELECT 1 FROM beta_current WHERE mode=? AND position=? AND state='published'"
+  ).bind(mode,count+1).first();
+}
+
 export async function dashboard(db:SecurityDatabase,a:Access,now:number,plan="",summarise?:(rows:Answer[])=>string) {
   let cards="",progress="",answered=0;
   const total=samples.practice.length+samples.mock.length;
   for(const mode of ["practice","mock"] as const) {
     const rows=await answers(db,a.user_id,mode);
     const size=samples[mode].length;
+    const available=await canStartSample(db,mode,rows.length);
     answered+=rows.length;
     if(mode==="practice" && summarise) progress=summarise(rows);
     cards+='<section><h3>'+(mode==="practice"?"Practice":"Introductory mock")+'</h3><p>'+
       rows.length+' of '+size+' answered · '+(mode==="mock"?"One untimed attempt":"Feedback after each answer")+
-      '</p><progress aria-label="'+mode+' completion" value="'+rows.length+'" max="'+size+'"></progress><form method="post" action="/devices"><input type="hidden" name="next" value="'+mode+'"><button name="action" value="claim">'+(rows.length===size?"Review results":rows.length?"Continue":"Start")+'</button></form></section>';
+      '</p><progress aria-label="'+mode+' completion" value="'+rows.length+'" max="'+size+'"></progress>'+(available?'<form method="post" action="/devices"><input type="hidden" name="next" value="'+mode+'"><button name="action" value="claim">'+(rows.length===size?"Review results":rows.length?"Continue":"Start")+'</button></form>':'<p class="pending">Next question under review. '+(rows.length?'Your progress is saved.':'Check back later.')+'</p>')+'</section>';
   }
   let html='<nav aria-label="Study"><strong>CertPath</strong><a href="#free">Study</a>'+
     (progress?'<a href="#progress">Progress</a>':'')+'<a href="#account">Account</a></nav>'+

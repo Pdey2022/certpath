@@ -59,6 +59,21 @@ function reply(status: number, body: string, headers: Headers = new Headers()) {
 const dashboardStyle=`
 body:has(.cards){max-width:60rem;background:#f3f7fa;font-size:1rem;margin:0 auto;padding:clamp(1rem,4vw,3rem);overflow-wrap:anywhere}
 main:has(.cards)>b{display:none}
+.daily{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);gap:1rem}
+.daily .focus{border-left:5px solid #087a75}
+.daily .focus h3{color:#075962;font-size:1.45rem}
+.daily .focus details{box-shadow:none;background:#f5fafb;padding:.85rem}
+.strip{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:.22rem;padding:0;list-style:none}
+.strip li{padding:.5rem 0;text-align:center;background:#edf3f7;border-radius:.55rem;font-size:clamp(.7rem,2.5vw,.88rem);font-weight:650}
+.strip time{display:block}
+.strip li[aria-current]{outline:2px solid #087a75;outline-offset:1px}
+.strip .finished{background:#075962;color:white}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+.week progress,.domains progress{display:block;margin:.55rem 0}
+.cards .pending{background:#faf3df;color:#654816;border-radius:.6rem;padding:.85rem;margin-bottom:0}
+@media(max-width:52rem){.daily{display:block}}
+@media(max-width:24rem){main:has(.cards) .week{padding:.8rem}}
+
 nav{display:flex;flex-wrap:wrap;align-items:center;gap:1rem;margin-bottom:1.5rem}
 nav strong{margin-right:auto;font-size:1.4rem;letter-spacing:-.04em;border-left:6px solid #07867e;padding-left:.6rem}
 nav a{padding:.7rem 0}
