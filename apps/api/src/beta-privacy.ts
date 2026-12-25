@@ -28,6 +28,7 @@ const exportsByArea={
   membership:"SELECT exam,policy,accepted_at FROM beta_members WHERE user_id=?",
   plan:"SELECT target,hours,experience,confidence,reminders,anchor,revision FROM beta_plans WHERE user_id=?",
   studyDays:"SELECT day FROM beta_plan_days WHERE user_id=?",
+  reviews:"SELECT mode,position,attempt,choice,correct,streak,reviewed_at,due_day FROM beta_reviews WHERE user_id=? ORDER BY reviewed_at",
   progress:"SELECT mode,position,revision,choice,confidence,bookmarked,answered_at FROM beta_answers WHERE user_id=?",
   reports:"SELECT mode,position,revision,reason,state,created FROM beta_flags WHERE user_id=?",
   coupon:"SELECT code,redeemed_at FROM beta_redemptions WHERE user_id=?",

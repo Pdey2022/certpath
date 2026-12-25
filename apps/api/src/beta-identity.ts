@@ -9,8 +9,8 @@ import {warning,intake,manageDevices} from "./beta-safety.ts";
 import {studyDevice,leasedDatabase} from "./security/study-lease.ts";
 import {createCsrfToken} from "./security/http-session.ts";
 import {begin,registered,record,feedbackPage,respond,invitation,pruneInsights} from "./beta-insights.ts";
-import {flag,bookmark,revisionPage} from "./beta-membership.ts";
-import { wizard, updatePlan, domainSummary, planCard } from "./beta-plan.ts";
+import {flag,bookmark,revisionPage,retry} from "./beta-membership.ts";
+import { domains, topics, wizard, updatePlan, domainSummary, planCard } from "./beta-plan.ts";
 import {access,dashboard,save,study} from "./beta-membership.ts";
 import { redeem } from "./promotions.ts";
 // Dedicated entry point. Never mount on a staging or marketing router.
@@ -311,7 +311,7 @@ async function handle(req: Request, env: BetaEnv, send: typeof fetch) {
         if(!renewal.ok)return denied();
       }
       const active=leasedDatabase(db,device.data.lease);
-      if(path==="/sample/revision" && req.method==="GET")return page(await revisionPage(active,learner.user_id));
+      if(path==="/sample/revision" && req.method==="GET")return page(await revisionPage(active,learner.user_id,now,url.searchParams.get("review")??"",pos=>domains[topics[pos-1]][0]));
       if(assessment && req.method==="GET")return page(await diagnostic(active,learner.user_id));
       if(req.method==="GET") return page(await study(active,learner.user_id,mode));
       const length=Number(req.headers.get("Content-Length"));
@@ -326,6 +326,12 @@ async function handle(req: Request, env: BetaEnv, send: typeof fetch) {
       if(path==="/sample/report"){
         if(!await flag(db,digest,form,Date.now())) return reply(409,'Report unavailable or already submitted. <a href="/account">Return to account</a>');
         return reply(303,"",new Headers({Location:"/sample/"+form.get("mode")}));
+      }
+      if(path==="/sample/revision" && form.has("attempt")){
+        if(!await retry(active,digest,learner.user_id,form,Date.now()))
+          return reply(409,'Review unavailable or already saved. <a href="/sample/revision">Refresh my queue</a>');
+        const key=form.get("mode")+"-"+form.get("position");
+        return reply(303,"",new Headers({Location:"/sample/revision?review="+key+"#"+key}));
       }
       if(form.has("bookmark") || path==="/sample/revision"){
         if((path!=="/sample/revision" && form.get("mode")!==mode) ||
