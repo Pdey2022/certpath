@@ -84,18 +84,53 @@ export async function wizard(db:SecurityDatabase,id:string,now:number){
     '<button>Preview my week</button></form><a href="/account">Skip for now</a>';
 }
 
-function week(p:Plan,now:number,rows:Evidence[]){
+function week(p:Plan,now:number,rows:Evidence[],done=false){
   const days=schedule(p,now,rows);
   if(!days.length) return '<p>Your target date has arrived. Update it to continue planning.</p>';
   const today=days[0];
+  if(done)return '<p>'+levels[p.experience]+' · '+p.hours+' hours per week · UTC</p>'+
+    (days[1]?'<h3>Tomorrow · '+days[1].minutes+' min</h3><strong>'+domains[days[1].topic][0]+'</strong><p>'+domains[days[1].topic][1]+'</p>':
+      '<p>Your last planned study day is complete.</p>');
   const task=["Read the core concepts, then explain them in your own words.",
     "Apply the concept to a situation you have seen at work.",
     "Compare two approaches and justify the trade-offs to a risk owner."][p.experience];
   return '<p>'+levels[p.experience]+' · '+p.hours+' hours per week · UTC</p>'+
     '<h3>Today · '+today.minutes+' min</h3><b>'+domains[today.topic][0]+'</b><p>'+today.reason+'</p><p>'+
     domains[today.topic][1]+' '+task+'</p>'+
-    '<ol>'+days.map(d=>'<li>'+date(d.day)+' · '+d.minutes+' min · '+domains[d.topic][0]+'</li>').join("")+'</ol>'+
+    '<details><summary>Upcoming study sessions</summary><ol>'+days.map(d=>'<li>'+date(d.day)+' · '+d.minutes+' min · '+domains[d.topic][0]+'</li>').join("")+'</ol></details>'+
     '<small>Daily topics adapt to confidence and practice mistakes. The sample questions follow a fixed order.</small>';
+}
+
+// Calendar days match the server's UTC day and the plan's original seven-day cycle.
+export function studyWeek(p:Plan,now:number,marked:Set<string>){
+  const today=iso(now),start=Date.parse(p.anchor);
+  const offset=Math.max(0,Math.floor((Date.parse(today)-start)/(7*day)));
+  const first=start+offset*7*day;
+  const days=Array.from({length:7},(_,i)=>iso(first+i*day)).filter(d=>!p.target || d<p.target);
+  if(!days.length || (p.target && today>=p.target))return "";
+  const completed=days.filter(d=>d<=today && marked.has(d)).length;
+  const minutes=Math.floor(days.length*p.hours*60/7);
+  const cells=days.map(d=>{
+    const done=d<=today && marked.has(d);
+    const status=done?"Completed":d===today?"Today":d<today?"Unmarked":"Upcoming";
+    const label=new Date(d).toLocaleDateString("en-GB",{weekday:"short",timeZone:"UTC"});
+    return '<li class="'+(done?"finished":"")+'"'+(d===today?' aria-current="date"':'')+
+      '><time datetime="'+d+'">'+label+'<br>'+Number(d.slice(-2))+'</time>'+
+      '<span aria-hidden="true">'+(done?"✓":d===today?"●":"–")+'</span><span class="sr">'+status+'</span></li>';
+  });
+  return '<section class="week"><h2>This study week</h2><p>'+date(days[0])+' – '+date(days[days.length-1])+
+    ' · UTC</p><ol class="strip">'+cells.join("")+'</ol><strong>'+completed+' of '+days.length+
+    ' sessions marked complete</strong><progress aria-label="Weekly sessions completed" value="'+completed+
+    '" max="'+days.length+'"></progress><small>'+minutes+' minutes planned · Time spent is not tracked.</small></section>';
+}
+
+function practiceTrend(rows:Evidence[]){
+  if(!rows.length)return "";
+  const correct=(set:Evidence[])=>set.filter(row=>row.correct===1).length;
+  const latest=rows.slice(-5),previous=rows.slice(-10,-5);
+  return '<p><strong>'+correct(rows)+' of '+rows.length+' practice answers correct</strong></p>'+
+    (rows.length>=10?'<p>Latest five · '+correct(latest)+'/5 &nbsp; Previous five · '+correct(previous)+'/5</p>':
+      '<p>Answer '+(10-rows.length)+' more to compare two sets of five.</p>');
 }
 
 export function domainSummary(rows:Evidence[]){
@@ -103,12 +138,12 @@ export function domainSummary(rows:Evidence[]){
     const seen=rows.filter(row=>topics[row.position-1]===index);
     const right=seen.filter(row=>row.correct===1).length;
     return '<div><strong>'+name+'</strong><br>'+
-      (seen.length ? right+' of '+seen.length+' correct' : 'No answers yet')+'</div>';
+      (seen.length ? right+' of '+seen.length+' correct<progress aria-label="'+name+' correct" max="'+seen.length+'" value="'+right+'"></progress>' : 'No answers yet')+'</div>';
   });
   return '<section id="progress"><h2>Practice by domain</h2><p>'+
     new Set(rows.map(row=>topics[row.position-1])).size+' of '+domains.length+
     ' domains attempted. This sample is too small to estimate exam readiness.</p>'+
-    '<div class="domains">'+scores.join("")+'</div></section>';
+    practiceTrend(rows)+'<div class="domains">'+scores.join("")+'</div></section>';
 }
 
 export async function planCard(db:SecurityDatabase,id:string,now:number){
@@ -118,16 +153,19 @@ export async function planCard(db:SecurityDatabase,id:string,now:number){
   const today=iso(now);
   const stats=await db.prepare("SELECT count(*) total,max(day) latest FROM beta_plan_days WHERE user_id=?").bind(id).first<{total:number;latest:string|null}>();
   const done=stats?.latest===today;
+  const recent=await db.prepare("SELECT day FROM beta_plan_days WHERE user_id=? AND day BETWEEN ? AND ?")
+    .bind(id,iso(now-6*day),today).all<{day:string}>();
+  const calendar=studyWeek(p,now,new Set(recent.results.map(r=>r.day)));
   const left=p.target?Math.round((Date.parse(p.target)-Date.parse(today))/day):null;
   const active=left===null||left>0;
-  return '<section><h2>My study plan</h2>'+
-    (p.target?'<p>Target · '+date(p.target)+(active?' · '+left+(left===1?' day left':' days left'):'')+'</p>':'')+
+  return '<div class="daily"><section class="focus"><h2>My study plan</h2>'+
+    (p.target?'<p>Target · '+date(p.target)+(active?' · '+left+(left===1?' day left':' days left'):left===0?' · Exam today':' · Exam date passed')+'</p>':'')+
     (active && p.reminders && !done?'<p role="status">Reminder · Today’s study session is still open.</p>':'')+
-    week(p,now,rows)+
-    (active && !done?'<form action="/plan/done" method="post"><input type="hidden" name="day" value="'+today+'"><input type="hidden" name="revision" value="'+p.revision+'"><button>Mark today complete</button></form>':done?'<p>Today’s session completed.</p>':'')+
-    '<h3>Milestones</h3><p>Study days completed · '+(stats?.total??0)+'</p><progress max="25" value="'+rows.length+'" aria-label="Practice answers"></progress><p>'+
+    week(p,now,rows,done)+
+    (active && !done?'<form action="/plan/done" method="post"><input type="hidden" name="day" value="'+today+'"><input type="hidden" name="revision" value="'+p.revision+'"><button>Mark today complete</button></form>':done?'<p role="status">Today’s session completed.</p>':'')+
+    '<a href="/plan">Edit study plan</a></section><div>'+calendar+'<section><h3>Milestones</h3><p>Study days completed · '+(stats?.total??0)+'</p><progress max="25" value="'+rows.length+'" aria-label="Practice answers"></progress><p>'+
     (rows.length===25?"Practice set complete":rows.length+" of 25 practice answers saved. Next goal · "+([5,10,15,20,25].find(n=>n>rows.length)))+
-    '</p><a href="/plan">Edit study plan</a></section>';
+    '</p></section></div></div>';
 }
 
 export async function updatePlan(db:SecurityDatabase,id:string,digest:string,path:string,form:URLSearchParams,now:number){
