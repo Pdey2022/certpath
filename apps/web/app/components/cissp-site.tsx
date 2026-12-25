@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { demoQuestions } from "../lib/prototype-data";
 
 
@@ -12,6 +12,12 @@ function Walkthrough({answers,setAnswers}:{answers:number[];setAnswers:(values:n
   const q=questions[step];
   const checked=answers.length>step;
   const score=answers.filter((choice,i)=>choice===questions[i].correctIndex).length;
+  const prompt=useRef<HTMLLegendElement>(null);
+  const feedback=useRef<HTMLDivElement>(null);
+  const interacted=useRef(false);
+  useEffect(()=>{
+    if(interacted.current) (checked?feedback:prompt).current?.focus();
+  },[step,checked]);
   function advance(){
     if(step===questions.length-1) setAnswers([]);
     setStep((step+1)%questions.length);
@@ -21,9 +27,9 @@ function Walkthrough({answers,setAnswers}:{answers:number[];setAnswers:(values:n
     <div className="cp-row"><b>Practice preview</b><span>{step+1} / {questions.length}</span></div>
     <div className="cp-bars" aria-hidden="true">{questions.map((item,i)=><i key={item.id} data-on={i<=step}/>)}</div>
     <p className="cp-tag">{q.domain}</p>
-    <form onSubmit={e=>{e.preventDefault();if(!checked && picked!==null)setAnswers([...answers,picked]);}}>
+    <form onSubmit={e=>{e.preventDefault();if(!checked && picked!==null){interacted.current=true;setAnswers([...answers,picked]);}}}>
       <fieldset key={step} disabled={checked}>
-        <legend>{q.stem}</legend>
+        <legend ref={prompt} tabIndex={-1}>{q.stem}</legend>
         {q.options.map((_,i)=>{
           const index=(i+step+2)%q.options.length;
           return <label key={index} data-state={checked && index===q.correctIndex?"right":picked===index?checked?"miss":"chosen":""}>
@@ -33,7 +39,7 @@ function Walkthrough({answers,setAnswers}:{answers:number[];setAnswers:(values:n
         })}
       </fieldset>
       <div aria-live="polite" aria-atomic="true">
-        {checked && picked!==null && <div className="cp-feedback">
+        {checked && picked!==null && <div ref={feedback} tabIndex={-1} className="cp-feedback">
           {picked!==q.correctIndex && <p>{q.explanations[picked]}</p>}
           <b>{picked===q.correctIndex?"Correct":"Best answer · "+q.options[q.correctIndex]}</b>
           <p>{q.explanations[q.correctIndex].replace(/^Correct\. /,"")}</p>
