@@ -5,7 +5,8 @@ import { samples } from "./beta-samples.ts";
 import { sha256 } from "./cognito-learner-sandbox.ts";
 
 type Mode = keyof typeof samples;
-type Answer = {confidence:string|null;bookmarked:number;body:string;status:string|null;position:number;choice:number;correct:number};
+type Answer = {answered_at:number;revision:number;available:number;attempt:number|null;streak:number|null;
+  last_correct:number|null;last_choice:number|null;due_day:string|null;confidence:string|null;bookmarked:number;body:string;status:string|null;position:number;choice:number;correct:number};
 type Access = {user_id:string;until:number|null;promo:number|null;claimed:number};
 export const member = `FROM app_sessions s JOIN users u ON u.id=s.user_id
  JOIN beta_members b ON b.user_id=u.id WHERE s.token_digest=?1
@@ -34,7 +35,15 @@ export function membership(a:Access,now:number) {
 }
 
 async function answers(db:SecurityDatabase,id:string,mode:Mode) {
-  return (await db.prepare("SELECT a.confidence,a.bookmarked,a.position,a.choice,a.correct,i.body,f.state status FROM beta_answers a JOIN beta_items i USING(mode,position,revision) LEFT JOIN beta_flags f USING(user_id,mode,position,revision) WHERE a.user_id=? AND a.mode=? ORDER BY a.position")
+  return (await db.prepare(`SELECT a.confidence,a.bookmarked,a.position,a.choice,a.correct,a.answered_at,a.revision,i.body,f.state status,
+      r.attempt,r.streak,r.correct last_correct,r.choice last_choice,r.due_day,
+      EXISTS(SELECT 1 FROM beta_current c WHERE c.mode=a.mode AND c.position=a.position
+        AND c.revision=a.revision AND c.state='published') available
+    FROM beta_answers a JOIN beta_items i USING(mode,position,revision)
+    LEFT JOIN beta_flags f USING(user_id,mode,position,revision)
+    LEFT JOIN beta_reviews r ON r.user_id=a.user_id AND r.mode=a.mode AND r.position=a.position AND
+      r.attempt=(SELECT max(v.attempt) FROM beta_reviews v WHERE v.user_id=a.user_id AND v.mode=a.mode AND v.position=a.position)
+    WHERE a.user_id=? AND a.mode=? ORDER BY a.position`)
     .bind(id,mode).all<Answer>()).results;
 }
 
@@ -45,17 +54,15 @@ export async function canStartSample(db:SecurityDatabase,mode:Mode,count:number)
 }
 
 export async function dashboard(db:SecurityDatabase,a:Access,now:number,plan="",summarise?:(rows:Answer[])=>string) {
-  let cards="",progress="",answered=0,reviewCount=0,priority=0;
+  let cards="",progress="",answered=0;
+  const queue:Review[]=[];
   const total=samples.practice.length+samples.mock.length;
   for(const mode of ["practice","mock"] as const) {
     const rows=await answers(db,a.user_id,mode);
     const size=samples[mode].length;
     const available=await canStartSample(db,mode,rows.length);
     answered+=rows.length;
-    if(mode==="practice" || rows.length===size){
-      reviewCount+=rows.filter(needsReview).length;
-      priority+=rows.filter(r=>!r.correct && r.confidence==="confident").length;
-    }
+    queue.push(...eligible(rows,mode));
     if(mode==="practice" && summarise) progress=summarise(rows);
     cards+='<section><h3>'+(mode==="practice"?"Practice":"Introductory mock")+'</h3><p>'+
       rows.length+' of '+size+' answered · '+(mode==="mock"?"One untimed attempt":"Feedback after each answer")+
@@ -66,8 +73,8 @@ export async function dashboard(db:SecurityDatabase,a:Access,now:number,plan="",
     '<header>'+membership(a,now)+'<strong>'+answered+' of '+total+' free questions answered</strong>'+
     '<progress aria-label="Free study completion" value="'+answered+'" max="'+total+'"></progress></header>'+
     plan+'<h2 id="free">Free study</h2><div class="cards">'+cards+'</div>'+progress;
-  if(reviewCount) html+='<section><h2>Review next</h2><p>'+reviewCount+' saved for revision · '+priority+
-    ' high-confidence mistakes</p><form method="post" action="/devices"><input type="hidden" name="next" value="revision">'+
+  if(queue.length) html+='<section><h2>Smart revision</h2>'+reviewSummary(queue,now)+
+    '<form method="post" action="/devices"><input type="hidden" name="next" value="revision">'+
     '<button name="action" value="claim">Review saved questions</button></form></section>';
   const past=await db.prepare(`SELECT * FROM (
     SELECT 'Practice' AS kind,completed_at,correct_count,question_count FROM practice_attempts
@@ -158,7 +165,7 @@ export function reflection(correct:number,confidence:string|null){
 function coaching(r:Answer,mode:Mode,review=false){
   const prompt=prompts[(mode==="mock"?25:0)+r.position-1];
   return '<p class="coach">'+(r.confidence?'<strong>'+labels[levels.indexOf(r.confidence)]+'</strong> · ':"")+
-    reflection(r.correct,r.confidence)+'</p><details><summary>Think like a security manager</summary><p>'+prompt+'</p></details>'+
+    (review?"First attempt · ":"")+reflection(r.correct,r.confidence)+'</p><details><summary>Think like a security manager</summary><p>'+prompt+'</p></details>'+
     '<form method="post" action="/sample/'+(review?"revision":mode)+'">'+
     '<input type="hidden" name="mode" value="'+mode+'"><input type="hidden" name="position" value="'+r.position+'">'+
     '<button class="bookmark" name="bookmark" value="'+(r.bookmarked?0:1)+'">'+(r.bookmarked?"Remove bookmark":"Bookmark question")+'</button></form>';
@@ -175,23 +182,88 @@ export async function bookmark(db:SecurityDatabase,digest:string,form:URLSearchP
     RETURNING position`).bind(digest,now,mode,Number(position),Number(value)).first();
 }
 
-export async function revisionPage(db:SecurityDatabase,id:string){
-  const queue:{r:Answer;mode:Mode}[]=[];
-  for(const mode of ["practice","mock"] as const){
-    const rows=await answers(db,id,mode);
-    if(mode==="mock" && rows.length!==samples.mock.length)continue;
-    for(const r of rows.filter(needsReview))queue.push({r,mode});
-  }
-  const rank=(r:Answer)=>!r.correct?(r.confidence==="confident"?0:1):r.confidence==="guess"?2:3;
-  queue.sort((a,b)=>rank(a.r)-rank(b.r));
+type Review={r:Answer;mode:Mode;due:string};
+const utcDay=(ms:number)=>new Date(ms).toISOString().slice(0,10);
+const dayMs=86400000;
+export function nextReview(now:number,streak:number){
+  return utcDay(now+dayMs*[1,3,7,14,30][Math.min(streak,4)]);
+}
+
+function eligible(rows:Answer[],mode:Mode):Review[]{
+  if(mode==="mock" && rows.length!==samples.mock.length)return [];
+  const completed=mode==="mock"?Math.max(...rows.map(r=>r.answered_at)):0;
+  return rows.filter(needsReview).map(r=>({r,mode,due:r.due_day??nextReview(Math.max(completed,r.answered_at),0)}));
+}
+function reviewSummary(queue:Review[],now:number){
+  const live=queue.filter(item=>item.r.available);
+  const today=utcDay(now);
+  const due=live.filter(item=>item.due<=today);
+  const next=live.map(item=>item.due).sort()[0];
+  const tried=queue.filter(item=>item.r.attempt);
+  const missed=tried.filter(item=>!item.r.correct);
+  return '<p><strong>'+due.length+' due today or overdue</strong> · '+queue.length+' saved</p>'+
+    (!due.length && next?'<p>Next review · '+next+' UTC</p>':'')+
+    (tried.length?'<p>Latest retry correct on '+tried.filter(item=>item.r.last_correct).length+' of '+tried.length+' reviewed questions.</p>':'')+
+    (missed.length?'<p>Original mistakes answered correctly on the latest retry · '+missed.filter(item=>item.r.last_correct).length+' of '+missed.length+'</p>':'')+
+    (live.length<queue.length?'<p>Some saved questions are unavailable for another attempt.</p>':'');
+}
+async function retryOrder(id:string,mode:Mode,pos:number,attempt:number){
+  return order(id+":review:"+attempt,mode,pos);
+}
+export async function retry(db:SecurityDatabase,digest:string,id:string,form:URLSearchParams,now:number){
+  const mode=form.get("mode"),pos=form.get("position"),attempt=form.get("attempt"),choice=form.get("choice");
+  if(form.size!==4 || (mode!=="practice" && mode!=="mock") || !pos || !/^[1-9][0-9]?$/.test(pos) ||
+    !attempt || !/^[1-9][0-9]{0,6}$/.test(attempt) || choice===null || !/^[0-3]$/.test(choice))return false;
+  const item=eligible(await answers(db,id,mode),mode).find(item=>item.r.position===Number(pos));
+  if(!item || !item.r.available || item.due>utcDay(now) || (item.r.attempt??0)+1!==Number(attempt))return false;
+  const original=(await retryOrder(id,mode,Number(pos),Number(attempt)))[Number(choice)];
+  const correct=Number(original===JSON.parse(item.r.body)[5]);
+  const streak=correct?(item.r.streak??0)+1:0;
+  // Recheck the current publication, membership and device lease in the write.
+  // The immutable attempt key prevents simultaneous submissions from double scoring.
+  return !!await db.prepare(`INSERT INTO beta_reviews(user_id,mode,position,attempt,choice,correct,streak,reviewed_at,due_day)
+    SELECT u.id,?3,?4,?5,?6,?7,?8,?2,?9 ${member} AND u.id=?10 AND ${studyGuard(db,"u.id")}
+    AND EXISTS(SELECT 1 FROM beta_answers a JOIN beta_current c USING(mode,position,revision)
+      WHERE a.user_id=u.id AND a.mode=?3 AND a.position=?4 AND c.state='published'
+      AND (a.bookmarked=1 OR a.correct=0 OR a.confidence IN ('guess','unsure')))
+    ON CONFLICT DO NOTHING RETURNING attempt`)
+    .bind(digest,now,mode,Number(pos),Number(attempt),original,correct,streak,nextReview(now,streak),id).first();
+}
+
+export async function revisionPage(db:SecurityDatabase,id:string,now=Date.now(),focus="",topic?:(pos:number)=>string){
+  const queue:Review[]=[];
+  for(const mode of ["practice","mock"] as const)queue.push(...eligible(await answers(db,id,mode),mode));
+  const rank=(r:Answer)=>r.last_correct===0?0:!r.correct?(r.confidence==="confident"?1:2):r.confidence==="guess"?3:4;
+  queue.sort((a,b)=>Number(b.r.available)-Number(a.r.available)||a.due.localeCompare(b.due)||rank(a.r)-rank(b.r));
   let html='<a href="/account">Back to account</a><h1>Review saved questions</h1><p>Mistakes and uncertain answers stay here even if you remove a bookmark. Reviewing does not change your score.</p>';
   if(!queue.length)return html+"<p>No questions to review yet.</p>";
-  for(const {r,mode} of queue){
+  const today=utcDay(now);
+  const due=queue.filter(x=>x.r.available && x.due<=today);
+  const first=due[0];
+  if(focus==="next" && first){
+    const {r,mode}=first;
+    const attempt=(r.attempt??0)+1;
     const q=JSON.parse(r.body) as typeof samples.practice[number];
-    html+='<section><small>'+(mode==="practice"?"Practice":"Mock")+' · '+r.position+(r.bookmarked?" · Bookmarked":"")+
-      '</small><h2>'+escape(q[0])+'</h2><p>Recall your answer before revealing the explanation.</p>'+
-      '<details><summary>Reveal answer</summary><p>You chose '+escape(String(q[1+r.choice]))+'</p><strong>'+
-      escape(String(q[1+q[5]]))+'</strong><p>'+escape(q[6])+'</p></details>'+coaching(r,mode,true)+'</section>';
+    const indices=await retryOrder(id,mode,r.position,attempt);
+    return '<a href="/sample/revision">Back to revision</a><h1>Recall practice</h1><p>'+due.length+' remaining today</p>'+
+      '<form method="post" action="/sample/revision"><input type="hidden" name="mode" value="'+mode+'">'+
+      '<input type="hidden" name="position" value="'+r.position+'"><input type="hidden" name="attempt" value="'+attempt+'">'+
+      '<fieldset><legend>'+escape(q[0])+'</legend>'+indices.map((k,i)=>'<label><input required type="radio" name="choice" value="'+i+'"> '+escape(String(q[k+1]))+'</label>').join("")+
+      '</fieldset><button>Check my recall</button></form>';
+  }
+  html+=reviewSummary(queue,now);
+  if(first)html+='<p>Start with '+(first.mode==="practice" && topic?escape(topic(first.r.position)):"your saved "+first.mode+" question")+
+    ' · '+(first.r.last_correct===0?"missed on the last retry":!first.r.correct?"missed on the first attempt":"due for another look")+
+    '</p><a href="/sample/revision?review=next">Start next review</a>';
+  for(const {r,mode,due:date} of queue){
+    const q=JSON.parse(r.body) as typeof samples.practice[number];
+    const key=mode+"-"+r.position;
+    html+='<section id="'+key+'"><small>'+(mode==="practice"?"Practice":"Mock")+' · '+r.position+(r.bookmarked?" · Bookmarked":"")+
+      '</small><p>'+(r.available?(date<=today?"Due now":"Next review · "+date+" UTC"):"Retry unavailable")+'</p>'+
+      (r.attempt?'<p><strong>Latest retry · '+(r.last_correct?"Correct":"Incorrect")+'</strong> · '+r.streak+' correct in a row</p>':'')+
+      '<h2>'+escape(q[0])+'</h2>'+(focus===key && r.last_choice!==null?'<p>Your retry · '+escape(String(q[1+r.last_choice]))+'</p>':'<p>Recall your answer before revealing the explanation.</p>')+
+      '<details'+(focus===key?' open':'')+'><summary>Reveal answer</summary><p>Original choice · '+escape(String(q[1+r.choice]))+'</p><strong>'+
+      escape(String(q[1+q[5]]))+'</strong><p>'+escape(q[6])+'</p></details>'+(focus===key && first?'<a href="/sample/revision?review=next">Continue reviewing</a>':'')+coaching(r,mode,true)+'</section>';
   }
   return html;
 }
