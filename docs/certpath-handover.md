@@ -31,7 +31,16 @@ Branch feature/12c-confidence builds on #285. This is development work only. App
 - Confidence is optional on practice and introductory mock answers. Practice shows feedback immediately. Mock feedback, bookmarks, counts and review remain hidden until the tenth answer is saved. The diagnostic is separate.
 - Review saved questions lists high-confidence errors first, then other errors, guesses, uncertain answers and manual bookmarks. Removing a bookmark does not remove a mistake from this list. Reveal answer uses the saved item revision and does not change scoring. The 35 management prompts are tied to original sample positions. Check each against its approved revision before publishing or changing topics.
 - Export includes confidence and bookmark state. Existing approved erasure removes the answer row. Test this alongside migration, device transfer, logout and return on the private beta before release.
-- Next milestone is 12D, spaced revision with due dates, repeat attempts and separate measures of improvement. No automatic scheduling exists yet. Phase 11P.3 still requires separate approval before live actions.
+- Phase 12D adds scheduling on its own branch. Phase 11P.3 still requires separate approval before live actions.
+
+## Phase 12D · Smart revision
+
+Development branch feature/12d-smart-revision builds on #286. Apply beta 0011_smart_revision.sql after 0010 in an isolated test database before deploying this code. Review history belongs to the original answer and is included in exports and removed by cascade on erasure. No live change is included.
+
+- The first review falls on the next UTC date after a practice answer or mock completion. Only missed, uncertain or bookmarked items qualify. An incomplete mock never contributes. The next review screen prioritises overdue items, then mistakes on the same date. It suggests the practice domain and shuffles the options per retry.
+- One scored retry per due date per saved item. A miss resets the interval to one day. Consecutive correct retries schedule 3, 7, 14 and then 30 days. These are adjustable product defaults, not validated memory predictions. Removing a bookmark removes an otherwise confident, correct item from the queue. Prior attempts remain in the export.
+- Compare the latest retry result for each reviewed question with the first score. Do not change first-attempt analytics or mock allowance. Withdrawn or superseded questions can be read in history but cannot be retried.
+- Verify day boundaries, device transfer, incomplete mock suppression, privacy export and erasure, and retention after signing out in private before release. Next product phase is 12E, achievements and study consistency. The live publication and staff provisioning dependencies remain open.
 
 ## Resume here
 
