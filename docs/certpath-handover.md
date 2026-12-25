@@ -16,6 +16,14 @@ The owner authorised planning only. Cloudflare routing inspection showed three a
 
 The proposed diagnostic uses 24 separate original items, three per domain, with progress, resume and a suggested study task. No pass estimate. One saved V1 attempt per learner. No changes to the sample allowance, mock or paid access. The feature is off by default. Review the content, apply the separate beta migration 0009 after backup and test privately before setting BETA_DIAGNOSTIC to preview. Public registration stays closed. Browser acceptance and live migration are pending.
 
+## Phase 12B · Daily dashboard
+
+Branch feature/12b-daily-dashboard builds on the private diagnostic in PR #284. This is development work, with no live deployment. The dashboard uses the current plan, UTC study-day marks and practice answers. The seven-day calendar begins at the plan anchor, rolls over weekly and ends before the target exam. It distinguishes planned minutes from self-reported completion. A completed day prompts a preview of tomorrow. Compare the most recent five practice answers against the preceding five only after ten responses. These counts are not a pass forecast.
+
+For practice and mock, an unpublished next question replaces the action button with an explanation. Device claim and transfer for these modes recheck availability. Completed attempts can still be reviewed. Check the live learner dashboard after deployment at both phone and desktop widths. Regression cases include no plan, exam day, a partial final week, year boundary, completion, withheld content, first ten answers and a completed mock. The live 11O publication blocker remains open.
+
+Next product milestone is 12C, confidence and explanatory feedback. Staff setup remains planning only. Follow the 11P.3 checklist before making any privileged changes.
+
 ## Resume here
 
 Read this file, AGENTS.md, docs/product-design.md, docs/build-plan.md, docs/beta-quality.md and docs/phase-11k-readiness.md. Compare with current main and live settings before acting. Update this handover with each milestone, including evidence, remaining risks and the next step.
