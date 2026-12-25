@@ -1,20 +1,40 @@
 # CertPath project handover
 
-Updated 24 December 2026 · CISSP only · Phase 11P in progress, 11O blocked
+Updated 25 December 2026 · CISSP only · Phase 11P.2 infrastructure deployed, staff access deferred, 11O blocked
+
+## Phase 11P.3 · Staff setup plan for admin@certpath.uk
+
+The owner authorised planning only. Cloudflare routing inspection showed three active aliases (serve, privacy, support), no admin rule and a disabled catch-all. No email, grant or policy was changed.
+
+1. Confirm a separate owner-only inbox protected by MFA and documented recovery. Avoid forwarding to the same mailbox used by the learner and public support. An alias alone does not provide an independent recovery path. Confirm destination and obtain approval before sending verification or adding a rule. Test delivery with a non-sensitive message.
+2. Confirm the named operator and whether initial Global Admin authority is needed. Use an individual identity with a recorded owner, never shared credentials. Get explicit role approval. Keep the learner separate. Do not use the multi-user staging seed.
+3. Confirm beta database ID and recovery point. Use an audited bootstrap for the approved operator, then create the immutable CISSP root with the real creator and unique operation ID. Verify one record and retain the audit reference.
+4. Before enabling the Worker, configure separate secrets, the dedicated Access audience, approved IPs and a policy limited to the verified staff identity. Disable alternate ingress. Have the owner set credentials and enrol TOTP privately. Verify a fresh challenge, logout and session expiry. Check recovery through the separate operator process.
+5. Keep question writes disabled during negative tests. Verify a learner, an unassigned manager and an unauthenticated browser cannot reach the queue. Enable the quality feature only after approval, compare counts, review each item, then publish individually. On failure restore default deny, disable both flags and revoke affected sessions.
+
+## Phase 12A · Private diagnostic development
+
+The proposed diagnostic uses 24 separate original items, three per domain, with progress, resume and a suggested study task. No pass estimate. One saved V1 attempt per learner. No changes to the sample allowance, mock or paid access. The feature is off by default. Review the content, apply the separate beta migration 0009 after backup and test privately before setting BETA_DIAGNOSTIC to preview. Public registration stays closed. Browser acceptance and live migration are pending.
 
 ## Resume here
 
 Read this file, AGENTS.md, docs/product-design.md, docs/build-plan.md, docs/beta-quality.md and docs/phase-11k-readiness.md. Compare with current main and live settings before acting. Update this handover with each milestone, including evidence, remaining risks and the next step.
 
-**First task** — plan the isolated beta staff deployment and obtain owner approval for the staff identity and infrastructure changes. Both live study modes stopped at the first question. Resolve the content issue before completing 11O and moving to 12A. The owner approved recording practice answers and using the sole introductory mock attempt on the private test account. No public launch, payment activation or blanket content approval was requested.
+**First task** — respect the owner’s deferral of privileged account creation. Resume provisioning only when the owner supplies a dedicated staff identity and approves the grant. Both live study modes stopped at the first question. Resolve the content issue before completing 11O and moving to 12A. The owner approved recording practice answers and using the sole introductory mock attempt on the private test account. No public launch, payment activation or blanket content approval was requested.
 
-## Phase 11P live inspection · 24 December 2026
+## Phase 11P.2 deployed state
+
+PRs #281 and #282 merged. [Deployment and verification](https://github.com/Pdey2022/certpath/actions/runs/51648212529) passed at beb5e11cec16aff3ece65b3963d935b604a7c092. The one-time staff deploy job does not run on ordinary merges. The disabled certpath-staff-beta Worker is connected to staff-beta.certpath.uk. Cloudflare Access application “CertPath beta staff” covers the whole host with a 15-minute session and no allow policy. A visit to /admin/quality redirected to the Cloudflare Access sign-in page. No authenticated staff session was tested. Cloudflare showed STAFF_BETA_ENABLED and BETA_QUALITY_ADMIN both false.
+
+The owner approved the hostname, protected deployment and CISSP record but explicitly deferred the privileged account. Aggregate beta D1 inspection showed one user, one learner, zero active staff roles and zero CISSP records. The immutable certification requires a creator referencing users. Do not assign authorship to the learner. No beta records were written. After approved staff setup, create the catalogue entry with the real creator and operation ID. Complete secrets, Access allow policy and scoped tests before enabling any staff writes. Do not publish automatically.
+
+## Phase 11P earlier inspection · 24 December 2026
 
 Read-only Cloudflare D1 checks on certpath-learner-beta returned 25 practice drafts and 10 mock drafts in beta_current, zero reviewed and zero published. No CISSP row exists in certifications for slug cissp. Active staff_roles count is zero. The account listed six Workers with no dedicated beta staff Worker. No live changes were made.
 
 ### Phase 11P.1 · Dedicated staff console preparation
 
-The owner authorised planning and code only for staff-beta.certpath.uk. DNS, Access changes, secrets, user creation, role grants, deployment and publication are pending. The staff Worker is disabled, with no custom route, preview URL, workers.dev fallback or cron. The quality API also remains disabled. Use the separate staff build only. The defaults cannot accept traffic.
+The console was initially prepared without a route. See the Phase 11P.2 update for current routing. The quality API also remains disabled. Use the separate staff build only. The defaults cannot accept traffic.
 
 Build from a clean checkout with npm ci --include=optional and npm run verify. In a separate build directory or clean checkout set VITE_CERTPATH_STAFF_BETA=true for npm run build --workspace @certpath/web. Clear other VITE_CERTPATH target flags. Inspect the generated config for certpath-staff-beta and DB bound only to certpath-learner-beta. Never deploy a default or staging artefact here.
 
@@ -24,8 +44,8 @@ Before activation, test wrong audience, unapproved IP, stale MFA, missing CSRF, 
 
 ### Pending operator steps
 
-1. Confirm the owner's dedicated staff identity and proposed staff hostname. Do not promote a learner. Get explicit approval before granting roles or connecting a new host.
-2. Prepare a separate staff deployment behind Cloudflare Access and application MFA with a beta-only D1 binding. Use separate secrets. Keep the learner surface private. The existing tester provisioning script creates multiple synthetic staff and is unsuitable for this operation.
+1. Confirm the owner’s dedicated staff identity. Do not promote a learner. Get explicit approval before granting roles or connecting a new host.
+2. Maintain the separate staff deployment behind Cloudflare Access and application MFA with a beta-only D1 binding. Use separate secrets. Keep the learner surface private. The existing tester provisioning script creates multiple synthetic staff and is unsuitable for this operation.
 3. Provision the CISSP catalogue row and an authorised staff identity using a reviewed, auditable setup. Confirm database identity, backup and rollback first. Keep quality administration disabled until unauthenticated access, wrong scope and missing MFA have been tested.
 4. Validate the staff queue against the live counts above, save proposed revisions selectively and review before publishing. Verify the count for each mode. Then finish the private journey.
 
@@ -34,7 +54,7 @@ Before activation, test wrong audience, unapproved IP, stale MFA, missing CSRF, 
 The feature branch feature/11p-question-review adds 35 proposed replacements in apps/api/src/beta-candidates.ts. No live records or V1 fixtures were changed. Existing protected Question quality requests carry proposals only for matching V1 drafts. Compare each candidate and save it as a new draft if appropriate. Changes use the existing scoped mutation handler. Review the resulting draft separately before publication. The published counter now distinguishes practice from mock.
 
 - The uniquely longest correct answer falls from 13/25 to 6/25 in practice and from 9/10 to 3/10 in mock proposals. This is a wording check only. Independent subject review remains outstanding.
-- Verify the staff host and its beta D1 binding before deploying. The checked staging and pilot configurations target different databases. No beta staff host is confirmed. Do not repoint staging, expose the learner Worker to admin traffic, or copy staff credentials.
+- Verify the staff host and its beta D1 binding before deploying. The checked staging and pilot configurations target different databases. The staff host was subsequently connected in Phase 11P.2. Do not repoint staging, expose the learner Worker to admin traffic, or copy staff credentials.
 - Validate that fresh MFA and CISSP scope are required for writes. Verify that answers cannot be submitted against drafts, superseded revisions retain their original scoring and anonymous requests cannot access the answer bank.
 - Resume Phase 11O after approval and publication. Do not infer any live publication count from repository fixtures.
 

@@ -33,6 +33,7 @@ function setup(published=true) {
   db.exec(readFileSync(new URL("beta/0006_insights.sql",root),"utf8"));
   db.exec(readFileSync(new URL("beta/0007_safety.sql",root),"utf8"));
   db.exec(readFileSync(new URL("beta/0008_privacy.sql",root),"utf8"));
+  db.exec(readFileSync(new URL("beta/0009_diagnostic.sql",root),"utf8"));
   if(published)db.exec(`
     INSERT INTO users(id,status,created_at,updated_at) VALUES ('fixture-editor','active',1,1);
     UPDATE beta_items SET state='reviewed',actor='fixture-editor',reviewer='fixture-editor',changed=1;
@@ -553,9 +554,12 @@ test("Beta privacy requires policy approval, scoped exports and reviewed local e
   db.prepare("INSERT INTO beta_feedback VALUES (?,'feature','Mobile improvements','',?)").run(other,now);
   db.prepare("INSERT INTO beta_feedback VALUES (?,'feature','More questions','',?)").run(id,now);
   assert.ok(await respond(store,token,new URLSearchParams("kind=consent&value=1"),now));
+  db.prepare("INSERT INTO beta_diagnostic VALUES (?,1,3,0,?)").run(id,now);
+  db.prepare("INSERT INTO beta_diagnostic VALUES (?,1,1,1,?)").run(other,now);
   const file=await act("action=export");
   assert.ok(file instanceof Response);
   const body=await file.text();
+  assert.deepEqual(JSON.parse(body).diagnosticV1,[{position:1,choice:3,correct:0,answered_at:now}]);
   assert.match(body,/More questions/);
   assert.doesNotMatch(body,/Mobile improvements/);
   assert.equal(await act("action=export",now+601000),false);
@@ -575,6 +579,8 @@ test("Beta privacy requires policy approval, scoped exports and reviewed local e
   assert.ok(await process("review"));
   assert.equal(await process("purged","wrong"),false);
   assert.ok(await process("purged","ERASE "+ticket.id));
+  assert.equal(db.prepare("SELECT count(*) n FROM beta_diagnostic WHERE user_id=?").get(id)?.n,0);
+  assert.equal(db.prepare("SELECT count(*) n FROM beta_diagnostic WHERE user_id=?").get(other)?.n,1);
   assert.equal(await access(store,token,now),null);
   assert.equal(await act("action=export"),false);
   assert.equal(db.prepare("SELECT count(*) n FROM beta_feedback WHERE user_id=?").get(id)?.n,0);
@@ -644,6 +650,37 @@ test("private rehearsal binds the verified Cognito subject and closes public int
   assert.equal(result.status,303);
   const session=result.headers.getSetCookie().find(s=>s.startsWith("__Host-certpath_session="))!.split(";")[0];
   assert.equal((await betaRequest(request("/account",session),env)).status,200);
+  const path="/sample/diagnostic";
+  assert.equal((await betaRequest(request(path,session),env)).status,404);
+  const preview={...env,BETA_DIAGNOSTIC:"preview"};
+  const home=async()=> (await betaRequest(request("/account",session),preview)).text();
+  assert.match(await home(),/Start diagnostic/);
+  assert.equal((await betaRequest(request(path,session),preview)).status,409);
+  const claim=await betaRequest(request("/devices",session,"action=claim&next=diagnostic"),preview);
+  assert.equal(claim.headers.get("Location"),path);
+  const cookies=session+"; "+claim.headers.get("set-cookie")!.split(";")[0];
+  const sendAnswer=async(payload:string)=> (await betaRequest(request(path,cookies,payload),preview)).status;
+  assert.equal(await sendAnswer("position=2&choice=0"),409);
+  assert.equal(await sendAnswer("position=1&choice=0&choice=2"),409);
+  for(let pos=1;pos<=24;pos++){
+    const screen=await (await betaRequest(request(path,cookies),preview)).text();
+    assert.ok(screen.includes("Question "+pos+" of 24"));
+    assert.equal(screen.split('type="radio"').length,5);
+    assert.doesNotMatch(screen,/of 3 correct/);
+    const option=pos===1?screen.match(/value="([0-3])"> Transfer<\/label>/)?.[1]:"0";
+    assert.ok(option);
+    assert.equal(await sendAnswer("position="+pos+"&choice="+option),303);
+    if(pos===1){
+      assert.equal(await sendAnswer("position=1&choice=0"),409);
+      assert.equal(db.prepare("SELECT correct FROM beta_diagnostic WHERE position=1").get()?.correct,1);
+      assert.match(await home(),/Resume diagnostic/);
+    }
+  }
+  const summary=await (await betaRequest(request(path,session),preview)).text();
+  assert.equal(summary.split("of 3 correct").length,9);
+  assert.match(summary,/cannot predict a pass/);
+  assert.match(await home(),/View my results/);
+  assert.equal(db.prepare("SELECT count(*) n FROM beta_answers").get()?.n,0);
   assert.equal((await betaRequest(request("/account",session),{...env,BETA_TEST_SUBJECT:crypto.randomUUID()})).status,403);
   assert.equal((await betaRequest(request("/redeem",session,"code=FOUNDING100"),env)).status,403);
   assert.equal((await betaRequest(request("/logout",session,"logout"),env)).status,303);

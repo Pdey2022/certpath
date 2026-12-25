@@ -1,3 +1,4 @@
+import {diagnostic,diagnosticCard,saveDiagnostic} from "./beta-diagnostic.ts";
 import {Hono} from "hono";
 import {learnerPracticeApi} from "./learner-practice.ts";
 declare const __BETA_JS__:string;
@@ -22,6 +23,7 @@ const origin = "https://app.certpath.uk";
 const callback = origin + "/identity/callback";
 const binding = "__Host-certpath_beta";
 export interface BetaEnv {
+  BETA_DIAGNOSTIC?:string;
   BETA_DB: SecurityDatabase;
   BETA_ENABLED: string;
   BETA_TEST_SUBJECT?: string;
@@ -243,13 +245,15 @@ async function handle(req: Request, env: BetaEnv, send: typeof fetch) {
     if(!await respond(db,digest,form,Date.now()))return denied();
     return page('<h1>'+ (form.get("kind")==="consent"?"Preference saved":"Thank you for your feedback")+'</h1><a href="/account">Back to account</a> · <a href="/feedback">Feedback and privacy</a>');
   }
+  const preview=rehearsal && env.BETA_DIAGNOSTIC==="preview";
+  const assessment=preview && path==="/sample/diagnostic";
   const devices=path==="/devices" && ["GET","POST"].includes(req.method);
   if(devices || path.startsWith("/sample/")){
     const address=req.headers.get("CF-Connecting-IP");
     if(!address || !(await env.BETA_STUDY_LIMIT.limit({key:"study-ip:"+address})).success)return throttled("study_limit");
   }
   if (devices || (path==="/sample/report" && req.method==="POST") || planning || (path==="/account" && req.method==="GET") ||
-      ((path==="/sample/practice" || path==="/sample/mock") && ["GET","POST"].includes(req.method))) {
+      ((assessment || path==="/sample/practice" || path==="/sample/mock") && ["GET","POST"].includes(req.method))) {
     const token=opaqueCookieToken(cookie,hostCookie);
     if (!token) return denied();
     const digest=await sessionDigest(token);
@@ -260,7 +264,7 @@ async function handle(req: Request, env: BetaEnv, send: typeof fetch) {
       if(!(await env.BETA_STUDY_LIMIT.limit({key})).success)return throttled("study_limit");
     }
     if(devices){
-      const out=await manageDevices(db,req,learner.user_id,digest,env.BETA_DEVICE_SECRET,now);
+      const out=await manageDevices(db,req,learner.user_id,digest,env.BETA_DEVICE_SECRET,now,preview);
       if("error" in out && out.error==="device_limit")await signal("device_limit");
       return reply(out.status,out.body,out.headers);
     }
@@ -278,6 +282,10 @@ async function handle(req: Request, env: BetaEnv, send: typeof fetch) {
       return reply(303,"",new Headers({Location:"/account"}));
     }
     if(path!=="/account") {
+      if(assessment && req.method==="GET"){
+        const summary=await diagnostic(db,learner.user_id,true);
+        if(summary)return page(summary);
+      }
       const mode=path==="/sample/mock"?"mock":"practice";
       const device=await studyDevice(db,{userId:learner.user_id,tokenDigest:digest,csrfSecret:secret},
         {cookies:cookie,agent:req.headers.get("User-Agent")??"",set:()=>{}},{action:"read"},now);
@@ -288,11 +296,17 @@ async function handle(req: Request, env: BetaEnv, send: typeof fetch) {
         if(!renewal.ok)return denied();
       }
       const active=leasedDatabase(db,device.data.lease);
+      if(assessment && req.method==="GET")return page(await diagnostic(active,learner.user_id));
       if(req.method==="GET") return page(await study(active,learner.user_id,mode));
       const length=Number(req.headers.get("Content-Length"));
       if(!(length>0 && length<=256) ||
         req.headers.get("Content-Type")?.split(";")[0]!=="application/x-www-form-urlencoded") return denied();
       const form=new URLSearchParams(await req.text());
+      if(assessment){
+        if(!await saveDiagnostic(active,learner.user_id,digest,form,Date.now()))
+          return reply(409,'Answer not saved. <a href="/sample/diagnostic">Resume diagnostic</a>');
+        return reply(303,"",new Headers({Location:path}));
+      }
       if(path==="/sample/report"){
         if(!await flag(db,digest,form,Date.now())) return reply(409,'Report unavailable or already submitted. <a href="/account">Return to account</a>');
         return reply(303,"",new Headers({Location:"/sample/"+form.get("mode")}));
@@ -313,7 +327,7 @@ async function handle(req: Request, env: BetaEnv, send: typeof fetch) {
     }
     const offer=standard && env.BETA_REDEMPTION==="open" && !learner.claimed && !learner.until && await intake(db) ?
       '<form method="post" action="/redeem" class="offer"><h2>30 days of CISSP Standard</h2><p>No card required. No automatic renewal.</p><label>Coupon code <input name="code" autocomplete="off" value="FOUNDING100" required maxlength="32"></label><button>Redeem free access</button></form>' : "";
-    return page(await dashboard(db,learner,now,await planCard(db,learner.user_id,now),domainSummary)+offer+(standard && learner.until?'<p><a href="/app/practice/live">Standard practice</a> · <a href="/app/mock/live">Timed mock</a></p>':"")+'<p><a href="/devices">Manage study devices</a> · <a href="/privacy">Privacy and data</a></p>'+(measuring?'<p><a href="/feedback">Feedback and privacy</a></p>':"")+'<form method="post" action="/logout"><button>Sign out</button></form>');
+    return page(await dashboard(db,learner,now,(preview?await diagnosticCard(db,learner.user_id):"")+await planCard(db,learner.user_id,now),domainSummary)+offer+(standard && learner.until?'<p><a href="/app/practice/live">Standard practice</a> · <a href="/app/mock/live">Timed mock</a></p>':"")+'<p><a href="/devices">Manage study devices</a> · <a href="/privacy">Privacy and data</a></p>'+(measuring?'<p><a href="/feedback">Feedback and privacy</a></p>':"")+'<form method="post" action="/logout"><button>Sign out</button></form>');
   }
   if (path==="/redeem" && req.method==="POST") {
     const token=opaqueCookieToken(cookie,hostCookie);
