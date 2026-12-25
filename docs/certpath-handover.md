@@ -1,6 +1,20 @@
 # CertPath project handover
 
-Updated 24 December 2026 · CISSP only · Phase 11P.2 infrastructure deployed, staff access deferred, 11O blocked
+Updated 25 December 2026 · CISSP only · Phase 11P.2 infrastructure deployed, staff access deferred, 11O blocked
+
+## Phase 11P.3 · Staff setup plan for admin@certpath.uk
+
+The owner authorised planning only. Cloudflare routing inspection showed three active aliases (serve, privacy, support), no admin rule and a disabled catch-all. No email, grant or policy was changed.
+
+1. Confirm a separate owner-only inbox protected by MFA and documented recovery. Avoid forwarding to the same mailbox used by the learner and public support. An alias alone does not provide an independent recovery path. Confirm destination and obtain approval before sending verification or adding a rule. Test delivery with a non-sensitive message.
+2. Confirm the named operator and whether initial Global Admin authority is needed. Use an individual identity with a recorded owner, never shared credentials. Get explicit role approval. Keep the learner separate. Do not use the multi-user staging seed.
+3. Confirm beta database ID and recovery point. Use an audited bootstrap for the approved operator, then create the immutable CISSP root with the real creator and unique operation ID. Verify one record and retain the audit reference.
+4. Before enabling the Worker, configure separate secrets, the dedicated Access audience, approved IPs and a policy limited to the verified staff identity. Disable alternate ingress. Have the owner set credentials and enrol TOTP privately. Verify a fresh challenge, logout and session expiry. Check recovery through the separate operator process.
+5. Keep question writes disabled during negative tests. Verify a learner, an unassigned manager and an unauthenticated browser cannot reach the queue. Enable the quality feature only after approval, compare counts, review each item, then publish individually. On failure restore default deny, disable both flags and revoke affected sessions.
+
+## Phase 12A · Private diagnostic development
+
+The proposed diagnostic uses 24 separate original items, three per domain, with progress, resume and a suggested study task. No pass estimate. One saved V1 attempt per learner. No changes to the sample allowance, mock or paid access. The feature is off by default. Review the content, apply the separate beta migration 0009 after backup and test privately before setting BETA_DIAGNOSTIC to preview. Public registration stays closed. Browser acceptance and live migration are pending.
 
 ## Resume here
 
