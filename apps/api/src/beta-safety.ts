@@ -1,3 +1,4 @@
+import {canStartSample} from "./beta-membership.ts";
 import { studyDeviceCommand } from "@certpath/contracts";
 import { studyDevice } from "./security/study-lease.ts";
 import type { SecurityDatabase } from "./security/database.ts";
@@ -67,6 +68,12 @@ export async function manageDevices(db:SecurityDatabase,req:Request,userId:strin
     const form=new URLSearchParams(await req.text());
     const next=form.get("next");
     if(next==="diagnostic" && !diagnostic)return fail("Diagnostic unavailable.");
+    if((next==="practice" || next==="mock") && ["claim","transfer"].includes(form.get("action")??"")){
+      const saved=await db.prepare("SELECT count(*) n FROM beta_answers WHERE user_id=? AND mode=?")
+        .bind(userId,next).first<{n:number}>();
+      if(!saved || !await canStartSample(db,next,saved.n))
+        return fail('Next question under review. <a href="/account">Back to account</a>');
+    }
     form.delete("next");
     const command=studyDeviceCommand.safeParse(Object.fromEntries(form));
     if(!command.success || command.data.action==="renew")return fail("Invalid device change.");
