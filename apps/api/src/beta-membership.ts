@@ -86,7 +86,7 @@ export async function dashboard(db:SecurityDatabase,a:Access,now:number,plan="",
   if(past.results.length) html+="<h2>Recent Standard results</h2>"+past.results.map(r=>
     "<p>"+r.kind+" · "+r.correct_count+"/"+r.question_count+" · "+new Date(r.completed_at).toUTCString()+"</p>").join("");
   html+='<h2 id="account">My account</h2>';
-  if(!a.until) html+='<details><summary>Explore Standard</summary><p><strong>Free</strong> · Practice and one introductory mock.</p><p>Standard adds the full practice bank and timed mocks. Paid upgrades are closed during beta. Your free progress stays on this account.</p><p><strong>Premium</strong> · Adaptive exam simulation is planned. Unavailable during beta.</p></details>';
+  if(!a.until) html+='<details id="standard"><summary>Explore Standard</summary><p><strong>Free</strong> · Practice and one introductory mock.</p><p>Standard adds the full practice bank and timed mocks. Paid upgrades are closed during beta. Your free progress stays on this account.</p><p><strong>Premium</strong> · Adaptive exam simulation is planned. Unavailable during beta.</p></details>';
   return html;
 }
 
