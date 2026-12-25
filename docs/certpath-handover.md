@@ -33,6 +33,10 @@ Branch feature/12c-confidence builds on #285. This is development work only. App
 - Export includes confidence and bookmark state. Existing approved erasure removes the answer row. Test this alongside migration, device transfer, logout and return on the private beta before release.
 - Phase 12D adds scheduling on its own branch. Phase 11P.3 still requires separate approval before live actions.
 
+## Phase 12J · Pilot review
+
+[Read the readiness decision](phase-12j-readiness.md). Hold public intake. Branch feature/12j-pilot-readiness follows #292 and fixes keyboard focus in the public sample. No deployment or live configuration change. The next dependency is 11P.3 staff authorisation and moderated question publication, then completion of 11O in private. Do not treat development checks as launch approval.
+
 ## Phase 12I · Public CISSP walkthrough
 
 Development branch feature/12i-public-walkthrough on #291. The public site reuses the three illustrative samples. An example dashboard switches to visitor results after the first check, with explanations, review guidance and reset. Answers stay in component memory. No-JavaScript visitors can read all three examples and reasoning. The site shows the planned joining steps, support and privacy contacts and Free, Standard and Premium comparison. Premium is a public preview label only. No entitlement rename.
@@ -80,7 +84,7 @@ Development branch feature/12d-smart-revision builds on #286. Apply beta 0011_sm
 
 Read this file, AGENTS.md, docs/product-design.md, docs/build-plan.md, docs/beta-quality.md and docs/phase-11k-readiness.md. Compare with current main and live settings before acting. Update this handover with each milestone, including evidence, remaining risks and the next step.
 
-**First task** — respect the owner’s deferral of privileged account creation. Resume provisioning only when the owner supplies a dedicated staff identity and approves the grant. Both live study modes stopped at the first question. Resolve the content issue before completing 11O and moving to 12A. The owner approved recording practice answers and using the sole introductory mock attempt on the private test account. No public launch, payment activation or blanket content approval was requested.
+**First task** — respect the owner’s deferral of privileged account creation. Resume provisioning only when the owner supplies a dedicated staff identity and approves the grant. Both live study modes stopped at the first question. Resolve the content issue before completing 11O. The 12A–12J branches are development work only. The owner approved recording practice answers and using the sole introductory mock attempt on the private test account. No public launch, payment activation or blanket content approval was requested.
 
 ## Phase 11P.2 deployed state
 
