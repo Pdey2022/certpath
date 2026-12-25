@@ -321,6 +321,7 @@ async function handle(req: Request, env: BetaEnv, send: typeof fetch) {
       if(assessment){
         if(!await saveDiagnostic(active,learner.user_id,digest,form,Date.now()))
           return reply(409,'Answer not saved. <a href="/sample/diagnostic">Resume diagnostic</a>');
+        if(measuring)await record(db,digest,"study",Date.now()).catch(()=>{});
         return reply(303,"",new Headers({Location:path}));
       }
       if(path==="/sample/report"){
@@ -330,6 +331,7 @@ async function handle(req: Request, env: BetaEnv, send: typeof fetch) {
       if(path==="/sample/revision" && form.has("attempt")){
         if(!await retry(active,digest,learner.user_id,form,Date.now()))
           return reply(409,'Review unavailable or already saved. <a href="/sample/revision">Refresh my queue</a>');
+        if(measuring)await record(db,digest,"study",Date.now()).catch(()=>{});
         const key=form.get("mode")+"-"+form.get("position");
         return reply(303,"",new Headers({Location:"/sample/revision?review="+key+"#"+key}));
       }
@@ -355,7 +357,7 @@ async function handle(req: Request, env: BetaEnv, send: typeof fetch) {
     }
     const baseline=preview?await diagnosticAnswers(db,learner.user_id):[];
     const offer=standard && env.BETA_REDEMPTION==="open" && !learner.claimed && !learner.until && await intake(db) ?
-      '<form method="post" action="/redeem" id="coupon" class="offer"><h2>30 days of CISSP Standard</h2><p>No card required. No automatic renewal.</p><label>Coupon code <input name="code" autocomplete="off" value="FOUNDING100" required maxlength="32"></label><button>Redeem free access</button></form>' : "";
+      '<form method="post" action="/redeem" id="coupon" class="offer"><h2>30 days of CISSP Standard</h2><p>No card required. No automatic renewal.</p><label>Coupon code <input name="code" autocomplete="off" value="FOUNDING100" required maxlength="32"></label><button>Redeem free access</button></form>'+ (measuring?'<p><a href="/feedback">Passing for now? Share why (optional)</a></p>':'') : "";
     return page(await dashboard(db,learner,now,(preview?diagnosticCard(baseline.length):"")+await planCard(db,learner.user_id,now),rows=>domainSummary(rows,baseline,!learner.until),!!offer)+offer+(standard && learner.until?'<p><a href="/app/practice/live">Standard practice</a> · <a href="/app/mock/live">Timed mock</a></p>':"")+'<p><a href="/devices">Manage study devices</a> · <a href="/privacy">Privacy and data</a></p>'+(measuring?'<p><a href="/feedback">Feedback and privacy</a></p>':"")+'<form method="post" action="/logout"><button>Sign out</button></form>');
   }
   if (path==="/redeem" && req.method==="POST") {
