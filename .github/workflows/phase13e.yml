@@ -1,0 +1,71 @@
+name: Phase 13E protected staff release
+on:
+  push:
+    branches: [release/13e-staff-only]
+permissions:
+  contents: read
+jobs:
+  staff:
+    if: github.event.before == 'fe1bf32072a728fbdf669e492c4a8d4a5d4cd2a0' && github.run_attempt == 1
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: fe1bf32072a728fbdf669e492c4a8d4a5d4cd2a0
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci --include=optional
+      - name: Build staff-only artefact
+        env:
+          VITE_CERTPATH_STAFF_BETA: "true"
+        run: npm run build --workspace @certpath/web
+      - name: Check staff settings, deploy only staff and verify
+        working-directory: apps/web
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          set -euo pipefail
+          test "$CLOUDFLARE_ACCOUNT_ID" = ef67137c4d1556f7f51f1cb3f1f420f3
+          node --input-type=module <<'JS'
+          import assert from 'node:assert/strict';
+          import fs from 'node:fs';
+          import {execFileSync} from 'node:child_process';
+          const path='build/server/wrangler.json';
+          const c=JSON.parse(fs.readFileSync(path));
+          assert.equal(c.name,'certpath-staff-beta');
+          assert.equal(c.workers_dev,false);
+          assert.equal(c.preview_urls,false);
+          assert(!c.routes?.length && !c.route && !c.triggers?.crons?.length && !c.migrations?.length);
+          assert.equal(c.assets.run_worker_first,true);
+          const id='148791e9-2932-4dad-80c9-1f895fda715b';
+          assert.equal(c.d1_databases.length,1);
+          assert.equal(c.d1_databases[0].binding,'DB');
+          assert.equal(c.d1_databases[0].database_id,id);
+          Object.assign(c.vars,{STAFF_BETA_ENABLED:'true',BETA_QUALITY_ADMIN:'true'});
+          assert.deepEqual(c.vars,{STAFF_BETA_ENABLED:'true',BETA_QUALITY_ADMIN:'true',INDEXING_ENABLED:'false',PUBLIC_SITE_ORIGIN:'https://staff-beta.certpath.uk',STAFF_MFA_MAX_AGE_MS:'900000',STAFF_MFA_ALLOWED_METHODS:'totp'});
+          async function get(suffix){
+            const r=await fetch('https://api.cloudflare.com/client/v4/accounts/'+process.env.CLOUDFLARE_ACCOUNT_ID+'/workers/scripts/'+c.name+'/'+suffix,{headers:{Authorization:'Bearer '+process.env.CLOUDFLARE_API_TOKEN}});
+            assert(r.ok,suffix+' HTTP '+r.status);
+            return (await r.json()).result;
+          }
+          async function check(){
+            const b=(await get('settings')).bindings;
+            for(const name of ['STAFF_ACCESS_AUD','ADMIN_TESTER_IPS','STAFF_MFA_SEAL_KEY','STAFF_RATE_LIMIT_HMAC_SECRET','CSRF_HMAC_SECRET'])
+              assert(b.some(x=>x.name===name && x.type==='secret_text'),'Missing protected binding '+name);
+            for(const [name,value] of Object.entries(c.vars))
+              assert(b.some(x=>x.name===name && x.text===value),'Unexpected setting '+name);
+            assert(b.some(x=>x.name==='DB' && x.type==='d1' && x.id===id),'Unexpected database');
+            const d=(await get('deployments')).deployments.sort((a,b)=>Date.parse(b.created_on)-Date.parse(a.created_on))[0];
+            assert.equal(d.versions.length,1);
+            console.log('Staff version',d.versions[0].version_id);
+            return d.versions[0].version_id;
+          }
+          const old=await check();
+          fs.writeFileSync(path,JSON.stringify(c));
+          execFileSync(process.execPath,['../../node_modules/wrangler/bin/wrangler.js','deploy','--config',path,'--keep-vars'],{stdio:'inherit'});
+          assert.notEqual(await check(),old);
+          JS
