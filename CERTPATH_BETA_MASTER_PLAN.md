@@ -31,6 +31,7 @@ Audit at [13F](https://github.com/Pdey2022/certpath/commit/8b36aaae61400e703265b
 | 13H | [Blind worksheet](docs/13h-blind.md) prepared · 0/35 signed off | Independent reviewer records key, nearest alternative, domain, rationale, source and exact revision per item. Separate permission for live draft saves. |
 | 13H.1 | [Staging bank audit](docs/phase-13h1-bank-validation.md) | 463 numbered keys verified, owner rights confirmed, 115 priority checks. Hold transfer. |
 | 13H.2 | Offline workbook prepared | 115 draft revisions, 0 accepted. Confirm subject accuracy and taxonomy before transfer. |
+| 13H.3 | [Pilot editor integration](https://github.com/Pdey2022/certpath/pull/305) · disabled | Prepare beta exam version and taxonomy before staff activation. No live writes. |
 | 13I | Held | Explicit publication approval, then verify 25 practice and 10 mock published privately. Complete [11O](docs/certpath-handover.md) with test account. |
 | 14A–D | Candidate | Reconcile schema, release enhanced learner privately, test mobile, account lifecycle and all learning journeys above. |
 | 15A–D | Partial | Integrate staff modules by minimum permissions. Verify learner support, coupon lifecycle, reporting and audit. |
@@ -87,3 +88,15 @@ The private CertPath-13H2-Review.xlsx covers the 115 priority items identified i
 | Total | 463 | 463 | 200 | 263 |
 
 This is an allocation scenario, not a release decision. The 348 other rows retain original tags and need review. Reserve separate items across forms, verify semantic overlap and assess difficulty before scheduling. At least 137 more distinct items are still needed for 400 separate practice questions plus these 200 mock slots. Keep all question text out of Git. No database changes.
+
+## 13H.3 · Reuse decision
+
+Before implementing a feature, check the pilot UI, API, permissions, schema and tests. Record whether to reuse, adapt, enhance or build new. For Standard authoring reuse QuestionBank, AdminQuestionEditor and protectedContentApi. The existing Free quality queue remains separate.
+
+Read-only beta D1 check on 26 December found one CISSP certification, no exam versions, domains, topics or Standard questions, 35 free revisions and all eight checked revision, option, seal, event, publication and import tables. The isolated 38-migration baseline passed integrity and foreign key checks. This does not prove that live schema details or browser flows match.
+
+STAFF_BETA_EDITOR is absent by default. When explicitly enabled on the protected staff Worker it permits catalogue and bank reads, draft creation and revision, submission and review. Existing role, Access, origin, IP and MFA checks remain. The capabilities response advertises the switch to the staff navigation. Standard bulk transfer, publication, retirement and catalogue writes remain blocked at the Worker. Sign-in still lands on free quality. Disable the switch to restore the quality-only path.
+
+Private CertPath-13H3-Offline-Drafts.zip holds 115 pending proposals in twelve batches, checksums and 114 distinct domain/topic suggestions. All scope identifiers are placeholders. Reconcile these suggestions to a controlled taxonomy rather than creating 114 topics automatically. The provisional Foundation, Applied and Analysis labels map to easy, medium and hard for rehearsal only. Never upload the placeholder files. Confirm editorial decisions and rebuild accepted rows after checking existing keys. Use the existing revision workflow for collisions. Import of new keys needs a separately authorised path.
+
+Next rehearse a single version, eight domains and reviewed topic mappings using synthetic data. Test disabled and enabled navigation, editor access after MFA, empty bank, draft save, stale write, scoped review, blocked publication and audit trail before requesting live changes. No staff release or content migration in this step.
