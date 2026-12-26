@@ -1,3 +1,4 @@
+import {afterAuthentication} from "../app/lib/staff-return";
 import test from "node:test";
 import assert from "node:assert/strict";
 import {generateKeyPair,SignJWT} from "jose";
@@ -15,6 +16,9 @@ test("staff beta requires a dedicated signed Access token, IP, origin and restri
   const valid=await sign();
   const req=(path:string,method="GET",token=valid,source=origin)=>new Request(new URL(path,origin),{method,
     headers:{"CF-Connecting-IP":"192.0.2.1","Cf-Access-Jwt-Assertion":token,Origin:source}});
+  assert.ok(await allowStaff(req("/admin/question-editor"),env,resolve));
+  assert.equal(await allowStaff(req("/admin/question-editor","POST"),env,resolve),false);
+  assert.equal(await allowStaff(req("/api/admin/question-editor"),env,resolve),false);
   for(const path of ["/admin/quality","/admin/sign-in","/api/admin/quality","/assets/entry.js"])
     assert.ok(await allowStaff(req(path),env,resolve));
   assert.ok(await allowStaff(req("/api/admin/quality","POST"),env,resolve));
@@ -26,4 +30,15 @@ test("staff beta requires a dedicated signed Access token, IP, origin and restri
   for(const token of ["",await sign({aud:"other"}),await sign({exp:1}),await sign({type:"org"})])
     assert.equal(await allowStaff(req("/admin/quality","GET",token),env,resolve),false);
   assert.equal(await allowStaff(req("/api/admin/quality","POST",valid,"https://example.invalid"),env,resolve),false);
+});
+
+test("beta login keeps MFA and sends the owner only to quality",()=>{
+  for(const search of ["","?returnTo=/admin/customers","?returnTo=https://example.org","?returnTo=/admin/question-editor"]){
+    for(const end of ["/admin","/admin/question-editor"])
+      assert.equal(afterAuthentication(end,search,true),"/admin/quality");
+    for(const step of ["/admin/mfa/enrol","/admin/mfa/verify"])
+      assert.equal(afterAuthentication(step,search,true),step+"?returnTo=%2Fadmin%2Fquality");
+  }
+  assert.equal(afterAuthentication("/admin/question-editor","",false),"/admin/question-editor");
+  assert.equal(afterAuthentication("/admin","?returnTo=/admin/customers",false),"/admin/customers");
 });
