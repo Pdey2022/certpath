@@ -26,7 +26,7 @@ Audit at [13F](https://github.com/Pdey2022/certpath/commit/8b36aaae61400e703265b
 | Phase | Status | Evidence to close |
 |---|---|---|
 | 13F.1 | Recorded | This inventory and decisions log |
-| 13G | Next | Five wording corrections, stronger alternatives, eight primary mock domains and isolated regression suite |
+| 13G | Candidate [#300](https://github.com/Pdey2022/certpath/pull/300) | Five wording corrections, stronger alternatives, eight primary mock domains and isolated regression suite |
 | 13H | Held | Independent reviewer records key, nearest alternative, domain, rationale, source and exact revision per item. Separate permission for live draft saves. |
 | 13I | Held | Explicit publication approval, then verify 25 practice and 10 mock published privately. Complete [11O](docs/certpath-handover.md) with test account. |
 | 14A–D | Candidate | Reconcile schema, release enhanced learner privately, test mobile, account lifecycle and all learning journeys above. |
@@ -39,7 +39,7 @@ Audit at [13F](https://github.com/Pdey2022/certpath/commit/8b36aaae61400e703265b
 
 ## Deployment and recovery
 
-Check the remote ledger and integrity before deployment. Candidate additions in db/beta are 0009_diagnostic.sql (beta_diagnostic), 0010_confidence.sql (confidence and bookmarked on beta_answers) and 0011_smart_revision.sql (beta_reviews). Live application unknown. Rehearse in order on a recovered private copy with synthetic records, verify historical defaults, foreign keys, deletion and old Worker compatibility. Separate beta D1 from staging. Preserve bindings, authentication and feature flags. Record previous versions, obtain recovery point and rehearse restore. On failure pause intake and redemption, preserve writes, roll back compatible code and reconcile before any data recovery.
+Check the remote ledger and integrity before deployment. Candidate additions in db/beta are 0009_diagnostic.sql (beta_diagnostic), 0010_confidence.sql (confidence and bookmarked on beta_answers) and 0011_smart_revision.sql (beta_reviews). Application of these migrations to live D1 is unverified. Rehearse in order on a recovered private copy with synthetic records, verify historical defaults, foreign keys, deletion and old Worker compatibility. Separate beta D1 from staging. Preserve bindings, authentication and feature flags. Record previous versions, obtain recovery point and rehearse restore. On failure pause intake and redemption, preserve writes, roll back compatible code and reconcile before any data recovery.
 
 ## Decisions for owner
 
@@ -47,3 +47,15 @@ Check the remote ledger and integrity before deployment. Candidate additions in 
 - Decide between free-only intake and a founding offer after proving entitlement and capacity. Reconcile existing 25-place copy with proposed 100 total. No active public code yet.
 - Proposed public targets are 50 practice, 24 diagnostic, 25 introductory mock, 400 Standard practice and two full mocks. Count only reviewed, distinct items. A smaller free-only cohort can test usability with explicit limits. No exam pass prediction.
 - Track activation, diagnostic completion, next-day and day-seven return, reports and upgrades with eligible denominators. Exclude tests and staff. Review small cohorts qualitatively.
+
+## 13G editorial delta
+
+Supersedes the affected rows of the [13F review](docs/phase-13f-cissp-review.md). P02 clarifies delegated risk authority, P08 limits devices to possession, P17 separates future drift from historical evidence, M01 uses a census, M08 requires explicit renewal. P20 and P21 use more plausible alternatives. Recheck the exact changed content before any editorial decision.
+
+| Replaced mock | Primary objective | Review challenge |
+|---|---|---|
+| M03 | D2 · Media sanitisation | Can custody records or logical deletion alone establish safe reuse? |
+| M05 | D3 · Fail-secure design | Does any alternative establish a current grant when the policy engine fails? |
+| M07 | D4 · Network filtering | Can source port or ACK alone prove an established connection? |
+
+Mock positions 1–10 map to D6, D1, D2, D5, D3, D7, D4, D1, D8, D6. This is an editorial classification. Keyword regression checks cannot establish subject accuracy. Ten questions cannot estimate domain mastery. Historical V1 stays intact. Deploy matching learner coaching before making changed topics available, or the old learner could display an unrelated reflection. Recheck exact-stem prompt matching after any staff edit.
