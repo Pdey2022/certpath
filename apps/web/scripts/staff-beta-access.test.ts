@@ -2,7 +2,7 @@ import {afterAuthentication} from "../app/lib/staff-return";
 import test from "node:test";
 import assert from "node:assert/strict";
 import {generateKeyPair,SignJWT} from "jose";
-import {allowStaff} from "../workers/staff-beta-access";
+import {allowStaff,editorEnabled} from "../workers/staff-beta-access";
 
 test("staff beta requires a dedicated signed Access token, IP, origin and restricted routes",async()=>{
   const {privateKey,publicKey}=await generateKeyPair("RS256");
@@ -17,6 +17,32 @@ test("staff beta requires a dedicated signed Access token, IP, origin and restri
   const req=(path:string,method="GET",token=valid,source=origin)=>new Request(new URL(path,origin),{method,
     headers:{"CF-Connecting-IP":"192.0.2.1","Cf-Access-Jwt-Assertion":token,Origin:source}});
   assert.ok(await allowStaff(req("/admin/question-editor"),env,resolve));
+  const enabled={...env,STAFF_BETA_EDITOR:"true"};
+  assert.equal(editorEnabled(env),false);
+  assert.equal(editorEnabled(enabled),true);
+  const content="/api/admin/content",certs=content+"/certifications";
+  const versions=certs+"/cissp/exam-versions",exam=versions+"/v-1",questions=exam+"/questions";
+  const item=questions+"/item_4",history=item+"/revisions",revision=history+"/rev-1";
+  for(const path of [content+"/bank?limit=25",content+"/csrf",certs,versions,exam+"/domains",
+    exam+"/domains/risk/topics",questions,history,revision,item+"/publication"]){
+    assert.equal(await allowStaff(req(path),env,resolve),false,path);
+    assert.ok(await allowStaff(req(path),enabled,resolve),path);
+  }
+  for(const path of [questions,history,revision+"/submit",revision+"/review"]){
+    assert.equal(await allowStaff(req(path,"POST"),env,resolve),false,path);
+    assert.ok(await allowStaff(req(path,"POST"),enabled,resolve),path);
+    assert.equal(await allowStaff(req(path,"POST",valid,"https://example.invalid"),enabled,resolve),false);
+    assert.equal(await allowStaff(req(path,"POST",""),enabled,resolve),false);
+    assert.equal(await allowStaff(req(path,"POST"),{...enabled,STAFF_MFA_MAX_AGE_MS:"0"},resolve),false);
+    assert.equal(await allowStaff(req(path,"POST"),{...enabled,ADMIN_TESTER_IPS:""},resolve),false);
+  }
+  for(const path of [item+"/publish",item+"/retire",exam+"/export",exam+"/import-previews",
+    certs+"/cissp/import-previews/test/confirm",exam+"/blueprint",content+"/exam-management",
+    revision+"/approve",content+"/bank/",history+"/a%2Fb","/api/admin/staff"]){
+    for(const method of ["GET","POST"])assert.equal(await allowStaff(req(path,method),enabled,resolve),false,path);
+  }
+  for(const path of [certs,versions,exam+"/domains",exam+"/domains/risk/topics",content+"/bank"])
+    assert.equal(await allowStaff(req(path,"POST"),enabled,resolve),false,path);
   assert.equal(await allowStaff(req("/admin/question-editor","POST"),env,resolve),false);
   assert.equal(await allowStaff(req("/api/admin/question-editor"),env,resolve),false);
   for(const path of ["/admin/quality","/admin/sign-in","/api/admin/quality","/assets/entry.js"])
