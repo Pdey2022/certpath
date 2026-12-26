@@ -2,6 +2,10 @@
 
 Updated 25 December 2026 · CISSP only · Phase 11P.2 infrastructure deployed, beta admin provisioned, staff sign-in enabled, enrolment pending, 11O blocked
 
+## 26 December · Pre-enrolment credential rotation
+
+Owner completed replacement setup. Beta D1 confirmed the replacement password verifier, one revoked ticket, one unused replacement expiring 27 December 2026 at 14:26:39 UTC, unchanged active Global Admin and separate learner. This supersedes the original deadline. Authenticator enrolment still pending.
+
 ## Phase 13B · Staff sign-in enabled on 26 December 2026
 
 Cloudflare confirmed one exact owner email allow rule on the beta staff application, a 15-minute application session, five encrypted Worker settings, STAFF_BETA_ENABLED true and BETA_QUALITY_ADMIN false. The approved IPv6 matched the staff host trace. TOTP freshness is 900 seconds. Unauthenticated sign-in redirected to the dedicated Access challenge. No learner or publication flag changes.
