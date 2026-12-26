@@ -1,6 +1,12 @@
 # CertPath project handover
 
-Updated 25 December 2026 · CISSP only · Phase 11P.2 infrastructure deployed, beta admin provisioned, staff sign-in pending, 11O blocked
+Updated 25 December 2026 · CISSP only · Phase 11P.2 infrastructure deployed, beta admin provisioned, staff sign-in enabled, enrolment pending, 11O blocked
+
+## Phase 13B · Staff sign-in enabled on 26 December 2026
+
+Cloudflare confirmed one exact owner email allow rule on the beta staff application, a 15-minute application session, five encrypted Worker settings, STAFF_BETA_ENABLED true and BETA_QUALITY_ADMIN false. The approved IPv6 matched the staff host trace. TOTP freshness is 900 seconds. Unauthenticated sign-in redirected to the dedicated Access challenge. No learner or publication flag changes.
+
+Next verify email PIN delivery, password and private TOTP enrolment before the ticket deadline, recovery code storage, fresh sign-in and logout. A changed IP requires an approved allowlist update. Preserve the MFA seal key. Do not redeploy disabled defaults accidentally. The quality feature remains off.
 
 ## Phase 13A · 26 December 2026 · Database provisioning verified
 
