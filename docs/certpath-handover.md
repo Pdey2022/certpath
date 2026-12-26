@@ -2,6 +2,10 @@
 
 Updated 26 December 2026 · CISSP only · Phase 11P.2 infrastructure deployed, beta admin provisioned, staff MFA verified, protected quality queue enabled, all items draft, 11O blocked
 
+## Phase 13E · Verified staff release · 26 December
+
+CI 51963829604 passed for fe1bf32072a728fbdf669e492c4a8d4a5d4cd2a0. Staff-only run 51964399687 verified bindings before and after deployment. Live version 273f2254-518f-4d6e-8f97-9e3a7bc7f236, previous 79d26949-2491-4636-b35f-27ac7a9d5212. After authentication, all 35 V1 drafts offered Compare proposed revision. Practice 1 displayed the revised warehouse scenario, four options, key and explanation. Zero published, zero pending reports. No live saves or review actions. Next conduct independent editorial review before requesting draft writes. No learner rollout or public registration changes.
+
 ## Phase 13E · Staff integration · 26 December
 
 This branch consolidates the development stack through #296 for verification. Keep main unchanged to avoid unrelated deployments. The owner approved only a tested staff Worker release preserving existing protections. The new SQLite rehearsal exercises 25 practice and 10 mock revisions, stale review rejection, review before publication, shuffled choices, scoring and feedback timing. All writes in this rehearsal are disposable. Check CI and deployment records before assuming live parity. Inspect the protected queue read-only after release. Human review, live revision writes, publication and opening registration remain separate decisions.
