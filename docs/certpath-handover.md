@@ -2,6 +2,10 @@
 
 Updated 26 December 2026 · CISSP only · Phase 11P.2 infrastructure deployed, beta admin provisioned, staff MFA verified, protected quality queue enabled, all items draft, 11O blocked
 
+## 13H.3 · Standard editor integration
+
+[PR #305](https://github.com/Pdey2022/certpath/pull/305) adapts the pilot editor behind an off-by-default switch. Beta has no exam version or taxonomy yet. See [master plan](../CERTPATH_BETA_MASTER_PLAN.md) before provisioning anything. Twelve offline batches are placeholders only. No deployment, approval or question writes.
+
 ## 13H.2 · Offline editorial proposals
 
 See the [master plan](../CERTPATH_BETA_MASTER_PLAN.md) and private CertPath-13H2-Review.xlsx. Start on Blind, then compare the Key and Feedback tabs. Reviewers must record decisions, source references and topic mapping before considering any import. No live changes. The separate free bank still awaits review.

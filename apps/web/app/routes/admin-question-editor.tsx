@@ -122,8 +122,11 @@ export function meta(_: Route.MetaArgs) {
   ];
 }
 
+const staffBeta = import.meta.env?.VITE_CERTPATH_STAFF_BETA === "true";
+
 export default function BankRoute() {
   return <Operations>
+    {staffBeta && <p role="note">Standard bank · Drafts and editorial review only. Approval does not publish a question. Use Question quality for free samples.</p>}
     <QuestionBank editor={(initial,csv,preset,onDirty)=><AdminQuestionEditor onDirty={onDirty} initial={initial} csv={csv} preset={preset} />} />
   </Operations>;
 }
@@ -1425,7 +1428,7 @@ export function AdminQuestionEditor({initial, csv=false,preset,onDirty}: {onDirt
               </>}
             </section>}
 
-            {csv && certifications.items.length > 0 && (
+            {!staffBeta && csv && certifications.items.length > 0 && (
               <ProtectedCsvTools onDirty={onDirty}
                 certificationId={certificationId}
                 certificationName={
@@ -1610,7 +1613,7 @@ export function AdminQuestionEditor({initial, csv=false,preset,onDirty}: {onDirt
                         </div>
                       </form>
                     )}
-                    {selectedRevision.workflowState === "approved" &&
+                    {!staffBeta && selectedRevision.workflowState === "approved" &&
                       publication !== undefined &&
                       publication?.state !== "retired" &&
                       publication?.revisionId !== selectedRevision.revisionId && (
@@ -1625,7 +1628,7 @@ export function AdminQuestionEditor({initial, csv=false,preset,onDirty}: {onDirt
                             : "Publish approved revision"}
                         </button>
                       )}
-                    {publication?.state === "published" && (
+                    {!staffBeta && publication?.state === "published" && (
                       <button
                         className="button-secondary"
                         type="button"

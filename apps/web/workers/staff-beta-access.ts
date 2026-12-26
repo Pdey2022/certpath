@@ -14,11 +14,28 @@ const writes=new Set([
 ]);
 export type StaffSettings={
   STAFF_BETA_ENABLED?:string;
+  STAFF_BETA_EDITOR?:string;
   STAFF_ACCESS_AUD?:string;
   ADMIN_TESTER_IPS?:string;
   STAFF_MFA_ALLOWED_METHODS?:string;
   STAFF_MFA_MAX_AGE_MS?:string;
 };
+// The Standard bank is independent of the Free quality queue. Keep publication,
+// bulk transfer, taxonomy mutation and commercial endpoints outside this gate.
+const scope="/api/admin/content/certifications";
+const id="[a-zA-Z0-9:_-]{1,128}";
+const versions=scope+"/"+id+"/exam-versions";
+const exam=versions+"/"+id;
+const questions=exam+"/questions";
+const question=questions+"/"+id;
+const revisions=question+"/revisions";
+const editorReads=new RegExp("^("+[scope,versions,exam+"/domains",exam+"/domains/"+id+"/topics",
+  questions,question+"/publication",revisions,revisions+"/"+id].join("|")+")$");
+const editorWrites=new RegExp("^("+[questions,revisions,revisions+"/"+id+"/(submit|review)"].join("|")+")$");
+
+export function editorEnabled(env:StaffSettings){
+  return env.STAFF_BETA_ENABLED==="true" && env.STAFF_BETA_EDITOR==="true";
+}
 export async function allowStaff(req:Request,env:StaffSettings,resolve:JWTVerifyGetKey=keys){
   const url=new URL(req.url), audience=env.STAFF_ACCESS_AUD;
   if(url.origin!==origin || env.STAFF_BETA_ENABLED!=="true" ||
@@ -29,8 +46,10 @@ export async function allowStaff(req:Request,env:StaffSettings,resolve:JWTVerify
   if(!ip || !env.ADMIN_TESTER_IPS?.split(",").some(entry=>entry.trim()===ip))return false;
   const asset=/^\/assets\/[a-zA-Z0-9_.\/-]+$/.test(url.pathname);
   if(req.method==="GET"){
-    if(!reads.has(url.pathname) && !asset)return false;
-  }else if(req.method!=="POST" || !writes.has(url.pathname) || req.headers.get("Origin")!==origin)return false;
+    const editor=editorEnabled(env) && (url.pathname==="/api/admin/content/bank" ||
+      url.pathname==="/api/admin/content/csrf" || editorReads.test(url.pathname));
+    if(!reads.has(url.pathname) && !asset && !editor)return false;
+  }else if(req.method!=="POST" || !(writes.has(url.pathname) || (editorEnabled(env) && editorWrites.test(url.pathname))) || req.headers.get("Origin")!==origin)return false;
   const token=req.headers.get("Cf-Access-Jwt-Assertion");
   if(!token)return false;
   try{

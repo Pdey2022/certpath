@@ -62,7 +62,7 @@ const label = (s: string) => s.replaceAll("_", " ");
 type Staff = ReturnType<typeof adminCapabilitiesResponseSchema.parse>;
 type History = ReturnType<typeof learnerSupportHistoryResponseSchema.parse>;
 
-async function request(path: string, body?: object) {
+async function request(path: string, body?: object, onHeaders?: (headers: Headers) => void) {
   const headers = new Headers({ Accept: "application/json" });
   if (body) {
     const csrf = csrfResponseSchema.parse(await request("/csrf"));
@@ -78,6 +78,7 @@ async function request(path: string, body?: object) {
   });
   if (!response.ok || response.redirected)
     throw new Error(String(response.status));
+  onHeaders?.(response.headers);
   return (await response.json()) as unknown;
 }
 function failure(error: unknown) {
@@ -504,13 +505,16 @@ export default function Operations({ children }: { children?: React.ReactNode } 
       setCompact(localStorage.getItem("certpath.staff.compact") === "true");
     } catch {}
   }, []);
+  const [editorEnabled,setEditorEnabled]=useState(false);
   const [staff, setStaff] = useState<Staff>();
   const [problem, setProblem] = useState("");
   const [order, setOrder] = useState("");
   const [version, setVersion] = useState(0);
   useEffect(() => {
     let current = true;
-    request("/capabilities")
+    request("/capabilities", undefined, headers=>{
+      if(current)setEditorEnabled(headers.get("X-CertPath-Staff-Editor")==="enabled");
+    })
       .then((x) => {
         if (current) setStaff(adminCapabilitiesResponseSchema.parse(x));
       })
@@ -526,7 +530,7 @@ export default function Operations({ children }: { children?: React.ReactNode } 
     staff.capabilities.includes("commerce.read");
   const links = staff
     ? import.meta.env?.VITE_CERTPATH_STAFF_BETA === "true"
-      ? sections.filter(x=>x.label==="Question quality")
+      ? sections.filter(x=>x.label==="Question quality" || (editorEnabled && x.label==="Question bank"))
       : sections.filter(
         (x) => ["Privacy requests","Beta safety"].includes(x.label) ? staff.role==="global_admin" && staff.capabilities.includes("security.manage") : x.label === "Beta insights" ? staff.role==="global_admin" && staff.capabilities.includes("audit.read") : x.label === "Staff" ? commercial && staff.capabilities.includes("staff.manage") : x.label === "Exam management" ? staff.role === "global_admin" : commercial || ["Question quality", "Students", "Question bank", "Learning"].includes(x.label),
       )
