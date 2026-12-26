@@ -30,6 +30,7 @@ Audit at [13F](https://github.com/Pdey2022/certpath/commit/8b36aaae61400e703265b
 | 13G.1 | [Audit recorded](docs/phase-13g1-consolidation.md) | Reuse Standard engine. See 13H.1 for verified counts and owner declaration. |
 | 13H | [Blind worksheet](docs/13h-blind.md) prepared · 0/35 signed off | Independent reviewer records key, nearest alternative, domain, rationale, source and exact revision per item. Separate permission for live draft saves. |
 | 13H.1 | [Staging bank audit](docs/phase-13h1-bank-validation.md) | 463 numbered keys verified, owner rights confirmed, 115 priority checks. Hold transfer. |
+| 13H.2 | Offline workbook prepared | 115 draft revisions, 0 accepted. Confirm subject accuracy and taxonomy before transfer. |
 | 13I | Held | Explicit publication approval, then verify 25 practice and 10 mock published privately. Complete [11O](docs/certpath-handover.md) with test account. |
 | 14A–D | Candidate | Reconcile schema, release enhanced learner privately, test mobile, account lifecycle and all learning journeys above. |
 | 15A–D | Partial | Integrate staff modules by minimum permissions. Verify learner support, coupon lifecycle, reporting and audit. |
@@ -68,3 +69,21 @@ Mock positions 1–10 map to D6, D1, D2, D5, D3, D7, D4, D1, D8, D6. This is an 
 2. With separate release approval, deploy the tested staff preview only. Preserve Access, IP, TOTP, secret bindings and beta database. Compare all proposal texts with the signed version. Stop on an unexpected live revision. The 13E preview is stale.
 3. With explicit authorisation for draft writes, save only approved candidates. Confirm draft state, author, audit and revision linkage. Do not mark reviewed or publish automatically. A mistaken draft needs a new corrective revision, not deletion of history.
 4. Rehearse matching learner code against the restored beta schema, including prior answers and new coaching for P17, M03, M05, M07 and M08. Old learner prompts are incompatible with replacement topics. Verify free allowances, separate Standard access, session release and rollback. Obtain publication approval separately.
+
+## 13H.2 · Proposed Standard coverage
+
+The private CertPath-13H2-Review.xlsx covers the 115 priority items identified in the [bank audit](docs/phase-13h1-bank-validation.md). Preserve originals. All 115 source key positions are retained, but option meanings may change. The workbook contains 183 changed option texts, 460 new explanations and 65 proposed primary domain changes. Topic names are descriptive proposals, not mapped import identifiers. Cognitive demand is estimated at 19 foundation, 76 applied and 20 analysis questions. Do not use these labels as measured difficulty.
+
+| Domain | Source | Proposed | Two 100-item forms | Remaining |
+|---|---:|---:|---:|---:|
+| D1 | 209 | 167 | 32 | 135 |
+| D2 | 52 | 47 | 20 | 27 |
+| D3 | 22 | 30 | 26 | 4 |
+| D4 | 64 | 72 | 26 | 46 |
+| D5 | 30 | 37 | 26 | 11 |
+| D6 | 32 | 35 | 24 | 11 |
+| D7 | 16 | 32 | 26 | 6 |
+| D8 | 38 | 43 | 20 | 23 |
+| Total | 463 | 463 | 200 | 263 |
+
+This is an allocation scenario, not a release decision. The 348 other rows retain original tags and need review. Reserve separate items across forms, verify semantic overlap and assess difficulty before scheduling. At least 137 more distinct items are still needed for 400 separate practice questions plus these 200 mock slots. Keep all question text out of Git. No database changes.
