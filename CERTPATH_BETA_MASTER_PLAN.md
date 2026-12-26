@@ -27,8 +27,9 @@ Audit at [13F](https://github.com/Pdey2022/certpath/commit/8b36aaae61400e703265b
 |---|---|---|
 | 13F.1 | Recorded | This inventory and decisions log |
 | 13G | Candidate [#300](https://github.com/Pdey2022/certpath/pull/300) | Five wording corrections, stronger alternatives, eight primary mock domains and isolated regression suite |
-| 13G.1 | [Audit recorded](docs/phase-13g1-consolidation.md) | Reuse Standard engine. Verify staging rights and counts before import. |
+| 13G.1 | [Audit recorded](docs/phase-13g1-consolidation.md) | Reuse Standard engine. See 13H.1 for verified counts and owner declaration. |
 | 13H | [Blind worksheet](docs/13h-blind.md) prepared · 0/35 signed off | Independent reviewer records key, nearest alternative, domain, rationale, source and exact revision per item. Separate permission for live draft saves. |
+| 13H.1 | [Staging bank audit](docs/phase-13h1-bank-validation.md) | 463 numbered keys verified, owner rights confirmed, 115 priority checks. Hold transfer. |
 | 13I | Held | Explicit publication approval, then verify 25 practice and 10 mock published privately. Complete [11O](docs/certpath-handover.md) with test account. |
 | 14A–D | Candidate | Reconcile schema, release enhanced learner privately, test mobile, account lifecycle and all learning journeys above. |
 | 15A–D | Partial | Integrate staff modules by minimum permissions. Verify learner support, coupon lifecycle, reporting and audit. |
