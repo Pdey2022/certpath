@@ -27,7 +27,10 @@ for (const path of ["/", "/exams"]) {
   const body = (await page.text()).replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi, "");
   assert.match(body, /<meta name="robots" content="noindex,nofollow"/);
   const content = body.split(/<body[^>]*>/i)[1] ?? "";
-  for (const exam of ["CISSP", "CISM"]) assert.ok(content.includes(exam), path + " missing " + exam);
+  for (const label of ["CISSP", "Registration closed", "Planned code", "Premium", "support@certpath.uk", "privacy@certpath.uk"])
+    assert.ok(content.includes(label), path + " missing " + label);
+  if (path === "/") assert.ok(content.includes("Example dashboard"));
+  assert.doesNotMatch(content, /href="[^"]*\/(register|sign-up|checkout)(?:[?#/"])/i);
   console.log("OK", path);
 }
 assert.match(await (await read("/robots.txt", 200)).text(), /^Disallow: \/\s*$/m);

@@ -36,6 +36,7 @@ export async function record(db:SecurityDatabase,digest:string,kind:Activity,now
 const areas=["Account","Study plan","Practice","Mock","Explanations","Coupon","Accessibility"];
 const bugs=["Cannot start","Does not save","Incorrect display","Unexpected error","Hard to navigate"];
 const features=["More questions","Better explanations","More filters","Progress charts","Study reminders","Mobile improvements"];
+const reasons=["Free is enough","Need more time","Price concerns","Need more content","Unsure about quality","Other"];
 const intent=["Yes","Unsure","No"];
 function select(name:string,values:string[]){
   return '<select name="'+name+'" required><option value="">Choose one</option>'+
@@ -48,7 +49,9 @@ export async function feedbackPage(db:SecurityDatabase,id:string){
     '<p>Feedback is voluntary and separate from analytics. We keep your latest rating and one report per category and topic for up to 12 months. No written comments are collected.</p>'+
     '<section><h2>Rate your experience</h2><form method="post"><input type="hidden" name="kind" value="survey">'+
     '<label>Satisfaction (1 very dissatisfied, 5 very satisfied)'+select("rating",["1","2","3","4","5"])+'</label>'+
-    '<label>Would you consider paying for Standard?'+select("detail",intent)+'</label><button>Save response</button></form></section>'+
+    '<label>Would you consider paying for Standard?'+select("detail",intent)+'</label>'+
+    '<label>If unsure or declining, what is the main reason? (optional)<select name="reason"><option value="">Prefer not to say</option>'+
+    reasons.map(r=>'<option>'+r+'</option>').join("")+'</select></label><button>Save response</button></form></section>'+
     '<section><h2>Report a bug</h2><form method="post"><input type="hidden" name="kind" value="bug">'+
     '<label>Where did it happen?'+select("topic",areas)+'</label><label>What went wrong?'+select("detail",bugs)+'</label><button>Report issue</button></form></section>'+
     '<section><h2>Request a feature</h2><form method="post"><input type="hidden" name="kind" value="feature">'+
@@ -60,6 +63,8 @@ export async function feedbackPage(db:SecurityDatabase,id:string){
 export async function respond(db:SecurityDatabase,digest:string,form:URLSearchParams,now:number){
   const kind=form.get("kind"),topic=form.get("topic")??"",detail=form.get("detail")??"",rating=form.get("rating")??"";
   if([...form.keys()].some(k=>form.getAll(k).length!==1))return false;
+  const reason=form.get("reason")??"";
+  if(reason && (kind!=="survey" || !reasons.includes(reason)))return false;
   if(kind==="consent"){
     const value=form.get("value");
     if(value!=="0" && value!=="1")return false;
@@ -76,7 +81,7 @@ export async function respond(db:SecurityDatabase,digest:string,form:URLSearchPa
     SELECT u.id,?3,?4,?5,?2 ${member}
     ON CONFLICT(user_id,kind,topic) DO UPDATE SET detail=excluded.detail,submitted=excluded.submitted
     RETURNING kind`).bind(digest,now,kind,kind==="survey"?"rating":topic,
-      kind==="survey"?rating+" "+detail:kind==="bug"?detail:"").first();
+      kind==="survey"?rating+" "+detail+(reason && detail!=="Yes"?" · "+reason:""):kind==="bug"?detail:"").first();
 }
 
 export async function pruneInsights(db:SecurityDatabase,now:number){
@@ -101,7 +106,19 @@ export async function insights(db:SecurityDatabase,now:number){
       min(CASE WHEN kind='mock_done' THEN occurred END) md,
       max(CASE WHEN kind='study' THEN bucket END) last_day
     FROM events GROUP BY participant
+  ), mature AS (
+    SELECT participant,signup,coupon,CAST(signup/86400000 AS INTEGER)+7 boundary
+    FROM people WHERE CAST(signup/86400000 AS INTEGER)+7<=?2
+  ), cohort AS (
+    SELECT m.*,EXISTS(SELECT 1 FROM events e WHERE e.participant=m.participant
+      AND kind='study' AND occurred>=m.signup AND bucket<m.boundary) activated,
+      CASE WHEN coupon>=signup AND coupon<boundary*86400000 THEN 1 ELSE 0 END claimed
+    FROM mature m
   ) SELECT
+    (SELECT count(*) FROM cohort) eligibleWeek,
+    (SELECT count(*) FROM cohort WHERE activated=1) activatedWeek,
+    (SELECT count(*) FROM cohort WHERE claimed=1) claimedWeek,
+    (SELECT count(*) FROM cohort WHERE activated=1 AND claimed=1) bothWeek,
     count(CASE WHEN started<=?1-600000 THEN 1 END) starts,
     count(CASE WHEN started<=?1-600000 THEN signup END) registrations,
     count(signup) members,count(CASE WHEN signup IS NOT NULL THEN plan END) plans,
@@ -123,5 +140,20 @@ export async function insights(db:SecurityDatabase,now:number){
   const feedback=await db.prepare(`SELECT kind,topic,detail,count(*) n FROM beta_feedback o
     WHERE submitted BETWEEN ${cutoff} AND ?1 AND ${excluded}
     GROUP BY kind,topic,detail ORDER BY n DESC,topic`).bind(now).all();
-  return {counts,feedback:feedback.results};
+  const rate=(n:number,d:number)=>d?Math.round(1000*n/d)/10:null;
+  const c=counts??{eligibleWeek:0,activatedWeek:0,claimedWeek:0,bothWeek:0,eligible7:0,eligible30:0,retained7:0,retained30:0};
+  const survey=feedback.results as {kind:string;detail:string;n:number}[];
+  const interest=intent.map(answer=>({answer,responses:survey.filter(r=>
+    r.kind==="survey" && r.detail.split(" · ")[0].slice(2)===answer).reduce((n,r)=>n+r.n,0)}));
+  return {counts,feedback:feedback.results,interest,
+    funnel:{
+      window:"Signup UTC date and next six dates, completed windows only. Opted-in registrations.",
+      registrations:c.eligibleWeek,studied:c.activatedWeek,complimentaryClaims:c.claimedWeek,
+      studiedAndClaimed:c.bothWeek,studiedWithoutClaim:c.activatedWeek-c.bothWeek,
+      activationPct:rate(c.activatedWeek,c.eligibleWeek),
+      complimentaryClaimPct:rate(c.claimedWeek,c.eligibleWeek),
+      day7ReturnPct:rate(c.retained7,c.eligible7),day30ReturnPct:rate(c.retained30,c.eligible30),
+      paidConversionPct:null,checkoutAbandonmentPct:null,
+      note:"Paid checkout closed. Claims are free. No claim does not establish abandonment. Interest is separate voluntary survey feedback."
+    }};
 }

@@ -1,3 +1,4 @@
+import {answers as diagnosticAnswers,diagnostic,diagnosticCard,saveDiagnostic} from "./beta-diagnostic.ts";
 import {Hono} from "hono";
 import {learnerPracticeApi} from "./learner-practice.ts";
 declare const __BETA_JS__:string;
@@ -8,8 +9,8 @@ import {warning,intake,manageDevices} from "./beta-safety.ts";
 import {studyDevice,leasedDatabase} from "./security/study-lease.ts";
 import {createCsrfToken} from "./security/http-session.ts";
 import {begin,registered,record,feedbackPage,respond,invitation,pruneInsights} from "./beta-insights.ts";
-import {flag} from "./beta-membership.ts";
-import { wizard, updatePlan, domainSummary, planCard } from "./beta-plan.ts";
+import {flag,bookmark,revisionPage,retry} from "./beta-membership.ts";
+import { domains, topics, wizard, updatePlan, domainSummary, planCard } from "./beta-plan.ts";
 import {access,dashboard,save,study} from "./beta-membership.ts";
 import { redeem } from "./promotions.ts";
 // Dedicated entry point. Never mount on a staging or marketing router.
@@ -22,6 +23,7 @@ const origin = "https://app.certpath.uk";
 const callback = origin + "/identity/callback";
 const binding = "__Host-certpath_beta";
 export interface BetaEnv {
+  BETA_DIAGNOSTIC?:string;
   BETA_DB: SecurityDatabase;
   BETA_ENABLED: string;
   BETA_TEST_SUBJECT?: string;
@@ -57,6 +59,21 @@ function reply(status: number, body: string, headers: Headers = new Headers()) {
 const dashboardStyle=`
 body:has(.cards){max-width:60rem;background:#f3f7fa;font-size:1rem;margin:0 auto;padding:clamp(1rem,4vw,3rem);overflow-wrap:anywhere}
 main:has(.cards)>b{display:none}
+.daily{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);gap:1rem}
+.daily .focus{border-left:5px solid #087a75}
+.daily .focus h3{color:#075962;font-size:1.45rem}
+.daily .focus details{box-shadow:none;background:#f5fafb;padding:.85rem}
+.strip{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:.22rem;padding:0;list-style:none}
+.strip li{padding:.5rem 0;text-align:center;background:#edf3f7;border-radius:.55rem;font-size:clamp(.7rem,2.5vw,.88rem);font-weight:650}
+.strip time{display:block}
+.strip li[aria-current]{outline:2px solid #087a75;outline-offset:1px}
+.strip .finished{background:#075962;color:white}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+.week progress,.domains progress{display:block;margin:.55rem 0}
+.cards .pending{background:#faf3df;color:#654816;border-radius:.6rem;padding:.85rem;margin-bottom:0}
+@media(max-width:52rem){.daily{display:block}}
+@media(max-width:24rem){main:has(.cards) .week{padding:.8rem}}
+
 nav{display:flex;flex-wrap:wrap;align-items:center;gap:1rem;margin-bottom:1.5rem}
 nav strong{margin-right:auto;font-size:1.4rem;letter-spacing:-.04em;border-left:6px solid #07867e;padding-left:.6rem}
 nav a{padding:.7rem 0}
@@ -79,7 +96,7 @@ button:hover{background:#103852}
 `;
 
 function page(content: string) {
-  return reply(200, '<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>CertPath | CISSP beta</title><style>select,input[type=date],input[type=number]{display:block;width:100%;box-sizing:border-box;padding:.6rem;border:1px solid #678992;border-radius:.5rem;font:inherit;color:inherit;background:white}fieldset{min-width:0}li{margin-bottom:.6rem}section,details,fieldset{border:1px solid #c7d9db;border-radius:12px;padding:1rem;margin:1rem 0}summary,a{color:#075962;font-weight:650;cursor:pointer}progress{width:100%;accent-color:#075962}legend{font-weight:650}body{margin:4vh auto;padding:1rem;max-width:32rem;font:18px/1.55 system-ui;color:#153148}button{display:block;background:#075962;color:white;padding:.8rem;border:none;border-radius:.5rem;margin:1rem 0;font:inherit;cursor:pointer}label{display:block;margin:1rem 0}'+(content.includes('<div class="cards">')?dashboardStyle:"")+'</style><main><b>CertPath · CISSP</b>'+content+'</main></html>');
+  return reply(200, '<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>CertPath | CISSP beta</title><style>select,input[type=date],input[type=number]{display:block;width:100%;box-sizing:border-box;padding:.6rem;border:1px solid #678992;border-radius:.5rem;font:inherit;color:inherit;background:white}fieldset{min-width:0}li{margin-bottom:.6rem}section,details,fieldset{border:1px solid #c7d9db;border-radius:12px;padding:1rem;margin:1rem 0}summary,a{color:#075962;font-weight:650;cursor:pointer}progress{width:100%;accent-color:#075962}legend{font-weight:650}body{margin:4vh auto;padding:1rem;max-width:32rem;font:18px/1.55 system-ui;color:#153148}button{display:block;background:#075962;color:white;padding:.8rem;border:none;border-radius:.5rem;margin:1rem 0;font:inherit;cursor:pointer}label{display:block;margin:1rem 0}.coach{background:#edf7f5;border-left:4px solid #087a75;padding:1rem}.confidence label{padding:.65rem;border:1px solid #c7d9db;border-radius:.6rem;cursor:pointer}.confidence label:has(:checked){background:#e1f6f0;border-color:#08655e}.confidence input{accent-color:#075962}.bookmark{background:white;color:#075962;border:1px solid #075962}'+(content.includes('<div class="cards">')?dashboardStyle:"")+'</style><main><b>CertPath · CISSP</b>'+content+'</main></html>');
 }
 
 const denied = () => reply(403, 'Unable to continue. <a href="/sign-in">Return to sign in</a>');
@@ -243,13 +260,15 @@ async function handle(req: Request, env: BetaEnv, send: typeof fetch) {
     if(!await respond(db,digest,form,Date.now()))return denied();
     return page('<h1>'+ (form.get("kind")==="consent"?"Preference saved":"Thank you for your feedback")+'</h1><a href="/account">Back to account</a> · <a href="/feedback">Feedback and privacy</a>');
   }
+  const preview=rehearsal && env.BETA_DIAGNOSTIC==="preview";
+  const assessment=preview && path==="/sample/diagnostic";
   const devices=path==="/devices" && ["GET","POST"].includes(req.method);
   if(devices || path.startsWith("/sample/")){
     const address=req.headers.get("CF-Connecting-IP");
     if(!address || !(await env.BETA_STUDY_LIMIT.limit({key:"study-ip:"+address})).success)return throttled("study_limit");
   }
   if (devices || (path==="/sample/report" && req.method==="POST") || planning || (path==="/account" && req.method==="GET") ||
-      ((path==="/sample/practice" || path==="/sample/mock") && ["GET","POST"].includes(req.method))) {
+      ((assessment || path==="/sample/revision" || path==="/sample/practice" || path==="/sample/mock") && ["GET","POST"].includes(req.method))) {
     const token=opaqueCookieToken(cookie,hostCookie);
     if (!token) return denied();
     const digest=await sessionDigest(token);
@@ -260,7 +279,7 @@ async function handle(req: Request, env: BetaEnv, send: typeof fetch) {
       if(!(await env.BETA_STUDY_LIMIT.limit({key})).success)return throttled("study_limit");
     }
     if(devices){
-      const out=await manageDevices(db,req,learner.user_id,digest,env.BETA_DEVICE_SECRET,now);
+      const out=await manageDevices(db,req,learner.user_id,digest,env.BETA_DEVICE_SECRET,now,preview);
       if("error" in out && out.error==="device_limit")await signal("device_limit");
       return reply(out.status,out.body,out.headers);
     }
@@ -278,6 +297,10 @@ async function handle(req: Request, env: BetaEnv, send: typeof fetch) {
       return reply(303,"",new Headers({Location:"/account"}));
     }
     if(path!=="/account") {
+      if(assessment && req.method==="GET"){
+        const summary=await diagnostic(db,learner.user_id,true);
+        if(summary)return page(summary);
+      }
       const mode=path==="/sample/mock"?"mock":"practice";
       const device=await studyDevice(db,{userId:learner.user_id,tokenDigest:digest,csrfSecret:secret},
         {cookies:cookie,agent:req.headers.get("User-Agent")??"",set:()=>{}},{action:"read"},now);
@@ -288,21 +311,42 @@ async function handle(req: Request, env: BetaEnv, send: typeof fetch) {
         if(!renewal.ok)return denied();
       }
       const active=leasedDatabase(db,device.data.lease);
+      if(path==="/sample/revision" && req.method==="GET")return page(await revisionPage(active,learner.user_id,now,url.searchParams.get("review")??"",pos=>domains[topics[pos-1]][0]));
+      if(assessment && req.method==="GET")return page(await diagnostic(active,learner.user_id));
       if(req.method==="GET") return page(await study(active,learner.user_id,mode));
       const length=Number(req.headers.get("Content-Length"));
       if(!(length>0 && length<=256) ||
         req.headers.get("Content-Type")?.split(";")[0]!=="application/x-www-form-urlencoded") return denied();
       const form=new URLSearchParams(await req.text());
+      if(assessment){
+        if(!await saveDiagnostic(active,learner.user_id,digest,form,Date.now()))
+          return reply(409,'Answer not saved. <a href="/sample/diagnostic">Resume diagnostic</a>');
+        if(measuring)await record(db,digest,"study",Date.now()).catch(()=>{});
+        return reply(303,"",new Headers({Location:path}));
+      }
       if(path==="/sample/report"){
         if(!await flag(db,digest,form,Date.now())) return reply(409,'Report unavailable or already submitted. <a href="/account">Return to account</a>');
         return reply(303,"",new Headers({Location:"/sample/"+form.get("mode")}));
       }
+      if(path==="/sample/revision" && form.has("attempt")){
+        if(!await retry(active,digest,learner.user_id,form,Date.now()))
+          return reply(409,'Review unavailable or already saved. <a href="/sample/revision">Refresh my queue</a>');
+        if(measuring)await record(db,digest,"study",Date.now()).catch(()=>{});
+        const key=form.get("mode")+"-"+form.get("position");
+        return reply(303,"",new Headers({Location:"/sample/revision?review="+key+"#"+key}));
+      }
+      if(form.has("bookmark") || path==="/sample/revision"){
+        if((path!=="/sample/revision" && form.get("mode")!==mode) ||
+           !await bookmark(active,digest,form,Date.now()))return denied();
+        return reply(303,"",new Headers({Location:path}));
+      }
+      if(form.getAll("confidence").length>1 || form.getAll("revision").length!==1)return denied();
       const revision=form.get("revision");
       if(!revision || !/^[1-9][0-9]{0,8}$/.test(revision)) return denied();
       const pos=form.get("position"), choice=form.get("choice");
       if(!pos || !/^[1-9][0-9]?$/.test(pos) || choice===null || !/^[0-3]$/.test(choice)
         || form.getAll("position").length!==1 || form.getAll("choice").length!==1) return denied();
-      if(!await save(active,digest,learner,mode,Number(pos),Number(choice),Date.now(),Number(revision)))
+      if(!await save(active,digest,learner,mode,Number(pos),Number(choice),Date.now(),Number(revision),form.get("confidence")))
         return reply(409,'Your progress has changed. <a href="'+path+'">Resume from the last saved answer</a>');
       if(measuring){
         await record(db,digest,"study",now).catch(()=>{});
@@ -311,9 +355,10 @@ async function handle(req: Request, env: BetaEnv, send: typeof fetch) {
       }
       return reply(303,"",new Headers({Location:path}));
     }
+    const baseline=preview?await diagnosticAnswers(db,learner.user_id):[];
     const offer=standard && env.BETA_REDEMPTION==="open" && !learner.claimed && !learner.until && await intake(db) ?
-      '<form method="post" action="/redeem" class="offer"><h2>30 days of CISSP Standard</h2><p>No card required. No automatic renewal.</p><label>Coupon code <input name="code" autocomplete="off" value="FOUNDING100" required maxlength="32"></label><button>Redeem free access</button></form>' : "";
-    return page(await dashboard(db,learner,now,await planCard(db,learner.user_id,now),domainSummary)+offer+(standard && learner.until?'<p><a href="/app/practice/live">Standard practice</a> · <a href="/app/mock/live">Timed mock</a></p>':"")+'<p><a href="/devices">Manage study devices</a> · <a href="/privacy">Privacy and data</a></p>'+(measuring?'<p><a href="/feedback">Feedback and privacy</a></p>':"")+'<form method="post" action="/logout"><button>Sign out</button></form>');
+      '<form method="post" action="/redeem" id="coupon" class="offer"><h2>30 days of CISSP Standard</h2><p>No card required. No automatic renewal.</p><label>Coupon code <input name="code" autocomplete="off" value="FOUNDING100" required maxlength="32"></label><button>Redeem free access</button></form>'+ (measuring?'<p><a href="/feedback">Passing for now? Share why (optional)</a></p>':'') : "";
+    return page(await dashboard(db,learner,now,(preview?diagnosticCard(baseline.length):"")+await planCard(db,learner.user_id,now),rows=>domainSummary(rows,baseline,!learner.until),!!offer)+offer+(standard && learner.until?'<p><a href="/app/practice/live">Standard practice</a> · <a href="/app/mock/live">Timed mock</a></p>':"")+'<p><a href="/devices">Manage study devices</a> · <a href="/privacy">Privacy and data</a></p>'+(measuring?'<p><a href="/feedback">Feedback and privacy</a></p>':"")+'<form method="post" action="/logout"><button>Sign out</button></form>');
   }
   if (path==="/redeem" && req.method==="POST") {
     const token=opaqueCookieToken(cookie,hostCookie);

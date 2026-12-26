@@ -1,3 +1,4 @@
+import {canStartSample} from "./beta-membership.ts";
 import { studyDeviceCommand } from "@certpath/contracts";
 import { studyDevice } from "./security/study-lease.ts";
 import type { SecurityDatabase } from "./security/database.ts";
@@ -54,7 +55,7 @@ export async function safetyReport(db:SecurityDatabase,now:number){
   return {state,alerts:alerts.results};
 }
 
-export async function manageDevices(db:SecurityDatabase,req:Request,userId:string,tokenDigest:string,secret:string,now:number){
+export async function manageDevices(db:SecurityDatabase,req:Request,userId:string,tokenDigest:string,secret:string,now:number,diagnostic=false){
   const headers=new Headers();
   const principal={userId,tokenDigest,csrfSecret:new TextEncoder().encode(secret)};
   const browser={cookies:req.headers.get("Cookie"),agent:req.headers.get("User-Agent")??"",set:(value:string)=>headers.append("Set-Cookie",value)};
@@ -66,13 +67,20 @@ export async function manageDevices(db:SecurityDatabase,req:Request,userId:strin
     if(!(length>0 && length<=256) || req.headers.get("Content-Type")?.split(";")[0]!=="application/x-www-form-urlencoded")return fail("Invalid submission.");
     const form=new URLSearchParams(await req.text());
     const next=form.get("next");
+    if(next==="diagnostic" && !diagnostic)return fail("Diagnostic unavailable.");
+    if((next==="practice" || next==="mock") && ["claim","transfer"].includes(form.get("action")??"")){
+      const saved=await db.prepare("SELECT count(*) n FROM beta_answers WHERE user_id=? AND mode=?")
+        .bind(userId,next).first<{n:number}>();
+      if(!saved || !await canStartSample(db,next,saved.n))
+        return fail('Next question under review. <a href="/account">Back to account</a>');
+    }
     form.delete("next");
     const command=studyDeviceCommand.safeParse(Object.fromEntries(form));
     if(!command.success || command.data.action==="renew")return fail("Invalid device change.");
     const update=await studyDevice(db,principal,browser,command.data,now);
     if(!update.ok)return {...fail(update.error==="device_limit"?"Two browsers already registered. Remove one first.":
       update.error==="verify_device"?"Sign in again to verify this browser.":"Study is active elsewhere or the device list changed."),error:update.error};
-    headers.set("Location",next==="practice"||next==="mock"?"/sample/"+next:"/devices");
+    headers.set("Location",next==="practice"||next==="mock"||next==="revision"||next==="diagnostic"?"/sample/"+next:"/devices");
     return {headers,status:303,body:""};
   }
   const state=result.data;

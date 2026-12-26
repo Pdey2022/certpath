@@ -28,7 +28,8 @@ const exportsByArea={
   membership:"SELECT exam,policy,accepted_at FROM beta_members WHERE user_id=?",
   plan:"SELECT target,hours,experience,confidence,reminders,anchor,revision FROM beta_plans WHERE user_id=?",
   studyDays:"SELECT day FROM beta_plan_days WHERE user_id=?",
-  progress:"SELECT mode,position,revision,choice,answered_at FROM beta_answers WHERE user_id=?",
+  reviews:"SELECT mode,position,attempt,choice,correct,streak,reviewed_at,due_day FROM beta_reviews WHERE user_id=? ORDER BY reviewed_at",
+  progress:"SELECT mode,position,revision,choice,confidence,bookmarked,answered_at FROM beta_answers WHERE user_id=?",
   reports:"SELECT mode,position,revision,reason,state,created FROM beta_flags WHERE user_id=?",
   coupon:"SELECT code,redeemed_at FROM beta_redemptions WHERE user_id=?",
   grants:"SELECT feature,source,starts_at,expires_at,revoked_at FROM learner_access_grants WHERE user_id=?",
@@ -61,6 +62,9 @@ export async function privacyAction(db:SecurityDatabase,digest:string,form:URLSe
   if(!owner)return false;
   const data:Record<string,unknown>={format:"certpath-beta-v1",exportedAt:new Date(now).toISOString(),
     notes:"Timestamps are Unix milliseconds in UTC. Choice is a zero-based option index. This export covers beta data held in the learner application."};
+  if(await db.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name='beta_diagnostic'").bind().first()){
+    data.diagnosticV1=(await db.prepare("SELECT position,choice,correct,answered_at FROM beta_diagnostic WHERE user_id=? ORDER BY position").bind(owner.id).all()).results;
+  }
   for(const [name,sql] of Object.entries(exportsByArea)){
     data[name]=(await db.prepare(sql).bind(owner.id).all()).results;
   }
