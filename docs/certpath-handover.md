@@ -2,6 +2,10 @@
 
 Updated 26 December 2026 · CISSP only · Phase 11P.2 infrastructure deployed, beta admin provisioned, staff MFA verified, protected quality queue enabled, all items draft, 11O blocked
 
+## 13H.2 · Offline editorial proposals
+
+See the [master plan](../CERTPATH_BETA_MASTER_PLAN.md) and private CertPath-13H2-Review.xlsx. Start on Blind, then compare the Key and Feedback tabs. Reviewers must record decisions, source references and topic mapping before considering any import. No live changes. The separate free bank still awaits review.
+
 ## 13H.1 · 26 December
 
 [Staging bank audit](phase-13h1-bank-validation.md) supersedes uncertainty about counts and rights below. 463 numbered items plus two excluded records. Owner confirms commercial rights for original 463. Review 115 flagged items first, then remaining candidates. Recheck tags before commissioning more content. Free review remains separate. No migration or deployment.
