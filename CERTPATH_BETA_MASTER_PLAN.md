@@ -1,4 +1,6 @@
-# CertPath beta master plan
+# CertPath unified product and beta release plan
+
+[Constitution](CONSTITUTION.md) · The pilot is the production foundation. Phases 14 and 15 consolidate the existing product. Earlier content and safety gates remain open until verified.
 
 26 December 2026 · CISSP only · **Hold public intake.** The next useful milestone is one complete, private learner journey. Entry to a free pilot and commercial launch are separate decisions. No readiness percentage is inferred from tests.
 
@@ -33,13 +35,18 @@ Audit at [13F](https://github.com/Pdey2022/certpath/commit/8b36aaae61400e703265b
 | 13H.2 | Offline workbook prepared | 115 draft revisions, 0 accepted. Confirm subject accuracy and taxonomy before transfer. |
 | 13H.3 | [Pilot editor integration](https://github.com/Pdey2022/certpath/pull/305) · disabled | Prepare beta exam version and taxonomy before staff activation. No live writes. |
 | 13I | Held | Explicit publication approval, then verify 25 practice and 10 mock published privately. Complete [11O](docs/certpath-handover.md) with test account. |
-| 14A–D | Candidate | Reconcile schema, release enhanced learner privately, test mobile, account lifecycle and all learning journeys above. |
-| 15A–D | Partial | Integrate staff modules by minimum permissions. Verify learner support, coupon lifecycle, reporting and audit. |
-| 16A–C | Candidate | Run public build smoke tests and accessible walkthrough. Confirm product copy, privacy, support and closed/open registration states. |
-| 17A–B | Proposed | Expand reviewed bank and test timed mocks. Do not promise Standard with only the free samples. |
-| 18A–C | Blocked | Verify access isolation, recovery, abuse controls, mobile journeys, retention, alert delivery and restoration. Resolve critical failures and obtain launch decision. |
-| 19A–B | Closed | Start with 10 learners if approved. Review feedback, failed starts, support demand and return rates before 25 then 65 more. Stop on data loss, access mismatch or broken recovery. |
-| 20A–B | Deferred | Paid Standard after commerce validation. Adaptive tier after adequate item depth and measurement validation. |
+| 14A | Next | Map pilot entry points, shared services and beta enhancements. Establish regression checks and consolidation ownership. |
+| 14B | Planned | Integrate authentication, membership and recovery without losing learner identity or grants. |
+| 14C | Planned | Enhance the pilot learner dashboard with study planning, diagnostic, confidence and revision tools. |
+| 14D | Planned | Verify existing practice, timed mock and adaptive engines against entitlement boundaries and historical attempts. |
+| 14E | Planned | Reuse the comprehensive staff console. Verify scoped student support, roles, audit and reporting module by module. |
+| 14F | Planned | Reuse exam management, map taxonomy and validate question revisions and reviewed content. Rehearse the catalogue dependency from 13H.3. |
+| 14G | Planned | Integrate subscriptions, campaign limits, coupons and sandbox reconciliation. Keep live charging closed. |
+| 14H | Planned | Verify privacy, staff isolation, retention, alert delivery, backup restore and rollback. |
+| 15A | Planned | Check unified navigation, accessibility and mobile usability across all three experiences. |
+| 15B | Planned | Verify public walkthrough, offers, support and registration handoff against actual learner access. |
+| 15C | Closed | Complete private end-to-end acceptance and obtain launch approval. Proposed cohorts of 10, then 25, then 65 more. Pause on data loss, access mismatch or failed recovery. |
+| Commercial release | Deferred | Separate approval after commerce validation. Adaptive availability requires sufficient content, measurement validation and entitlement checks. |
 
 ## Deployment and recovery
 

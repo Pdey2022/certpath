@@ -1,5 +1,7 @@
 # CertPath foundation
 
+[Start with the CertPath Constitution](CONSTITUTION.md). The existing pilot is the foundation of the production application. Beta is a release stage.
+
 > **All rights reserved.** Copyright (c) 2026 DeyLabs (deylabs.co.uk). This
 > repository is public for transparency and evaluation; it is not open source.
 > GitHub's Terms of Service let any GitHub user view this public repository and

@@ -1,5 +1,7 @@
 # CertPath project handover
 
+**Start every session with the [CertPath Constitution](../CONSTITUTION.md).** The pilot evolves into the production application. Carry forward beta improvements into shared modules. Next focus is 14A, mapping shared entry points and parity checks. The numbered milestones below are historical where they conflict with the [current roadmap](../CERTPATH_BETA_MASTER_PLAN.md). No release or data change is implied.
+
 Updated 26 December 2026 · CISSP only · Phase 11P.2 infrastructure deployed, beta admin provisioned, staff MFA verified, protected quality queue enabled, all items draft, 11O blocked
 
 ## 13H.3 · Standard editor integration
