@@ -179,8 +179,16 @@ export function reflection(correct:number,confidence:string|null){
   if(confidence==="unsure")return correct?"You chose correctly. Explain why your second choice was weaker.":"Compare your choice with the stated objective before revising.";
   return correct?"You were confident and correct. What change would make a different option stronger?":"High-confidence mistake. Recheck the assumption behind your decision first.";
 }
+// Bind topic changes to the actual saved stem. Earlier attempts keep their own coaching.
+const revisedPrompts=new Map<string,string>([
+  ["Logs from three regions use UTC, but clock drift obscures whether access grants precede exports. What best improves timestamp comparability for future investigations?","How would you limit future drift and check the sequence of events already recorded?"],
+  ["A storage provider will resell retired drives that held confidential records. Policy permits reuse after verified sanitisation. What evidence should the data owner require before release?","What evidence ties a successful sanitisation result to each drive before release?"],
+  ["A gateway normally authorises each request to a restricted service. Its policy engine fails and no cached decision is valid. Policy forbids access without a current grant. Which design preserves that rule?","What should happen to a new request if no current authorisation can be verified?"],
+  ["A branch needs to initiate HTTPS sessions to a central server. No new sessions may start from the server towards the branch. Which firewall policy permits the exchange with least exposure?","What distinguishes a reply to an authorised connection from a new inbound session?"],
+  ["A team receives a six-month exception to an encryption policy for a legacy archive. Which arrangement best prevents the exception from continuing by default?","What happens if the owner takes no action by the expiry date?"],
+]);
 function coaching(r:Answer,mode:Mode,review=false){
-  const prompt=prompts[(mode==="mock"?25:0)+r.position-1];
+  const prompt=revisedPrompts.get(JSON.parse(r.body)[0]) ?? prompts[(mode==="mock"?25:0)+r.position-1];
   return '<p class="coach">'+(r.confidence?'<strong>'+labels[levels.indexOf(r.confidence)]+'</strong> · ':"")+
     (review?"First attempt · ":"")+reflection(r.correct,r.confidence)+'</p><details><summary>Think like a security manager</summary><p>'+prompt+'</p></details>'+
     '<form method="post" action="/sample/'+(review?"revision":mode)+'">'+
