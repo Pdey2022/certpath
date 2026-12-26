@@ -489,6 +489,7 @@ test("staff candidates cover immutable V1 and require separate approval",async()
   const {env}=setup(false);
   const {items}=await qualityReport(env.BETA_DB);
   assert.equal(items.length,35);
+  const stems=new Set<string>();
   for(const mode of ["practice","mock"] as const){
     const rows=items.filter(row=>row.mode===mode);
     assert.equal(rows.length,samples[mode].length);
@@ -498,12 +499,18 @@ test("staff candidates cover immutable V1 and require separate approval",async()
       assert.ok(body);
       assert.ok(qualitySchema.safeParse({...row,action:"revise",body}).success);
       assert.equal(body[5],samples[mode][row.position-1][5]);
+      const stem=body[0].trim().toLowerCase();
+      assert.ok(!stems.has(stem));
+      stems.add(stem);
+      assert.notEqual(body[0],samples[mode][row.position-1][0]);
+      assert.doesNotMatch(body[6],/\b(?:option|answer|choice) [A-D]\b/);
+      assert.ok(body[6].length>=90);
       const sizes=body.slice(1,5).map(s=>String(s).length);
       const key=sizes.splice(body[5],1)[0];
       if(key>Math.max(...sizes))longest++;
       if(key<Math.min(...sizes))shortest++;
     }
-    assert.ok(Math.max(longest,shortest)<=rows.length*0.4);
+    assert.ok(Math.max(longest,shortest)<=rows.length*0.3);
   }
 });
 

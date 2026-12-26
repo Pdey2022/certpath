@@ -10,6 +10,30 @@ D1 confirmed one TOTP credential, one consumed ticket and one unrevoked TOTP-aut
 
 Owner completed replacement setup. Beta D1 confirmed the replacement password verifier, one revoked ticket, one unused replacement expiring 27 December 2026 at 14:26:39 UTC, unchanged active Global Admin and separate learner. This supersedes the original deadline. Authenticator enrolment still pending.
 
+## Phase 13D · CISSP editorial proposals · 26 December
+
+The 35 replacements in apps/api/src/beta-candidates.ts on feature/13d-cissp-editorial are staff-only proposals. Live V1 drafts, immutable sample fixtures, positions, answer keys and reflection prompts are unchanged. No approval, release or publication occurred. This replaces the wording described in 13C. The existing review interface proposes changes only for a matching, unmodified V1 draft.
+
+### Review worksheet
+
+| Primary domain | Practice positions | Mock positions |
+| --- | --- | --- |
+| Security and Risk Management | 1, 2, 10, 11, 25 | 2, 3 |
+| Asset Security | 3, 4 | 8 |
+| Security Architecture and Engineering | 13, 15, 16 | 6 |
+| Communication and Network Security | 14 | 5 |
+| Identity and Access Management | 5–9 | 4 |
+| Security Assessment and Testing | 23 | 1, 10 |
+| Security Operations | 12, 17–20, 24 | 7 |
+| Software Development Security | 21, 22 | 9 |
+
+Practice uses the existing topic map. Mock labels are editorial judgements only. Confirm mock 8 covers protection of archived data as well as exception governance, and mock 5 assesses a network device rather than general operations. Neither set reflects official exam weightings. Expand coverage of network security and assessment in a future version without changing saved answer semantics.
+
+- Difficulty is an editorial estimate. Start with concept recognition (practice 8, 9, 15), compare related measures (10, 11, 25), then evaluate evidence and constraints (12, 20, mock 1, 2, 10). Collect actual response data before making difficulty claims.
+- Unique longest correct option fell from 13 to 4 in practice and 9 to 1 in mock versus V1. Unique shortest counts are 4 and 2. These checks detect wording cues, not validity. Explanations discuss alternatives without relying on displayed letters.
+- An independent reviewer should answer each item blind, then compare the proposed key, challenge the nearest alternative, check the rationale and reflection prompt, verify the domain and record an authoritative reference and decision per revision. Return ambiguous items for editing. Confirm the untouched V1 fallback, shuffle and delayed mock feedback on an isolated build.
+- Obtain separate approval for release and draft writes. Do not use the disabled bootstrap settings for a live rollout. Keep review and publication separate.
+
 ## Phase 13C · Protected question review
 
 Owner approved enabling the live BETA_QUALITY_ADMIN switch for inspection only. Cloudflare showed the beta staff flag and quality flag true. The signed-in page at https://staff-beta.certpath.uk/admin/quality showed 25 practice and 10 mock V1 drafts, zero published and no pending reports. The switch permits authorised mutations. No draft, review state, publication, learner or registration change was made.
