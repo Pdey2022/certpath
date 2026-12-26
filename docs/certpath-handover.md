@@ -2,6 +2,10 @@
 
 Updated 26 December 2026 · CISSP only · Phase 11P.2 infrastructure deployed, beta admin provisioned, staff MFA verified, protected quality queue enabled, all items draft, 11O blocked
 
+## Phase 13F.1 and 13G · 26 December
+
+Use the [master plan](../CERTPATH_BETA_MASTER_PLAN.md) for release gates. #299 records the audit. #300 changes ten proposals and adds matching learner coaching and regression checks. Development only. No question writes, deployment, migration or public intake. The 13E staff build still shows the earlier proposals. Check the latest CI run, then review the exact 13G content independently. Coordinate staff preview and learner compatibility before publication. Earlier “Resume here” instructions are historical.
+
 ## Phase 13F · Editorial review · 26 December
 
 [Item worksheet](phase-13f-cissp-review.md) covers 35 proposals. All keys matched in the AI review. Revise P02, P08, P17, M01 and M08 before human sign-off. Mock lacks primary coverage of assets, architecture and networking. Next prepare offline edits and rehearse again. No live changes or approval.
