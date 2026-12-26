@@ -1,6 +1,10 @@
 # CertPath project handover
 
-Updated 25 December 2026 · CISSP only · Phase 11P.2 infrastructure deployed, beta admin provisioned, staff sign-in enabled, enrolment pending, 11O blocked
+Updated 25 December 2026 · CISSP only · Phase 11P.2 infrastructure deployed, beta admin provisioned, staff MFA verified, quality queue disabled, 11O blocked
+
+## 26 December · Global Admin MFA verified
+
+D1 confirmed one TOTP credential, one consumed ticket and one unrevoked TOTP-authenticated session for the owner. The staff UI showed Global Admin. The generic question editor displayed Unavailable. The dedicated /admin/quality page loaded but reported the queue unavailable. All 25 practice and 10 mock items were drafts. None published. Keep quality writes off until approved. Next check recovery code storage and fresh sign-in, then address landing route and quality review access. No need to enrol again.
 
 ## 26 December · Pre-enrolment credential rotation
 
