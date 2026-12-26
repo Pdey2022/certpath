@@ -867,3 +867,55 @@ test("plan guidance follows evidence and preserves the coupon and Premium gates"
   assert.match(comparePlans(true,history),/Premium · Planned.*consider an adaptive/);
   assert.doesNotMatch(comparePlans(true,history,true),/#coupon|<form/);
 });
+
+test("Phase 13E rehearses every revision and shuffled learner answer in isolation",async()=>{
+  const {db,env}=setup(false),now=Date.now(),store=env.BETA_DB;
+  const digest="a".repeat(64),editor="b".repeat(64);
+  const id=await enrol(env,"q","q@example.test","v1",now);
+  assert.ok(id);
+  db.exec(`
+    INSERT INTO users(id,status,created_at,updated_at) VALUES ('editor','active',1,1);
+    INSERT INTO staff_roles(user_id,role,active,changed_by_ref,operation_id,reason,changed_at)
+      VALUES('editor','global_admin',1,'fixture','role','test',1);
+    INSERT INTO certifications(id,slug,display_name,created_by_user_id,created_operation_id,created_at)
+      VALUES ('exam','cissp','CISSP','editor','exam-op',1);
+  `);
+  db.prepare("INSERT INTO app_sessions(token_digest,user_id,created_at,expires_at) VALUES (?,?,?,?)").run(digest,id,now,now+60000);
+  db.prepare("INSERT INTO app_sessions(token_digest,user_id,created_at,expires_at,mfa_method,mfa_verified_at) VALUES (?,'editor',?,?, 'totp',?)").run(editor,now,now+60000,now);
+  const member=await access(store,digest,now);
+  assert.ok(member);
+  const encode=(v:string)=>v.replaceAll("&","&amp;").replaceAll("<","&lt;").replaceAll(">","&gt;");
+  const {items}=await qualityReport(store);
+  for(const mode of ["practice","mock"] as const){
+    const rows=items.filter(r=>r.mode===mode).sort((a,b)=>a.position-b.position);
+    assert.equal(rows.length,samples[mode].length);
+    for(const {position,candidate:body} of rows){
+      assert.ok(body);
+      const act=(action:string,revision:number)=>decide(store,"editor",editor,"exam",
+        {allowedMethods:["totp"],maxAgeMs:60000},now,{mode,position,revision,action,...(action==="revise"?{body}:{})});
+      assert.ok(await act("revise",1));
+      assert.equal(await act("review",1),false);
+      assert.equal(await act("publish",2),false);
+      assert.ok(await act("review",2));
+      assert.ok(await act("publish",2));
+      const page=await study(store,id,mode);
+      assert.ok(page.includes(encode(body[0])));
+      const choices=Array.from(page.matchAll(/name="choice" value="([0-3])"> ([^<]+)<\/label>/g));
+      assert.equal(choices.length,4);
+      const correct=position%2;
+      const original=(body[5]+1-correct)%4;
+      const selected=choices.find(m=>m[2]===encode(String(body[original+1])));
+      assert.ok(selected);
+      assert.ok(await save(store,digest,member,mode,position,Number(selected[1]),now,2));
+      const saved=db.prepare("SELECT correct,revision,choice FROM beta_answers WHERE mode=? AND position=?").get(mode,position);
+      assert.deepEqual([saved?.correct,saved?.revision,saved?.choice],[correct,2,original]);
+      const result=await study(store,id,mode);
+      assert.equal(result.includes(encode(body[6])),mode==="practice" || position===rows.length);
+      if(position===rows.length){
+        assert.ok(result.includes(Math.ceil(rows.length/2)+" of "+rows.length+" correct"));
+        for(const r of rows)assert.ok(r.candidate && result.includes(encode(r.candidate[6])));
+      }
+    }
+  }
+  db.close();
+});
