@@ -2,6 +2,10 @@
 
 Updated 26 December 2026 · CISSP only · Phase 11P.2 infrastructure deployed, beta admin provisioned, staff MFA verified, protected quality queue enabled, all items draft, 11O blocked
 
+## Phase 13E · Staff integration · 26 December
+
+This branch consolidates the development stack through #296 for verification. Keep main unchanged to avoid unrelated deployments. The owner approved only a tested staff Worker release preserving existing protections. The new SQLite rehearsal exercises 25 practice and 10 mock revisions, stale review rejection, review before publication, shuffled choices, scoring and feedback timing. All writes in this rehearsal are disposable. Check CI and deployment records before assuming live parity. Inspect the protected queue read-only after release. Human review, live revision writes, publication and opening registration remain separate decisions.
+
 ## 26 December · Global Admin MFA verified
 
 D1 confirmed one TOTP credential, one consumed ticket and one unrevoked TOTP-authenticated session for the owner. The staff UI showed Global Admin. The generic question editor displayed Unavailable. The dedicated /admin/quality page loaded but reported the queue unavailable. All 25 practice and 10 mock items were drafts. None published. Keep quality writes off until approved. Next check recovery code storage and fresh sign-in, then address landing route and quality review access. No need to enrol again.
