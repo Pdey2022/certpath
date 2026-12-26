@@ -1,0 +1,49 @@
+# CertPath beta master plan
+
+26 December 2026 · CISSP only · **Hold public intake.** The next useful milestone is one complete, private learner journey. Entry to a free pilot and commercial launch are separate decisions. No readiness percentage is inferred from tests.
+
+## Evidence and change control
+
+Audit at [13F](https://github.com/Pdey2022/certpath/commit/8b36aaae61400e703265bde93af942d87d5a453b) compared with main beb5e11, 77 commits ahead, none behind, 24 changed files. Open PR snapshot #283–298 plus #248, #215, #25, #17 and #15. Review older PRs separately. Reconcile #283 notes with the later [handover](docs/certpath-handover.md). Review the integrated #297 plus the #298 documentation and subsequent changes once. Avoid merging duplicate branches. Main pushes can deploy public and staging builds.
+
+“Live” below means last observed in the [handover](docs/certpath-handover.md) or [pilot review](docs/phase-12j-readiness.md). This audit examined source, release history and recorded checks. It did not query production data or reauthenticate. Candidate features require release evidence. Staging capabilities require separate beta integration. Record commit, environment, reviewer, date, expected and actual outcome plus rollback reference for every gate. Never attach credentials or learner data.
+
+## Product inventory and acceptance
+
+| Area | Current evidence | Required outcome |
+|---|---|---|
+| Public · certpath.uk | Existing three-question demo tested at 375px. Focus issue reported. Candidate walkthrough, feedback focus, reset, example dashboard, plan comparison and no-script explanations in cissp-site.tsx and related components. | Verify correct/incorrect/reset, keyboard, screen reader, touch, 320/375px, desktop and 200% zoom. Compare promises with actual access. Check FAQ, contacts, registration handoff and inactive offer. Restrict indexing to approved public pages. |
+| Identity · app.certpath.uk | One invited Cognito learner signed in with manual verification assistance. No open registration proof. | Test unaided verification, duplicate address, recovery, expiry, logout/return, abuse limits and closed intake. Test start and exit on two devices. |
+| Learner basics | Free account and five-hour weekly plan persisted. First practice and mock blocked by drafts. | Prove blocked starts preserve attempts and release sessions. Save, resume and reconcile answers, scores and history. Show practice feedback immediately and mock explanations only after completion. |
+| Enhanced learner | Candidate 24-item diagnostic, daily tasks, countdown, confidence, bookmarks, spaced revision, momentum, domain insights and upgrade prompts. | Validate separate diagnostic allowance, recovery across reload, first attempt versus retry, insufficient-evidence messaging, consent and no loss on upgrade. Review diagnostic separately before enabling. |
+| Staff · staff-beta.certpath.uk | [13E deployment](https://github.com/Pdey2022/certpath/actions/runs/51964399687) verified. Access, IP restriction, MFA and Global Admin observed. staff-beta-access.ts permits auth and quality routes. 35 proposals, zero published. | Verify recovery and logout, Manager exam scope, audit history, stale revisions, reports and withdrawal. Keep admin off learner host. Do not expose every staging route. |
+| Student operations | Staging work covers directory, filters, profile, subscription history, payment diagnostics, progress, notes, audit and alerts. No equivalent beta route evidence. | Map beta identities and permissions first. Test scoped lookup, redacted support view, audited actions and alert acknowledgement with fixtures. Prove support can resolve a failed enrolment. |
+| Catalogue and commerce | CISSP catalogue present. Staff roles, coupon administration, exam settings, commerce and reconciliation require integration. Stripe sandbox only. | Check campaign dates, capacity under concurrency, duplicate prevention, expiry and retained progress. Require order/access reconciliation, refund and webhook tests before charging. |
+| Privacy and operations | Candidate export, erasure, pruning and consent-aware funnel. Full notice and live alert delivery outstanding. | Approve notices and version capture. Test opt-out, export, deletion, retention, staff exclusion, support and privacy inbox delivery and replies, alert drill, backup restore and rollback. |
+
+## Release gates in order
+
+| Phase | Status | Evidence to close |
+|---|---|---|
+| 13F.1 | Recorded | This inventory and decisions log |
+| 13G | Next | Five wording corrections, stronger alternatives, eight primary mock domains and isolated regression suite |
+| 13H | Held | Independent reviewer records key, nearest alternative, domain, rationale, source and exact revision per item. Separate permission for live draft saves. |
+| 13I | Held | Explicit publication approval, then verify 25 practice and 10 mock published privately. Complete [11O](docs/certpath-handover.md) with test account. |
+| 14A–D | Candidate | Reconcile schema, release enhanced learner privately, test mobile, account lifecycle and all learning journeys above. |
+| 15A–D | Partial | Integrate staff modules by minimum permissions. Verify learner support, coupon lifecycle, reporting and audit. |
+| 16A–C | Candidate | Run public build smoke tests and accessible walkthrough. Confirm product copy, privacy, support and closed/open registration states. |
+| 17A–B | Proposed | Expand reviewed bank and test timed mocks. Do not promise Standard with only the free samples. |
+| 18A–C | Blocked | Verify access isolation, recovery, abuse controls, mobile journeys, retention, alert delivery and restoration. Resolve critical failures and obtain launch decision. |
+| 19A–B | Closed | Start with 10 learners if approved. Review feedback, failed starts, support demand and return rates before 25 then 65 more. Stop on data loss, access mismatch or broken recovery. |
+| 20A–B | Deferred | Paid Standard after commerce validation. Adaptive tier after adequate item depth and measurement validation. |
+
+## Deployment and recovery
+
+Check the remote ledger and integrity before deployment. Candidate additions in db/beta are 0009_diagnostic.sql (beta_diagnostic), 0010_confidence.sql (confidence and bookmarked on beta_answers) and 0011_smart_revision.sql (beta_reviews). Live application unknown. Rehearse in order on a recovered private copy with synthetic records, verify historical defaults, foreign keys, deletion and old Worker compatibility. Separate beta D1 from staging. Preserve bindings, authentication and feature flags. Record previous versions, obtain recovery point and rehearse restore. On failure pause intake and redemption, preserve writes, roll back compatible code and reconcile before any data recovery.
+
+## Decisions for owner
+
+- [Product baseline](docs/product-design.md) specifies exam-specific Standard for 3, 6 or 12 calendar months and Pro for 3 months with Standard coverage throughout. Resolve Premium naming and pricing before release. A 30-day promotional grant is a separate proposal.
+- Decide between free-only intake and a founding offer after proving entitlement and capacity. Reconcile existing 25-place copy with proposed 100 total. No active public code yet.
+- Proposed public targets are 50 practice, 24 diagnostic, 25 introductory mock, 400 Standard practice and two full mocks. Count only reviewed, distinct items. A smaller free-only cohort can test usability with explicit limits. No exam pass prediction.
+- Track activation, diagnostic completion, next-day and day-seven return, reports and upgrades with eligible denominators. Exclude tests and staff. Review small cohorts qualitatively.
