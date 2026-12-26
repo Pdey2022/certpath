@@ -1,6 +1,32 @@
 # CertPath project handover
 
-Updated 25 December 2026 · CISSP only · Phase 11P.2 infrastructure deployed, staff access deferred, 11O blocked
+Updated 25 December 2026 · CISSP only · Phase 11P.2 infrastructure deployed, beta admin provisioned, staff MFA verified, quality queue disabled, 11O blocked
+
+## 26 December · Global Admin MFA verified
+
+D1 confirmed one TOTP credential, one consumed ticket and one unrevoked TOTP-authenticated session for the owner. The staff UI showed Global Admin. The generic question editor displayed Unavailable. The dedicated /admin/quality page loaded but reported the queue unavailable. All 25 practice and 10 mock items were drafts. None published. Keep quality writes off until approved. Next check recovery code storage and fresh sign-in, then address landing route and quality review access. No need to enrol again.
+
+## 26 December · Pre-enrolment credential rotation
+
+Owner completed replacement setup. Beta D1 confirmed the replacement password verifier, one revoked ticket, one unused replacement expiring 27 December 2026 at 14:26:39 UTC, unchanged active Global Admin and separate learner. This supersedes the original deadline. Authenticator enrolment still pending.
+
+## Phase 13B · Staff sign-in enabled on 26 December 2026
+
+Cloudflare confirmed one exact owner email allow rule on the beta staff application, a 15-minute application session, five encrypted Worker settings, STAFF_BETA_ENABLED true and BETA_QUALITY_ADMIN false. The approved IPv6 matched the staff host trace. TOTP freshness is 900 seconds. Unauthenticated sign-in redirected to the dedicated Access challenge. No learner or publication flag changes.
+
+Next verify email PIN delivery, password and private TOTP enrolment before the ticket deadline, recovery code storage, fresh sign-in and logout. A changed IP requires an approved allowlist update. Preserve the MFA seal key. Do not redeploy disabled defaults accidentally. The quality feature remains off.
+
+## Phase 13A · 26 December 2026 · Database provisioning verified
+
+Owner approved the beta grant and catalogue. D1 readback confirmed one active Global Admin linked to admin@certpath.uk, one distinct learner, the CISSP root with the admin as creator, three audit events and one unused enrolment ticket expiring 27 December 2026 at 14:01:44 UTC. Do not repeat provisioning. Renew only the ticket if expired. No credentials belong in this repository.
+
+Next configure restricted staff Access, approved IPs, Worker secrets and enabled sign-in with quality writes still off. Verify actual email delivery, private MFA enrolment, logout and expiry. No public registration, publication or payment changes.
+
+## Phase 13A · Earlier staff preflight
+
+The owner approved a single beta Global Admin for admin@certpath.uk with temporary forwarding to the existing personal destination. Cloudflare showed the new rule active. Delivery and mailbox MFA remain unverified. The inbox also receives support mail. Move to independent recovery before commercial launch.
+
+Live beta D1 binding matched the staff Worker config. Preflight found one learner, zero active staff roles, zero staff credentials and no CISSP record. A recovery bookmark was obtained. No grants, secrets, policies or database records changed. A local offline credential preparation helper passed its self-test. Wait for private setup completion, recheck the target and recovery point, then provision only the approved operator with an audit record. Never commit verifiers or tickets. Keep registration and publication closed.
 
 ## Phase 11P.3 · Staff setup plan for admin@certpath.uk
 
@@ -84,7 +110,7 @@ Development branch feature/12d-smart-revision builds on #286. Apply beta 0011_sm
 
 Read this file, AGENTS.md, docs/product-design.md, docs/build-plan.md, docs/beta-quality.md and docs/phase-11k-readiness.md. Compare with current main and live settings before acting. Update this handover with each milestone, including evidence, remaining risks and the next step.
 
-**First task** — respect the owner’s deferral of privileged account creation. Resume provisioning only when the owner supplies a dedicated staff identity and approves the grant. Both live study modes stopped at the first question. Resolve the content issue before completing 11O. The 12A–12J branches are development work only. The owner approved recording practice answers and using the sole introductory mock attempt on the private test account. No public launch, payment activation or blanket content approval was requested.
+**First task** — follow Phase 13A above. It supersedes the previous grant deferral. Both live study modes stopped at the first question. Resolve the content issue before completing 11O. The 12A–12J branches are development work only. The owner approved recording practice answers and using the sole introductory mock attempt on the private test account. No public launch, payment activation or blanket content approval was requested.
 
 ## Phase 11P.2 deployed state
 
