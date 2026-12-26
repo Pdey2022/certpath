@@ -1,6 +1,6 @@
 # CertPath project handover
 
-Updated 25 December 2026 · CISSP only · Phase 11P.2 infrastructure deployed, beta admin provisioned, staff MFA verified, quality queue disabled, 11O blocked
+Updated 26 December 2026 · CISSP only · Phase 11P.2 infrastructure deployed, beta admin provisioned, staff MFA verified, protected quality queue enabled, all items draft, 11O blocked
 
 ## 26 December · Global Admin MFA verified
 
@@ -9,6 +9,19 @@ D1 confirmed one TOTP credential, one consumed ticket and one unrevoked TOTP-aut
 ## 26 December · Pre-enrolment credential rotation
 
 Owner completed replacement setup. Beta D1 confirmed the replacement password verifier, one revoked ticket, one unused replacement expiring 27 December 2026 at 14:26:39 UTC, unchanged active Global Admin and separate learner. This supersedes the original deadline. Authenticator enrolment still pending.
+
+## Phase 13C · Protected question review
+
+Owner approved enabling the live BETA_QUALITY_ADMIN switch for inspection only. Cloudflare showed the beta staff flag and quality flag true. The signed-in page at https://staff-beta.certpath.uk/admin/quality showed 25 practice and 10 mock V1 drafts, zero published and no pending reports. The switch permits authorised mutations. No draft, review state, publication, learner or registration change was made.
+
+The development branch feature/13c-quality-landing routes beta authentication through the normal MFA steps to quality. The old editor path is only a guarded GET redirect. No editor API is exposed. The live deployment still needs the direct quality URL. Preserve the live flags and secrets when deploying. The existing bootstrap workflow is pinned to a historical commit with disabled defaults.
+
+### Editorial triage, no approval implied
+
+- Compare the 35 proposals in apps/api/src/beta-candidates.ts with the current V1 drafts. The proposed correct option remains uniquely longest on practice 5, 7, 12, 17, 20 and 24 and mock 2, 8 and 10. Rebalance plausible alternatives where helpful.
+- Practice 5 should use a payment approver with conflicting duties unless database privilege is intentional. Practice 8 should explicitly contrast two possession factors with a possession and knowledge pair. Practice 25 computes £7,000 correctly but tests subtraction alone. Ask for a risk treatment decision with an annual budget constraint.
+- Mock 1 should define the denominator as all departing employees in the period. Mock 2 asks which evidence demonstrates recovery but gives actions. Use comparable evidence choices such as a timed exercise report and a contractual target. Mock 6 should distinguish independent failure zones from a requirement for another region.
+- Next obtain approval before any draft edits. Recheck keys, explanations, domains and reviewer decisions by revision before any separate publication decision. Keep registration closed.
 
 ## Phase 13B · Staff sign-in enabled on 26 December 2026
 
