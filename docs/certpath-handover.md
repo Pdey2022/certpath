@@ -1,8 +1,14 @@
 # CertPath project handover
 
-Updated 25 December 2026 · CISSP only · Phase 11P.2 infrastructure deployed, staff bootstrap approved and pending, 11O blocked
+Updated 25 December 2026 · CISSP only · Phase 11P.2 infrastructure deployed, beta admin provisioned, staff sign-in pending, 11O blocked
 
-## Phase 13A · Staff preflight
+## Phase 13A · 26 December 2026 · Database provisioning verified
+
+Owner approved the beta grant and catalogue. D1 readback confirmed one active Global Admin linked to admin@certpath.uk, one distinct learner, the CISSP root with the admin as creator, three audit events and one unused enrolment ticket expiring 27 December 2026 at 14:01:44 UTC. Do not repeat provisioning. Renew only the ticket if expired. No credentials belong in this repository.
+
+Next configure restricted staff Access, approved IPs, Worker secrets and enabled sign-in with quality writes still off. Verify actual email delivery, private MFA enrolment, logout and expiry. No public registration, publication or payment changes.
+
+## Phase 13A · Earlier staff preflight
 
 The owner approved a single beta Global Admin for admin@certpath.uk with temporary forwarding to the existing personal destination. Cloudflare showed the new rule active. Delivery and mailbox MFA remain unverified. The inbox also receives support mail. Move to independent recovery before commercial launch.
 
