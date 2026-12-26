@@ -28,7 +28,7 @@ Audit at [13F](https://github.com/Pdey2022/certpath/commit/8b36aaae61400e703265b
 | 13F.1 | Recorded | This inventory and decisions log |
 | 13G | Candidate [#300](https://github.com/Pdey2022/certpath/pull/300) | Five wording corrections, stronger alternatives, eight primary mock domains and isolated regression suite |
 | 13G.1 | [Audit recorded](docs/phase-13g1-consolidation.md) | Reuse Standard engine. Verify staging rights and counts before import. |
-| 13H | Held | Independent reviewer records key, nearest alternative, domain, rationale, source and exact revision per item. Separate permission for live draft saves. |
+| 13H | [Blind worksheet](docs/13h-blind.md) prepared · 0/35 signed off | Independent reviewer records key, nearest alternative, domain, rationale, source and exact revision per item. Separate permission for live draft saves. |
 | 13I | Held | Explicit publication approval, then verify 25 practice and 10 mock published privately. Complete [11O](docs/certpath-handover.md) with test account. |
 | 14A–D | Candidate | Reconcile schema, release enhanced learner privately, test mobile, account lifecycle and all learning journeys above. |
 | 15A–D | Partial | Integrate staff modules by minimum permissions. Verify learner support, coupon lifecycle, reporting and audit. |
@@ -60,3 +60,10 @@ Supersedes the affected rows of the [13F review](docs/phase-13f-cissp-review.md)
 | M07 | D4 · Network filtering | Can source port or ACK alone prove an established connection? |
 
 Mock positions 1–10 map to D6, D1, D2, D5, D3, D7, D4, D1, D8, D6. This is an editorial classification. Keyword regression checks cannot establish subject accuracy. Ten questions cannot estimate domain mastery. Historical V1 stays intact. Deploy matching learner coaching before making changed topics available, or the old learner could display an unrelated reflection. Recheck exact-stem prompt matching after any staff edit.
+
+## 13H · Release sequence
+
+1. Complete the [blind worksheet](docs/13h-blind.md) before opening the [review guide](docs/13h-guide.md). Freeze free candidate blob 54153f9abd3c37daffc2cda38b79e07cdf6d2e88. Resolve disputed answers, P15 tagging and the M07 destination scope. Repeat review if wording changes.
+2. With separate release approval, deploy the tested staff preview only. Preserve Access, IP, TOTP, secret bindings and beta database. Compare all proposal texts with the signed version. Stop on an unexpected live revision. The 13E preview is stale.
+3. With explicit authorisation for draft writes, save only approved candidates. Confirm draft state, author, audit and revision linkage. Do not mark reviewed or publish automatically. A mistaken draft needs a new corrective revision, not deletion of history.
+4. Rehearse matching learner code against the restored beta schema, including prior answers and new coaching for P17, M03, M05, M07 and M08. Old learner prompts are incompatible with replacement topics. Verify free allowances, separate Standard access, session release and rollback. Obtain publication approval separately.

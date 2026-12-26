@@ -2,6 +2,10 @@
 
 Updated 26 December 2026 · CISSP only · Phase 11P.2 infrastructure deployed, beta admin provisioned, staff MFA verified, protected quality queue enabled, all items draft, 11O blocked
 
+## 13G.1 and 13H · 26 December
+
+[Consolidation audit](phase-13g1-consolidation.md) found a completed 463-item staging checkpoint and existing Standard integration. Remote counts and rights unconfirmed. [Blind review](13h-blind.md) prepared for 35 free proposals. No human decisions or live changes. Follow the [master plan](../CERTPATH_BETA_MASTER_PLAN.md) before any release.
+
 ## Phase 13F.1 and 13G · 26 December
 
 Use the [master plan](../CERTPATH_BETA_MASTER_PLAN.md) for release gates. #299 records the audit. #300 changes ten proposals and adds matching learner coaching and regression checks. Development only. No question writes, deployment, migration or public intake. The 13E staff build still shows the earlier proposals. Check the latest CI run, then review the exact 13G content independently. Coordinate staff preview and learner compatibility before publication. Earlier “Resume here” instructions are historical.
