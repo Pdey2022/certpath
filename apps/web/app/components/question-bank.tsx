@@ -186,7 +186,7 @@ export function QuestionBank({
   return (
     <div className="qb">
       <div className="qb-nav" role="group" aria-label="Question tools">
-        {views.map((v) => (
+        {views.filter(v=>import.meta.env?.VITE_CERTPATH_STAFF_BETA!=="true" || v!=="Import / export").map((v) => (
           <button
             key={v}
             className={v === view ? "button-primary" : "button-secondary"}
