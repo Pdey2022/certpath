@@ -886,6 +886,17 @@ test("Phase 13E rehearses every revision and shuffled learner answer in isolatio
   assert.ok(member);
   const encode=(v:string)=>v.replaceAll("&","&amp;").replaceAll("<","&lt;").replaceAll(">","&gt;");
   const {items}=await qualityReport(store);
+  // Editorial primary objectives. These labels do not feed learner analytics.
+  const mockObjectives=[
+    [6,"auditor examines"],[1,"supplier hosts"],[2,"sanitisation"],[5,"restart"],
+    [3,"policy engine"],[7,"flood"],[4,"HTTPS"],[1,"exception"],
+    [8,"running web application"],[6,"audit finding"]
+  ] as const;
+  assert.equal(new Set(mockObjectives.map(([domain])=>domain)).size,8);
+  for(const [i,[,term]] of mockObjectives.entries()){
+    const stem=items.find(r=>r.mode==="mock" && r.position===i+1)?.candidate?.[0];
+    assert.ok(stem?.toLowerCase().includes(term.toLowerCase()),term);
+  }
   for(const mode of ["practice","mock"] as const){
     const rows=items.filter(r=>r.mode===mode).sort((a,b)=>a.position-b.position);
     assert.equal(rows.length,samples[mode].length);
@@ -913,6 +924,9 @@ test("Phase 13E rehearses every revision and shuffled learner answer in isolatio
       assert.equal(result.includes(encode(body[6])),mode==="practice" || position===rows.length);
       if(position===rows.length){
         assert.ok(result.includes(Math.ceil(rows.length/2)+" of "+rows.length+" correct"));
+        const coachingTerms=mode==="practice"?["limit future drift"]:
+          ["each drive before release","no current authorisation","new inbound session","expiry date"];
+        for(const term of coachingTerms)assert.ok(result.includes(term),term);
         for(const r of rows)assert.ok(r.candidate && result.includes(encode(r.candidate[6])));
       }
     }
