@@ -1,3 +1,4 @@
+import { planView, type planInput } from "@certpath/contracts";
 import {studyDeviceSchema,studyDeviceCommand,type StudyDeviceCommand} from "@certpath/contracts";
 import {engineCommand,engineResponse,type EngineCommand} from "@certpath/contracts";
 import {adaptiveCommandSchema, adaptiveResponseSchema,type AdaptiveCommand} from "@certpath/contracts";
@@ -267,4 +268,12 @@ export function engineRequest(command: EngineCommand) {
 export function deviceStatus(){return requestJson("/devices",studyDeviceSchema)}
 export function deviceAction(command:StudyDeviceCommand){
   return postJson("/devices",command,studyDeviceCommand,studyDeviceSchema);
+}
+
+export type StudyPreferences = z.infer<typeof planView>;
+export async function loadPlan(certificationId: string, examVersionId: string, input?: z.infer<typeof planInput>) {
+  const query = new URLSearchParams({ certificationId, examVersionId });
+  return requestJson("/study-plan?" + query, planView, input ? {
+    method: "POST", body: JSON.stringify(input), headers: { "X-CSRF-Token": await getCsrfToken() },
+  } : {});
 }

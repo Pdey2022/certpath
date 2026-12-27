@@ -31,6 +31,12 @@ The retired beta-membership.ts requires beta_members. Do not copy that prerequis
 
 Regression scope in PR #307 covers two reset links, revoked sessions, unchanged Standard grant and a resumed synthetic practice attempt. Release evidence still requires a private pilot check with a returning learner. Revert the PR before deployment if checks fail. Real email recovery for generated handles requires a separately verified recovery identity.
 
+## 14C · Pilot study planning
+
+Extend the active /app/home group and reuse the protected practice engine for short domain diagnostics. Use completed practice answers by historical revision, the pilot catalogue and self-rated confidence. Adapt the beta planner's miss weighting. Leave timed mock readiness, grants, saved attempts and the existing next step intact. The retired fixed diagnostic and beta account tables are unnecessary for these checks.
+
+Migration 0031 is additive. Before deployment verify pilot migration history, apply in a rehearsal, confirm access and deletion handling and test the private journey. Roll back code first and preserve saved plans. No live migration or deployment authorised by this change.
+
 ## Evidence and change control
 
 Audit at [13F](https://github.com/Pdey2022/certpath/commit/8b36aaae61400e703265bde93af942d87d5a453b) compared with main beb5e11, 77 commits ahead, none behind, 24 changed files. Open PR snapshot #283–298 plus #248, #215, #25, #17 and #15. Review older PRs separately. Reconcile #283 notes with the later [handover](docs/certpath-handover.md). Review the integrated #297 plus the #298 documentation and subsequent changes once. Avoid merging duplicate branches. Main pushes can deploy public and staging builds.
@@ -64,7 +70,7 @@ Audit at [13F](https://github.com/Pdey2022/certpath/commit/8b36aaae61400e703265b
 | 13I | Held | Explicit publication approval, then verify 25 practice and 10 mock published privately. Complete [11O](docs/certpath-handover.md) with test account. |
 | 14A | Mapped | Map pilot entry points, shared services and beta enhancements. Establish regression checks and consolidation ownership. |
 | 14B | In review · PR #307 | Integrate authentication, membership and recovery without losing learner identity or grants. |
-| 14C | Planned | Enhance the pilot learner dashboard with study planning, diagnostic, confidence and revision tools. |
+| 14C | In review | Enhance the pilot learner dashboard with study planning, diagnostic, confidence and revision tools. |
 | 14D | Planned | Verify existing practice, timed mock and adaptive engines against entitlement boundaries and historical attempts. |
 | 14E | Planned | Reuse the comprehensive staff console. Verify scoped student support, roles, audit and reporting module by module. |
 | 14F | Planned | Reuse exam management, map taxonomy and validate question revisions and reviewed content. Rehearse the catalogue dependency from 13H.3. |

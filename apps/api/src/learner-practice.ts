@@ -1,3 +1,5 @@
+import { planScope, planInput, planView } from "@certpath/contracts";
+import { studyPlan } from "./security/practice.ts";
 import {studyDeviceCommand} from "@certpath/contracts";
 import {studyDevice,leasedDatabase} from "./security/study-lease.ts";
 import {engine} from "./engine.ts";
@@ -313,6 +315,27 @@ api.get("/scopes", async (context) => {
     Date.now(),
   );
   return context.json(practiceScopeResponseSchema.parse(result));
+});
+
+api.on(["GET", "POST"], "/study-plan", async (context) => {
+  const { userId, tokenDigest } = context.get("principal");
+  const scope = planScope.safeParse(context.req.query());
+  if (!scope.success) return response(context, 400, "validation_error");
+  let preferences;
+  if (context.req.method === "POST") {
+    const denied = await protectMutation(context);
+    if (denied) return denied;
+    const parsed = await readJson(context, planInput);
+    if ("response" in parsed) return parsed.response;
+    preferences = parsed.value;
+    if (preferences.certificationId !== scope.data.certificationId ||
+        preferences.examVersionId !== scope.data.examVersionId) return response(context, 400, "validation_error");
+  }
+  const result = await studyPlan(context.env.DB, userId, tokenDigest, scope.data, preferences);
+  if (!result) return response(context, 403, "access_required");
+  if (result === "invalid") return response(context, 400, "validation_error");
+  if (result === "conflict") return response(context, 409, "plan_changed");
+  return context.json(planView.parse(result));
 });
 
 api.get("/dashboard", async (context) => {

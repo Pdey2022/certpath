@@ -2,6 +2,10 @@
 
 **Start every session with the [CertPath Constitution](../CONSTITUTION.md).** The pilot evolves into the production application. Carry forward beta improvements into shared modules. [14B](https://github.com/Pdey2022/certpath/pull/307) is in review. Check CI and the [recovery boundaries](../CERTPATH_BETA_MASTER_PLAN.md#14b--returning-learner-continuity) first. Password reset tests use synthetic local mail. Generated staging accounts have no recovery inbox. Verify private sign-in and saved progress before release. No deployment or public intake change. The numbered milestones below are historical where they conflict with the [current roadmap](../CERTPATH_BETA_MASTER_PLAN.md). No release or data change is implied.
 
+## 27 December 2026 · Phase 14C
+
+Review the [study plan](../CERTPATH_BETA_MASTER_PLAN.md#14c--pilot-study-planning) on feature/14c-study-plan. No live changes. Test a new learner, save ratings, reload, complete a targeted practice check, confirm progress and resume after recovery. Check grace access and mobile navigation. These are short domain checks. A full eight-domain assessment is outside this implementation.
+
 ## 27 December 2026 · Phase 14A
 
 The [integration map](../CERTPATH_BETA_MASTER_PLAN.md#14a--pilot-integration-map--27-december-2026) assigns each pilot journey to a phase with regression checks. Source mapping is complete. Pilot end-to-end testing remains outstanding. Keep public intake, publishing and live charging closed.

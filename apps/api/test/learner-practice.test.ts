@@ -1901,3 +1901,35 @@ it("requires recent authentication for new browsers and renews only at the bound
  expect(denied).toBeNull();
  expect(await studyDevice(database,fresh,browser,{action:"transfer",lease:recovered.data.lease!},now+2000100)).toMatchObject({ok:false,error:"verify_device"});
 });
+
+it("keeps study plans private, rejects stale writes and counts completed answers", async () => {
+  const scope = await createContentScope(database);
+  await publishQuestion(scope, "plan-" + crypto.randomUUID());
+  const learner = await createLearner(scope.certificationId);
+  const other = await createLearner(scope.certificationId);
+  const ids = { certificationId: scope.certificationId, examVersionId: scope.examVersionId };
+  const path = "/study-plan?" + new URLSearchParams(ids);
+  const body = { ...ids, revision: 0, hours: 4, ratings: [{ domain: scope.domainId, level: 1 }] };
+  const save = { method: "POST", body };
+  expect((await request(learner, path, { ...save, csrf: false })).status).toBe(400);
+  expect((await request(learner, path, { ...save, body: { ...body, ratings: [{ domain: "foreign", level: 2 }] } })).status).toBe(400);
+  const saved = await request(learner, path, save);
+  expect(saved.status).toBe(200);
+  expect(await saved.json()).toMatchObject({ ...body, revision: 1 });
+  expect((await request(learner, path, save)).status).toBe(409);
+  expect(await (await request(other, path)).json()).toMatchObject({ revision: 0, ratings: [] });
+  const practice = await createPractice(learner, scope, 1);
+  expect(practice.response.status).toBe(201);
+  const answer = await request(learner, "/attempts/" + practice.body.attempt.id + "/answers", {
+    method: "POST", body: { expectedVersion: 1, requestId: crypto.randomUUID(), selectedOptionKey: "A" },
+  });
+  expect(answer.status).toBe(200);
+  const restored = await request(learner, path);
+  assertPrivate(restored);
+  expect(await restored.json()).toMatchObject({
+    ...body, revision: 1, domains: [{ id: scope.domainId, answered: 1, correct: 1, available: 1 }],
+  });
+  await replaceGrantExpiry(database, learner.userId, Date.now() - 1);
+  expect((await request(learner, path)).status).toBe(403);
+  expect((await request(learner, path, { ...save, body: { ...body, revision: 1 } })).status).toBe(403);
+});

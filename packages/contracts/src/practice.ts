@@ -350,3 +350,16 @@ export const adaptiveResponseSchema = z.discriminatedUnion("state", [
 ]);
 export type AdaptiveCommand = z.infer<typeof adaptiveCommandSchema>;
 export type AdaptiveResponse = z.infer<typeof adaptiveResponseSchema>;
+
+export const planScope = z.object({ certificationId: id, examVersionId: id }).strict();
+export const planInput = planScope.extend({
+  hours: safeInteger.min(1).max(40),
+  revision: safeInteger.nonnegative(),
+  ratings: z.array(z.object({ domain: id, level: safeInteger.min(1).max(3) }).strict()).max(200),
+});
+export const planView = planInput.extend({
+  domains: z.array(z.object({
+    id, title: z.string(), correct: safeInteger.nonnegative(), answered: safeInteger.nonnegative(),
+    available: safeInteger.nonnegative(),
+  })).max(200),
+});

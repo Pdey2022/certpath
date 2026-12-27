@@ -149,6 +149,10 @@ export function LearnerPractice({beta=false}:{beta?:boolean}={}) {
         if (linked && !choice) setLoadError("The selected exam is unavailable. Choose another authorised exam.");
         const domain = linked ? query.get("domain") : null;
         const available = choice?.domains.some(item => item.id === domain);
+        if (choice && linked && available && !requestedAttemptId && query.get("check") === "1") {
+          const count = Number(query.get("count"));
+          if (Number.isInteger(count) && count >= 1 && count <= 5) setQuestionCount(count);
+        }
         setUnavailableDomain(Boolean(choice && domain && !available));
         setSelectedDomain(available ? domain ?? "" : "");
         if (!requestedAttemptId) return;
