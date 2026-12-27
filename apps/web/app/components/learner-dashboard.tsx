@@ -1,3 +1,4 @@
+import { loadPlan, type StudyPreferences } from "../lib/learner-practice-api";
 import { useEffect, useState } from "react";
 import { Link, useNavigate } from "react-router";
 import {
@@ -160,6 +161,98 @@ function StudyPlan({ group }: { group: ExamGroup }) {
       </div>
     </section>
   );
+}
+
+function WeeklyPlan({ group }: { group: ExamGroup }) {
+  const { certificationId, examVersionId } = group;
+  const [plan, setPlan] = useState<StudyPreferences>();
+  const [retry, reload] = useState(0);
+  const [message, report] = useState("");
+  const [saving, busy] = useState(false);
+  useEffect(() => {
+    let current = true;
+    report("");
+    setPlan(undefined);
+    loadPlan(certificationId, examVersionId).then(
+      data => { if (current) setPlan(data); },
+      () => { if (current) report("Plan unavailable. You can still use the study links above."); },
+    );
+    return () => { current = false; };
+  }, [certificationId, examVersionId, retry]);
+  if (!plan) return message ? <p>{message} <button type="button" onClick={() => reload(retry + 1)}>Retry</button></p>
+    : <p role="status">Loading study plan…</p>;
+
+  const { hours, ratings, revision, domains } = plan;
+  const level = (id: string) => ratings.find(r => r.domain === id)?.level;
+  // Adapt the confidence and smoothed miss weighting from beta-plan.schedule.
+  const priority = (d: StudyPreferences["domains"][number]) =>
+    3 - (level(d.id) ?? 2) + 3 * (d.answered - d.correct) / (d.answered + 1);
+  const focus = domains.filter(d => d.available > 0).sort((a, b) =>
+    priority(b) - priority(a) || a.answered - b.answered)[0];
+  const sessions = Math.min(hours * 2, 7);
+  const minutes = Math.round(hours * 60 / sessions);
+  async function save() {
+    busy(true);
+    report("");
+    try {
+      setPlan(await loadPlan(certificationId, examVersionId, {
+        certificationId, examVersionId, hours, ratings, revision,
+      }));
+      report("Plan saved.");
+    } catch (error) {
+      report(error instanceof LearnerPracticeApiError && error.status === 409
+        ? "A newer plan exists. Reload before editing again."
+        : "Could not save. Check your access and try again.");
+    } finally { busy(false); }
+  }
+  const count = Math.min(5, focus?.available ?? 0);
+  return <section className="learner-dashboard-section">
+    <p className="eyebrow">Weekly plan</p>
+    <h3>{focus ? focus.title : "Choose your study time"}</h3>
+    <p>{sessions} sessions of about {minutes} minutes each. Spend the first half practising and the rest reviewing explanations.</p>
+    {focus && <>
+      <p>{focus.answered === 0
+        ? "No completed practice here yet. Start with a short diagnostic."
+        : focus.correct < focus.answered
+          ? `Review missed concepts. You got ${focus.correct} of ${focus.answered} correct in completed practice.`
+          : "Check whether you can explain each answer without guessing."}</p>
+      {!group.resumable.length && <Link className="button-secondary" to={"/app/practice/live?" +
+        new URLSearchParams({ exam: certificationId, version: examVersionId, domain: focus.id, check: "1", count: String(count) })}>
+        Set up a {count}-question check
+      </Link>}
+      <p>Short checks count as practice. Return after completing one to see your updated results. Readiness comes from timed mocks.</p>
+    </>}
+    <details>
+      <summary>{revision ? "Edit weekly goal and confidence" : "Personalise my plan"}</summary>
+      <fieldset disabled={saving}>
+        <legend>Lower confidence and missed answers raise a domain’s priority.</legend>
+        <label>Hours per week{" "}
+          <select value={hours} onChange={e => { report(""); setPlan({ ...plan, hours: Number(e.target.value) }); }}>
+            {Array.from({length: 40}, (_, i) => <option key={i}>{i + 1}</option>)}
+          </select>
+        </label>
+        {domains.map(d => <p key={d.id}>
+          <label>{d.title}{" "}
+            <select value={level(d.id) ?? 0} onChange={e => {
+              const value = Number(e.target.value);
+              const next = ratings.filter(r => r.domain !== d.id);
+              if (value) next.push({domain: d.id, level: value});
+              setPlan({...plan, ratings: next});
+              report("");
+            }}>
+              <option value="0">Unrated</option><option value="1">Low</option>
+              <option value="2">Moderate</option><option value="3">High</option>
+            </select>
+          </label><br />
+          {d.answered ? `${d.correct} of ${d.answered} correct` : "No completed practice"}
+          {!d.available && " · No questions available"}
+        </p>)}
+        <button type="button" className="button-primary" onClick={save}>{saving ? "Saving…" : "Save plan"}</button>
+      </fieldset>
+      <p role="status">{message}</p>
+      {message && message !== "Plan saved." && <button type="button" onClick={() => reload(retry + 1)}>Reload saved plan</button>}
+    </details>
+  </section>;
 }
 
 function RecentProgress({ group }: { group: ExamGroup }) {
@@ -477,7 +570,7 @@ export function LearnerDashboard() {
                 </p>
               )}
 
-              {group.access.state === "active" && <StudyPlan group={group} />}
+              {group.access.state === "active" && <><StudyPlan group={group} /><WeeklyPlan key={JSON.stringify([group.certificationId, group.examVersionId])} group={group} /></>}
               <ReadinessPanel group={group} />
 
               {group.resumable.length > 0 && (
