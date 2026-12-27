@@ -115,7 +115,9 @@ function PilotCoupon() {
           report("Offer unavailable. Check the code, your current access and any pending payment.");
           return;
         }
-        if (!result.ok || (await result.json()).redeemed !== true) throw Error();
+        const confirmation: unknown = await result.json();
+        if (!result.ok || !confirmation || typeof confirmation !== "object" ||
+            !("redeemed" in confirmation) || confirmation.redeemed !== true) throw Error();
         setDone(true);
         report("Standard access activated. Refresh your dashboard to see the change.");
       } catch { report("We could not confirm activation. Refresh and check your access before retrying."); }
