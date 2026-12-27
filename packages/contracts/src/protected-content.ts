@@ -233,6 +233,12 @@ export const bankResponseSchema = z.object({
   items: z.array(bankScope.extend(questionListResponseSchema.shape.items.element.shape)),
   nextCursor: id.nullable(),
   groups: z.array(bankScope.extend({ count: safeInteger })),
+  coverage: z.array(bankScope.omit({ difficulty: true, workflowState: true }).extend({
+    topicId: id.nullable(), topic: z.string().nullable(),
+    published: safeInteger.nonnegative(), unsealed: safeInteger.nonnegative(),
+    newer: safeInteger.nonnegative(), easy: safeInteger.nonnegative(),
+    medium: safeInteger.nonnegative(), hard: safeInteger.nonnegative(),
+  })),
 }).strict();
 
 export const questionRevisionListResponseSchema = contentPageSchema(
