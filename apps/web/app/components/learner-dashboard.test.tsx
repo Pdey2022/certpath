@@ -366,3 +366,21 @@ test("adaptive workspace uses the console menu and hides keys until report revie
   await screen.findByText(/Synthetic reason/);
   assert.deepEqual(requests,["list","start","answer"]);
 });
+
+test("mobile workspace focuses the current destination and Escape restores the toggle", async () => {
+  const { WorkspaceShell } = await import("./workspace-shell");
+  const router = createMemoryRouter([{
+    path: "/app/mock/live",
+    element: createElement(WorkspaceShell, {
+      title: "Study", mobileNavigation: "learner", links: [], children: "Study content",
+    }),
+  }], { initialEntries: ["/app/mock/live"] });
+  render(createElement(RouterProvider, { router }));
+  const button = screen.getByRole("button", { name: "Toggle navigation" });
+  fireEvent.click(button);
+  const current = screen.getByRole("link", { name: "Timed mock" });
+  assert.ok(document.activeElement === current);
+  fireEvent.keyDown(current, { key: "Escape" });
+  assert.equal(button.getAttribute("aria-expanded"), "false");
+  assert.ok(document.activeElement === button);
+});
