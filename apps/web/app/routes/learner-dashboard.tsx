@@ -42,11 +42,11 @@ export default function LearnerDashboardRoute({
       mobileNavigation="learner"
       links={links}
     >
-      <LearnerDashboard />
-      {loaderData.coupons && <PilotCoupon />}
+      <LearnerDashboard coupons={loaderData.coupons} shop={"staging" in loaderData && loaderData.staging === true} />
+      {loaderData.coupons && <div id="pilot-coupon" tabIndex={-1}><PilotCoupon /></div>}
       <StudyDevices />
       {"staging" in loaderData && loaderData.staging === true ? (
-        <Shop />
+        <div id="pilot-shop" tabIndex={-1}><Shop /></div>
       ) : (
         loaderData.sandboxExam && (
           <SandboxCheckout exam={loaderData.sandboxExam} staging={false} />

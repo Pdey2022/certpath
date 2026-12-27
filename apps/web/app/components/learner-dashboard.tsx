@@ -140,7 +140,7 @@ function StudyPlan({ group }: { group: ExamGroup }) {
             : !current
               ? "Take a new timed mock to update your study plan."
               : focus
-                ? "Review the explanations for missed questions, then take a timed mock to measure progress."
+                ? `Review missed questions in ${focus.title}, then take a timed mock to measure progress.`
                 : "Compare your next timed mock with your recent results."}
       </p>
       <div className="study-actions">
@@ -152,10 +152,10 @@ function StudyPlan({ group }: { group: ExamGroup }) {
             Open saved attempt
           </Link>
         )}
-        <Link className="button-secondary" to={"/app/practice/live?" + query}>
+        <Link className={!pending && (!group.readiness || focus) ? "button-primary" : "button-secondary"} to={"/app/practice/live?" + query}>
           {focus ? "Practise recommended domain" : "Set up practice"}
         </Link>
-        <Link className="button-secondary" to={mock}>
+        <Link className={!pending && group.readiness && !focus ? "button-primary" : "button-secondary"} to={mock}>
           Set up timed mock
         </Link>
       </div>
@@ -452,7 +452,27 @@ function ReadinessPanel({
   );
 }
 
-export function LearnerDashboard() {
+function StudySnapshot({ group }: { group: ExamGroup }) {
+  const practice = group.completed.filter(a => a.kind === "practice").length;
+  const mocks = group.completed.filter(a => a.kind === "timed_mock").length;
+  const check = group.readiness;
+  return (
+    <section className="study-snapshot" aria-label="Your study snapshot">
+      <dl>
+        <div><dt>Recent practice sets</dt><dd>{practice}</dd></div>
+        <div><dt>Recent timed mocks</dt><dd>{mocks}</dd></div>
+        <div><dt>Readiness check</dt><dd>{!check ? "No result" : check.isCurrent ? "Current" : "Out of date"}</dd></div>
+      </dl>
+      <details>
+        <summary>How to use these results</summary>
+        <p>Counts cover completed attempts in your recent history for this exam version. Practice helps you review mistakes. Timed mocks measure readiness.</p>
+        <p>A readiness score guides your study and cannot predict an exam pass.</p>
+      </details>
+    </section>
+  );
+}
+
+export function LearnerDashboard({ coupons = false, shop = false }: { coupons?: boolean; shop?: boolean }) {
   const navigate = useNavigate();
   const [dashboard, setDashboard] = useState<LearnerDashboard | null>(null);
   const [loading, setLoading] = useState(true);
@@ -531,6 +551,14 @@ export function LearnerDashboard() {
         </div>
       )}
 
+      {!loading && !error && dashboard && (
+        <nav className="study-actions" aria-label="Membership and help">
+          {coupons && <a href="#pilot-coupon">Redeem a Standard code</a>}
+          {shop && <a href="#pilot-shop">Compare test plans</a>}
+          <a href="mailto:support@certpath.uk">Get study support</a>
+        </nav>
+      )}
+
       {!loading && !error && dashboard?.groups.length === 0 && (
         <section className="card learner-dashboard-empty">
           <h2>No active exam access</h2>
@@ -560,6 +588,7 @@ export function LearnerDashboard() {
                   {group.versionKey} · {group.examVersionTitle}
                 </p>
               </header>
+              <StudySnapshot group={group} />
 
               {group.access.state !== "active" && (
                 <p className="card" role="status">

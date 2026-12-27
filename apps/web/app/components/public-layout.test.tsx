@@ -115,6 +115,11 @@ test("public home and plans include navigation and contacts before hydration", a
     }
     assert.match(html, /id="main-content"/);
     assert.match(html, /id="faq"/);
+    assert.match(html, /Registration and purchases are closed/);
+    assert.match(html, /Planned code · inactive/);
+    assert.match(html, /Redeem a Standard code/);
+    assert.match(html, /Protected results may become unavailable/);
+    assert.match(html, /Requires Standard for the full three-month term/);
     if (!plansOnly) assert.match(html, /id="practice"/);
     assert.doesNotMatch(html, /staff-beta|href="\/register/);
   }

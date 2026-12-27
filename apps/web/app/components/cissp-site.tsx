@@ -91,7 +91,7 @@ function Trail() {
 const plans=[
   ["Free","Build a routine","25 practice questions","One 10-question introductory mock","Saved answers and explanations"],
   ["Standard","Practise under time pressure","Full CISSP practice bank","Timed mock exams and progress history","Keep your free results when you upgrade"],
-  ["Premium","Adjust the challenge","Adaptive practice","Reports on stronger and weaker areas","Planned after Standard preparation"]
+  ["Premium","Adjust the challenge","Adaptive practice","Reports on stronger and weaker areas","Requires Standard for the full three-month term"]
 ];
 
 export function CisspSite({plansOnly=false}:{plansOnly?:boolean}) {
@@ -124,12 +124,12 @@ export function CisspSite({plansOnly=false}:{plansOnly?:boolean}) {
           <div><code>FOUNDING100</code><small>Planned code · inactive</small></div>
         </aside>
         <details className="cp-joining"><summary>How to join when registration opens</summary>
-          <ol><li>Create a free CISSP account and verify your email.</li><li>Sign in and start a study plan or go straight to practice.</li><li>If eligible, redeem the founding code in your account for 30 days of Standard. You can keep studying on Free without a code.</li></ol>
+          <ol><li>Create a free CISSP account and verify your email.</li><li>Sign in and open your learning dashboard.</li><li>If eligible, choose “Redeem a Standard code” and enter the offer code. Check that Standard is active before starting protected practice.</li></ol>
           <p>Questions? <a href="mailto:support@certpath.uk">support@certpath.uk</a></p>
         </details>
         <p className="cp-tag">Membership options</p>
         <h2>{plansOnly?"Compare planned access":"Choose how you want to study"}</h2>
-        <p>Registration and purchases are closed. Here’s what each plan will include.</p>
+        <p>Registration and purchases are closed. Try the three public questions now. The plans below describe future access.</p>
         <div className="cp-plans">{plans.map(([title,subtitle,...items])=><section key={title}>
           <h3>{title}</h3><strong>{subtitle}</strong><ul>{items.map(item=><li key={item}>{item}</li>)}</ul>
         </section>)}</div>
@@ -139,9 +139,9 @@ export function CisspSite({plansOnly=false}:{plansOnly?:boolean}) {
         <div>{[
           ["Can I register today?","Registration is closed. You can try the three sample questions and explore the demo without signing up."],
           ["How will the founding offer work?","Once registration opens, eligible learners will have up to 45 days from the campaign start to redeem the code, subject to available places. Your 30 days start when you redeem it."],
-          ["What happens after 30 days?","Your free account and saved results remain available. Standard access ends unless you have another active Standard subscription."],
+          ["What happens after 30 days?","Standard access ends unless another grant covers you. Your progress is retained. Protected results may become unavailable until you renew."],
           ["Are these real exam questions?","These are illustrative examples. They do not reproduce exam questions or predict whether you will pass."],
-          ["Which certification is included?","The first beta is for CISSP only. Premium adaptive practice is separate from the founding offer."]
+          ["Which certification is included?","The founding offer covers CISSP only. Premium adaptive practice is separate from the founding offer."]
         ].map(([title,answer])=><details key={title}><summary>{title}</summary><p>{answer}</p></details>)}</div>
       </section>
     </main>
