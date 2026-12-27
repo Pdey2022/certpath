@@ -360,9 +360,13 @@ describe("staging Lambda password verifier", () => {
 it("creates isolated synthetic learners and verifies generated credentials in D1 without Lambda", async () => {
   const verifier = vi.fn(async () => false);
   const app = createApi(fetch, Date.now, verifier);
+  const countAccounts = async () => (await database.prepare(
+    "SELECT count(*) AS n FROM auth_identities WHERE issuer=?",
+  ).bind(stagingPasswordIssuer).first<{n:number}>())!.n;
+  const capacity = (await countAccounts()) + 1;
   const bindings = {
     DB: database, PUBLIC_SITE_ORIGIN: stagingLearnerAuthOrigin,
-    STAGING_LEARNER_AUTH_ENABLED: "true", STAGING_GENERATED_ACCOUNTS: "true", PILOT_REGISTRATION_LIMIT: "1",
+    STAGING_LEARNER_AUTH_ENABLED: "true", STAGING_GENERATED_ACCOUNTS: "true", PILOT_REGISTRATION_LIMIT: String(capacity),
     STAGING_STUDENT_MOBILITY: "true", verifiedPilotAccess: false,
     STAGING_LEARNER_EMAIL: "learner@example.test", STAGING_TESTER_IPS: testerIp,
     CSRF_HMAC_SECRET: crypto.randomUUID(),
@@ -397,6 +401,7 @@ it("creates isolated synthetic learners and verifies generated credentials in D1
   await csrf();
   const full = await call("register-pilot", {});
   expect(full.status).toBe(409);
+  expect(await countAccounts()).toBe(capacity);
   expect(await full.json()).toMatchObject({error:{code:"pilot_full"}});
   const row = await database.prepare("SELECT password_hash,user_id FROM learner_password_credentials WHERE email = ?")
     .bind(account.email).first<{password_hash:string;user_id:string}>();
