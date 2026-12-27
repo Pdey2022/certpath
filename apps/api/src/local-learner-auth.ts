@@ -912,6 +912,15 @@ export function createLocalLearnerAuthApi(
            )
          RETURNING operation_id`,
       ).bind(operationId, timestamp, operationId, timestamp),
+      // Scope sibling invalidation to the reset token consumed by this batch.
+      context.env.DB.prepare(
+        `DELETE FROM learner_auth_tokens
+         WHERE purpose = 'password_reset' AND consumed_at IS NULL
+           AND user_id = (
+             SELECT user_id FROM learner_auth_tokens
+             WHERE consumed_operation_id = ? AND purpose = 'password_reset'
+           )`,
+      ).bind(operationId),
     ]);
     if (
       results[0]?.meta.changes !== 1 ||
