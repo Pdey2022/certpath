@@ -1998,3 +1998,10 @@ td {
   .od-shell .od-side nav a { min-height: 44px; overflow-wrap: anywhere; }
   .od-shell .od-top .od-mobile { min-width: 44px; min-height: 44px; }
 }
+
+.study-snapshot dl { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%, 10rem),1fr)); gap:.75rem; }
+.study-snapshot dl div { background:#eff7f6; color:#103240; border-radius:.75rem; padding:1rem; }
+.study-snapshot dt { font-size:.9rem; }
+.study-snapshot dd { margin:.35rem 0 0; font-size:1.35rem; font-weight:700; }
+.study-snapshot summary { cursor:pointer; padding-block:.75rem; }
+.learner-dashboard > nav.study-actions a { display:inline-flex; align-items:center; min-height:44px; }
