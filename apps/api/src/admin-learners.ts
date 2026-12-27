@@ -555,7 +555,8 @@ adminLearnersApi.get("/learners/:learnerId/subscriptions", async (context) => {
     actor: staff.requester,
     learnerUserId: learnerId,
     operationId: `api:${payments ? "payments" : progress ? "progress" : "subscriptions"}:${crypto.randomUUID()}`,
-    now,
+    now: Date.now(),
+    requireGlobalAdmin: Boolean(payments || progress),
     policy: context.get("principal").configuration.policy,
   });
   if (!audited) return errorResponse(context, 401, "unauthenticated");

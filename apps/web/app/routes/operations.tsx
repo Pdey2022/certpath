@@ -142,6 +142,17 @@ function Students({ order, staff, initial, close }: { order: string; staff: Staf
     });
   }
   const path = "/learners/" + encodeURIComponent(student?.userId ?? "");
+  function readHistory(cursor?: string) {
+    void run(async () => {
+      const query = new URLSearchParams({ limit: "20" });
+      if (cursor) query.set("cursor", cursor);
+      const page = learnerSupportHistoryResponseSchema.parse(
+        await request(path + "/support-history?" + query),
+      );
+      setHistory(page);
+      setNotice(page.items.length ? "Loaded " + page.items.length + " support events." : "No support events.");
+    });
+  }
   return (
     <>
       {initial ? null : !order && staff.role === "global_admin" ? (
@@ -212,17 +223,9 @@ function Students({ order, staff, initial, close }: { order: string; staff: Staf
             <button
               className="button-secondary"
               disabled={busy}
-              onClick={() =>
-                void run(async () => {
-                  setHistory(
-                    learnerSupportHistoryResponseSchema.parse(
-                      await request(path + "/support-history"),
-                    ),
-                  );
-                })
-              }
+              onClick={() => readHistory()}
             >
-              Support history
+              {history ? "Latest support events" : "Support history"}
             </button>
             <button
               className="button-secondary"
@@ -234,15 +237,26 @@ function Students({ order, staff, initial, close }: { order: string; staff: Staf
           </div>
           {history && (
             <section>
-              <h3>Recent support events</h3>
+              <h3>Support history</h3>
+              <p>Newest first · Times in UTC · Each page view is audited.</p>
               {!history.items.length && <p>No events recorded.</p>}
               {history.items.map((h) => (
                 <p key={h.operationId}>
-                  {date(h.occurredAt)} UTC · {label(h.action)} ·{" "}
+                  {date(h.occurredAt)} UTC · {h.action === "learner_record_viewed"
+                    ? h.operationId.startsWith("api:payments:") ? "Payment history viewed"
+                      : h.operationId.startsWith("api:progress:") ? "Learning progress viewed"
+                      : h.operationId.startsWith("api:subscriptions:") ? "Subscription history viewed"
+                      : "Student record viewed"
+                    : label(h.action)} ·{" "}
                   {label(h.actor)}
                 </p>
               ))}
-              {history.nextCursor && <p>Showing the latest 50 events.</p>}
+              {history.nextCursor && (
+                <button className="button-secondary" disabled={busy}
+                  onClick={() => readHistory(history.nextCursor ?? undefined)}>
+                  Older support events
+                </button>
+              )}
             </section>
           )}
           {student.accountStatus === "active" &&

@@ -479,6 +479,7 @@ export async function recordLearnerView(
     operationId: string;
     now: number;
     policy: StaffMfaPolicy;
+    requireGlobalAdmin?: boolean;
   },
 ): Promise<boolean> {
   const guard = learnerGuard(
@@ -486,6 +487,7 @@ export async function recordLearnerView(
     input.learnerUserId,
     input.now,
     input.policy,
+    input.requireGlobalAdmin ?? false,
   );
   const result = await auditStatement(database, {
     operationId: input.operationId,
@@ -908,9 +910,10 @@ export async function listLearnerSupportHistory(
       .withSession("first-primary")
       .prepare(
         `SELECT occurred_at, operation_id FROM audit_events
-         WHERE subject_type = 'user' AND subject_id = ? AND operation_id = ?`,
+         WHERE subject_type = 'user' AND subject_id = ? AND operation_id = ?
+           AND action IN (${actions})`,
       )
-      .bind(input.learnerUserId, input.cursor)
+      .bind(input.learnerUserId, input.cursor, ...supportActions)
       .first<{ occurred_at: number; operation_id: string }>();
     if (!anchor) return { ok: false, reason: "invalid-input" };
     cursorClause = `AND (
