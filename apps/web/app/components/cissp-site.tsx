@@ -102,7 +102,7 @@ export function CisspSite({plansOnly=false}:{plansOnly?:boolean}) {
       <a className="cp-brand" href="/"><svg width="34" height="34" viewBox="0 0 34 34" aria-hidden="true"><rect width="34" height="34" rx="10" fill="#103240"/><path d="M7 23 15 12l5 6 7-10M20 8h7v7" fill="none" stroke="#baf684" strokeWidth="3" strokeLinejoin="round"/></svg>CertPath</a>
       <nav aria-label="Main"><a href="/#practice">Practice</a><a href="/exams" aria-current={plansOnly?"page":undefined}>Study plans</a><a href="#faq">FAQ</a></nav>
     </div></header>
-    <main id="main-content">
+    <main id="main-content" tabIndex={-1}>
       {!plansOnly && <div className="cp-hero"><div className="cp-wrap cp-grid">
         <div className="cp-lead">
           <p className="cp-tag">CISSP exam preparation</p>
@@ -145,6 +145,6 @@ export function CisspSite({plansOnly=false}:{plansOnly?:boolean}) {
         ].map(([title,answer])=><details key={title}><summary>{title}</summary><p>{answer}</p></details>)}</div>
       </section>
     </main>
-    <footer><div className="cp-wrap"><b>CertPath</b><nav aria-label="Policies">{[["privacy","Privacy"],["cookies","Cookies"],["terms","Terms"]].map(([path,label])=><a key={path} style={{color:"white",textDecoration:"underline"}} href={"/"+path}>{label}</a>)}</nav><p>Privacy enquiries · <a style={{color:"white"}} href="mailto:privacy@certpath.uk">privacy@certpath.uk</a></p><p>CertPath is an independent study resource. CISSP is a trademark of ISC2. CertPath is not affiliated with or endorsed by ISC2.</p></div></footer>
+    <footer><div className="cp-wrap"><b>CertPath</b><nav aria-label="Policies">{[["privacy","Privacy"],["cookies","Cookies"],["terms","Terms"]].map(([path,label])=><a key={path} style={{color:"white",textDecoration:"underline"}} href={"/"+path}>{label}</a>)}</nav><p>Study support · <a style={{color:"white"}} href="mailto:support@certpath.uk">support@certpath.uk</a></p><p>Privacy enquiries · <a style={{color:"white"}} href="mailto:privacy@certpath.uk">privacy@certpath.uk</a></p><p>CertPath is an independent study resource. CISSP is a trademark of ISC2. CertPath is not affiliated with or endorsed by ISC2.</p></div></footer>
   </div>;
 }

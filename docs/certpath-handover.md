@@ -2,6 +2,10 @@
 
 **Start every session with the [CertPath Constitution](../CONSTITUTION.md).** The pilot evolves into the production application. Carry forward beta improvements into shared modules. [14B](https://github.com/Pdey2022/certpath/pull/307) is in review. Check CI and the [recovery boundaries](../CERTPATH_BETA_MASTER_PLAN.md#14b--returning-learner-continuity) first. Password reset tests use synthetic local mail. Generated staging accounts have no recovery inbox. Verify private sign-in and saved progress before release. No deployment or public intake change. The numbered milestones below are historical where they conflict with the [current roadmap](../CERTPATH_BETA_MASTER_PLAN.md). No release or data change is implied.
 
+## 27 December 2026 · Phase 15A
+
+[PR #314](https://github.com/Pdey2022/certpath/pull/314) builds on #313. Public contacts and menu focus changes are in review. See [browser checks](../CERTPATH_BETA_MASTER_PLAN.md#15a--navigation-and-accessibility). Real device and signed-in staff acceptance remain pending. No release changes.
+
 ## 27 December 2026 · Phase 14H
 
 [PR #313](https://github.com/Pdey2022/certpath/pull/313) adds synthetic staff alert denial and database recovery checks on top of #312. See [operational gates](../CERTPATH_BETA_MASTER_PLAN.md#14h--operations-and-recovery). Verify CI before merging. No deployment, mail, live restoration or registration change. Next development step is 15A across the public site, learner and staff navigation.

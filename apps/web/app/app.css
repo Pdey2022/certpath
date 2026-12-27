@@ -1768,7 +1768,7 @@ td {
 .od-shell{display:block}
 .od-side{position:static;height:auto}
 .od-brand,.od-sidefoot,.od-side nav,.od-shell .od-top .od-desktop{display:none}
-.od-expanded nav{display:grid;grid-template-columns:1fr 1fr;padding:10px 0}
+.od-expanded .od-side nav{display:grid;grid-template-columns:1fr 1fr;padding:10px 0}
 .od-side a,.od-side a:last-child{padding:10px;margin:0;font-size:13px;gap:7px}
 .od-shell .od-top .od-mobile{display:flex}
 .od-top{height:60px;gap:6px}
@@ -1787,7 +1787,7 @@ td {
 .od-metrics strong{font-size:24px}
 .od-bars span{white-space:normal;line-height:1.12}
 }
-@media(max-width:380px){.od-top strong{display:none}.od-expanded nav{grid-template-columns:1fr}.od-note{font-size:11px}.od-metrics a{font-size:12px}}
+@media(max-width:380px){.od-top strong{display:none}.od-expanded .od-side nav{grid-template-columns:1fr}.od-note{font-size:11px}.od-metrics a{font-size:12px}}
 @media(max-width:1250px){.od-metrics a>span:nth-child(2){display:flex;flex-direction:column;align-self:stretch;justify-content:space-between}.od-metrics a{grid-template-rows:auto 1fr}}
 
 /* Administration lists and confirmations */
@@ -1991,3 +1991,10 @@ td {
 .sp .sd-details dd{font-size:14px}
 .sp .sp-title label{max-width:100%}
 @media(max-width:760px){.sp .sp-period{grid-template-columns:minmax(0,1fr);gap:8px}.sp .sd-details{grid-template-columns:minmax(0,1fr)}}
+
+.od-shell .od-side nav a:focus-visible { outline: 3px solid #8bffed; outline-offset: -3px; }
+@media (max-width: 900px) {
+  .od-compact .od-side nav a span { display: inline; }
+  .od-shell .od-side nav a { min-height: 44px; overflow-wrap: anywhere; }
+  .od-shell .od-top .od-mobile { min-width: 44px; min-height: 44px; }
+}
