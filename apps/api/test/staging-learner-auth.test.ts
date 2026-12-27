@@ -362,7 +362,7 @@ it("creates isolated synthetic learners and verifies generated credentials in D1
   const app = createApi(fetch, Date.now, verifier);
   const bindings = {
     DB: database, PUBLIC_SITE_ORIGIN: stagingLearnerAuthOrigin,
-    STAGING_LEARNER_AUTH_ENABLED: "true", STAGING_GENERATED_ACCOUNTS: "true",
+    STAGING_LEARNER_AUTH_ENABLED: "true", STAGING_GENERATED_ACCOUNTS: "true", PILOT_REGISTRATION_LIMIT: "1",
     STAGING_STUDENT_MOBILITY: "true", verifiedPilotAccess: false,
     STAGING_LEARNER_EMAIL: "learner@example.test", STAGING_TESTER_IPS: testerIp,
     CSRF_HMAC_SECRET: crypto.randomUUID(),
@@ -394,6 +394,10 @@ it("creates isolated synthetic learners and verifies generated credentials in D1
   const account = await created.json() as { email:string; password:string };
   expect(account.email).toMatch(/^pilot-.*@example\.test$/);
   expect(account.password).toHaveLength(43);
+  await csrf();
+  const full = await call("register-pilot", {});
+  expect(full.status).toBe(409);
+  expect(await full.json()).toMatchObject({error:{code:"pilot_full"}});
   const row = await database.prepare("SELECT password_hash,user_id FROM learner_password_credentials WHERE email = ?")
     .bind(account.email).first<{password_hash:string;user_id:string}>();
   expect(row!.password_hash).not.toContain(account.password);
