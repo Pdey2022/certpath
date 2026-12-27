@@ -1746,3 +1746,16 @@ it("limits pilot coupons across sessions and preserves the final place under con
   expect(await database.prepare("SELECT feature, expires_at-starts_at AS duration FROM learner_access_grants WHERE user_id=? AND revoked_at IS NULL")
     .bind(learner.id).first()).toEqual({feature:"standard",duration:30*86400000});
 },30000);
+
+it("rechecks MFA and session existence before returning operational alerts", async () => {
+  const actor = await staffActor("global_admin");
+  const read = () => adminRequest("POST", "/admin/commerce/alerts", {
+    cookie: actor.cookie, token: actor.token, body: { days: 30, page: 1 },
+  });
+  expect((await read()).status).toBe(200);
+  await database.prepare("UPDATE app_sessions SET created_at=?, mfa_verified_at=? WHERE user_id=?")
+    .bind(clock-1000000, clock-999999, actor.userId).run();
+  expect([401,403]).toContain((await read()).status);
+  await database.prepare("DELETE FROM app_sessions WHERE user_id=?").bind(actor.userId).run();
+  expect((await read()).status).toBe(401);
+});

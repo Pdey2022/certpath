@@ -101,6 +101,14 @@ Offers run for 45 days with 25 claims, explicitly expandable to 100. Access last
 
 Rehearse migrations in a disposable database first. Test the final seat, repeated claims, blocked accounts, sign-in at capacity, Stripe sandbox replay and attempt continuity. Verify the actual CISSP slug and private URLs before enabling anything. If a discrepancy appears, disable redemption and stop generated registrations, preserve issued grants and audit rows, and investigate before rolling back code. No public registration, real payment or live campaign approved.
 
+## 14H · Operations and recovery
+
+Keep pilot sessions, device revocation, audit and event retention, and audited in-console alerts. Retired privacy and safety handlers depend on separate tables. Leave them disabled. Verify the pilot privacy request and deletion workflow separately before opening registration.
+
+Run npm run verify. The synthetic report test reuses a valid staff request after MFA expires and again after session removal. Existing report tests cover role denial, private note exclusion and superseded follow-ups. The database rehearsal takes a local snapshot through 0030, applies 0031 and 0032, exercises legacy user reads and updates, then checks pre-upgrade objects, user state, integrity and foreign keys on a separate copy. The existing Wrangler rehearsal covers data-bearing SQL export and replay.
+
+Before release, verify scheduled retention runs and alert receipt with an authorised test recipient. Check migration history, record the previous Worker version and recovery point, and rehearse a protected staging rollback. On failure pause writes, revert code first, retain additive tables and check sign-in, plans, grants and reporting. A snapshot predates later writes. Reconcile those changes in isolation before considering an approved database cutover. Record elapsed recovery time and any missing writes. Live evidence remains outstanding.
+
 ## Evidence and change control
 
 Audit at [13F](https://github.com/Pdey2022/certpath/commit/8b36aaae61400e703265bde93af942d87d5a453b) compared with main beb5e11, 77 commits ahead, none behind, 24 changed files. Open PR snapshot #283–298 plus #248, #215, #25, #17 and #15. Review older PRs separately. Reconcile #283 notes with the later [handover](docs/certpath-handover.md). Review the integrated #297 plus the #298 documentation and subsequent changes once. Avoid merging duplicate branches. Main pushes can deploy public and staging builds.
@@ -139,7 +147,7 @@ Audit at [13F](https://github.com/Pdey2022/certpath/commit/8b36aaae61400e703265b
 | 14E | In review · #310 | Reuse the comprehensive staff console. Verify scoped student support, roles, audit and reporting module by module. |
 | 14F | In review · #311 | Reuse exam management, map taxonomy and validate question revisions and reviewed content. Rehearse the catalogue dependency from 13H.3. |
 | 14G | In review · #312 | Integrate subscriptions, campaign limits, coupons and sandbox reconciliation. Keep live charging closed. |
-| 14H | Planned | Verify privacy, staff isolation, retention, alert delivery, backup restore and rollback. |
+| 14H | In review · #313 | Verify privacy, staff isolation, retention, alert delivery, backup restore and rollback. |
 | 15A | Planned | Check unified navigation, accessibility and mobile usability across all three experiences. |
 | 15B | Planned | Verify public walkthrough, offers, support and registration handoff against actual learner access. |
 | 15C | Closed | Complete private end-to-end acceptance and obtain launch approval. Proposed cohorts of 10, then 25, then 65 more. Pause on data loss, access mismatch or failed recovery. |
