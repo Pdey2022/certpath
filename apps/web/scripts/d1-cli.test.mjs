@@ -649,3 +649,39 @@ test("a data-bearing dump of the smoke fixture rehearses through the three-phase
   assert.match(rehearse.output, /replay: schema \d+, data \d+, triggers [1-9]\d*/);
   assert.match(rehearse.output, /integrity_check ok/);
 });
+
+test("pilot rollback preserves legacy user access and restores a pre-upgrade snapshot", async (t) => {
+  const { DatabaseSync } = await import("node:sqlite");
+  const snapshot = path.join(tempDir(t), "before.sqlite");
+  const db = new DatabaseSync(":memory:");
+  const files = readdirSync(migrationsDir).filter(name => /^\d{4}.*\.sql$/.test(name)).sort();
+  const apply = name => db.exec(readFileSync(path.join(migrationsDir, name), "utf8"));
+  const read = conn => conn.prepare("SELECT status FROM users WHERE id=?").get("rollback-fixture")?.status;
+  const objects = conn => conn.prepare("SELECT type,name,sql FROM sqlite_schema WHERE name NOT LIKE 'sqlite_%' ORDER BY type,name").all();
+  let before;
+  try {
+    files.filter(name => name < "0031").forEach(apply);
+    db.exec("INSERT INTO users(id,status,created_at,updated_at) VALUES ('rollback-fixture','active',1,1)");
+    before = objects(db);
+    db.prepare("VACUUM INTO ?").run(snapshot);
+    const upgrades = files.filter(name => /^003[12]/.test(name));
+    assert.deepEqual(upgrades.map(name => name.slice(0,4)), ["0031","0032"]);
+    upgrades.forEach(apply);
+    assert.ok(objects(db).length > before.length);
+    assert.equal(read(db), "active");
+    db.exec("UPDATE users SET status='disabled', updated_at=2 WHERE id='rollback-fixture'");
+    assert.equal(read(db), "disabled");
+    assert.deepEqual(db.prepare("PRAGMA foreign_key_check").all(), []);
+  } finally {
+    db.close();
+  }
+  const restored = new DatabaseSync(snapshot, { readOnly: true });
+  try {
+    assert.equal(read(restored), "active");
+    assert.deepEqual(objects(restored), before);
+    assert.equal(restored.prepare("PRAGMA integrity_check").get().integrity_check, "ok");
+    assert.deepEqual(restored.prepare("PRAGMA foreign_key_check").all(), []);
+  } finally {
+    restored.close();
+  }
+});
