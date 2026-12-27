@@ -43,6 +43,7 @@ export default function LearnerDashboardRoute({
       links={links}
     >
       <LearnerDashboard />
+      {loaderData.coupons && <PilotCoupon />}
       <StudyDevices />
       {"staging" in loaderData && loaderData.staging === true ? (
         <Shop />
@@ -57,6 +58,7 @@ export default function LearnerDashboardRoute({
 
 export function loader({ request, context }: Route.LoaderArgs) {
   const env: {
+    PILOT_COUPONS_ENABLED?: string;
     STRIPE_TEST_KEY?: string;
     COMMERCE_WEBHOOK_SECRET?: string;
     PUBLIC_SITE_ORIGIN?: string;
@@ -72,7 +74,7 @@ export function loader({ request, context }: Route.LoaderArgs) {
     env.PAYMENT_PROVIDER === "stripe-test" &&
     env.COMMERCE_ENABLED === "true";
   if (enabled && origin === "https://127.0.0.1:8787") {
-    return { sandboxExam: env.LOCAL_SANDBOX_EXAM ?? null };
+    return { sandboxExam: env.LOCAL_SANDBOX_EXAM ?? null, coupons: false };
   }
   const staging =
     enabled &&
@@ -82,8 +84,49 @@ export function loader({ request, context }: Route.LoaderArgs) {
     /^whsec_[a-zA-Z0-9]{32,}$/.test(env.COMMERCE_WEBHOOK_SECRET ?? "");
   return {
     staging,
+    coupons: env.PILOT_COUPONS_ENABLED === "true" && env.PUBLIC_SITE_ORIGIN === origin &&
+      origin === "https://learner-auth-staging.certpath.workers.dev",
     sandboxExam: staging ? (env.STAGING_SANDBOX_EXAM ?? null) : null,
   };
+}
+
+function PilotCoupon() {
+  const [busy, setBusy] = useState(false);
+  const [message, report] = useState("");
+  const [done, setDone] = useState(false);
+  return <section className="card">
+    <h2>CISSP pilot offer</h2>
+    <p>Redeem one code per account for 30 days of Standard access. No card or automatic renewal. Your study history stays with this account.</p>
+    {!done && <form onSubmit={async event => {
+      event.preventDefault();
+      if (busy) return;
+      const code = String(new FormData(event.currentTarget).get("code")).trim();
+      setBusy(true);
+      report("");
+      try {
+        const csrf = await fetch("/api/practice/csrf", {cache:"no-store"});
+        if (!csrf.ok) throw Error();
+        const { csrfToken } = csrfResponseSchema.parse(await csrf.json());
+        const result = await fetch("/api/practice/coupon", {
+          method:"POST", cache:"no-store", headers:{"Content-Type":"application/json","X-CSRF-Token":csrfToken},
+          body: JSON.stringify({code}),
+        });
+        if (result.status === 409) {
+          report("Offer unavailable. Check the code, your current access and any pending payment.");
+          return;
+        }
+        if (!result.ok || (await result.json()).redeemed !== true) throw Error();
+        setDone(true);
+        report("Standard access activated. Refresh your dashboard to see the change.");
+      } catch { report("We could not confirm activation. Refresh and check your access before retrying."); }
+      finally { setBusy(false); }
+    }}>
+      <label>Coupon code <input name="code" required minLength={4} maxLength={32} autoComplete="off" /></label>{" "}
+      <button className="button-primary" disabled={busy}>{busy ? "Checking…" : "Redeem code"}</button>
+    </form>}
+    <p role="status">{message}</p>
+    {done && <a href="/app/home">Refresh dashboard</a>}
+  </section>;
 }
 
 function SandboxCheckout({
