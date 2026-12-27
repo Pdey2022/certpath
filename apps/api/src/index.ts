@@ -30,6 +30,9 @@ import {
 import type { PaymentProvider } from "./commerce/provider.ts";
 
 type ApiBindings = {
+  PILOT_CAMPAIGN_ADMIN?: string;
+  PILOT_COUPONS_ENABLED?: string;
+  PILOT_REGISTRATION_LIMIT?: string;
   DB: SecurityDatabase;
   PUBLIC_SITE_ORIGIN?: string;
   STAFF_MFA_MAX_AGE_MS?: string;
