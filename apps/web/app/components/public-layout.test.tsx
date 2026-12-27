@@ -104,3 +104,18 @@ test("CISSP site keeps enrolment closed and walks through three samples", async 
   assert.equal(document.querySelector(".cp-results strong")?.textContent,"0 of 1 correct");
   assert.match(document.querySelector("#dashboard summary")?.textContent??"",/Review/);
 });
+
+test("public home and plans include navigation and contacts before hydration", async () => {
+  const { renderToStaticMarkup } = await import("react-dom/server");
+  const { CisspSite } = await import("./cissp-site");
+  for (const plansOnly of [false, true]) {
+    const html = renderToStaticMarkup(createElement(CisspSite, { plansOnly }));
+    for (const href of ["#main-content", "/#practice", "/exams", "#faq", "mailto:support@certpath.uk", "mailto:privacy@certpath.uk"]) {
+      assert.ok(html.includes('href="' + href + '"'), href);
+    }
+    assert.match(html, /id="main-content"/);
+    assert.match(html, /id="faq"/);
+    if (!plansOnly) assert.match(html, /id="practice"/);
+    assert.doesNotMatch(html, /staff-beta|href="\/register/);
+  }
+});
