@@ -2,7 +2,26 @@
 
 [Constitution](CONSTITUTION.md) · The pilot is the production foundation. Phases 14 and 15 consolidate the existing product. Earlier content and safety gates remain open until verified.
 
-26 December 2026 · CISSP only · **Hold public intake.** The next useful milestone is one complete, private learner journey. Entry to a free pilot and commercial launch are separate decisions. No readiness percentage is inferred from tests.
+27 December 2026 · CISSP only · **Hold public intake.** The next useful milestone is one complete, private learner journey. Entry to a free pilot and commercial launch are separate decisions. No readiness percentage is inferred from tests.
+
+## 14A · Pilot integration map · 27 December 2026
+
+The owner retired the separate beta environment. The earlier deployment notes below are historical. Do not recreate those services. The next private journey starts with an existing pilot learner and finishes with a saved result visible to that learner and authorised staff.
+
+Source review at a6ee9cf on PR #306. Paths below are relative to apps/web/app or apps/api/src. The pilot Worker in apps/web/workers/app.ts applies staff checks and dispatches API requests to index.ts. React Router uses routes.ts. The retired build used beta-identity.ts and beta-study.tsx. Keep these as reference and regression coverage while moving individual capabilities. Each phase owns the integration and tests for its row.
+
+| Owner | Existing path and decision | Required regression evidence |
+| --- | --- | --- |
+| 15A public site | Keep home.tsx and exams.tsx under routes. Link only to enabled pilot destinations. | With JavaScript off, check both pages and support links. Check mobile navigation and ensure no retired hostname or open registration link is offered. |
+| 14B identity | Keep /sign-in, /recover-password, /reset-password and /api/auth/session. Trace local-learner-auth.ts and learner-email-sign-in.ts before adapting beta-membership.ts. | Returning learner keeps the same internal ID, grants and attempts after recovery. Reject expired links and cross-account access. Avoid linking on email alone. |
+| 14C learning | Extend /app/home in routes/learner-dashboard.tsx. Adapt beta-plan.ts, beta-diagnostic.ts and beta-insights.ts behind pilot session checks. | Start with no history, skip planning, save a diagnostic, reload and resume. Show incomplete data honestly. Check confidence and revision history survive upgrade. |
+| 14D assessment | Both entry points mount learner-practice.ts at /api/practice. Keep that engine and /app/{practice,mock,adaptive,exam}/live routes. Compare security/study-lease.ts integration. | Test allowed and denied plans, second device, timed resume, repeated submission and prior results. One completion creates one result. |
+| 14E staff | Keep /admin/* and admin-learners.ts. Preserve staff-auth.ts and the MFA enrolment and verification routes. | Check Global Admin and exam-scoped Manager access through UI and API. Deny unrelated exams and stale MFA. Trace the learner result, support note and audit event. |
+| 14F content | Reuse /admin/question-editor and /api/admin/content via protected-content.ts. Rehearse existing catalogue mappings before any import. | Synthetic draft, conflicting save, review, scoped denial, blocked publication and revision history. Never overwrite pilot content. |
+| 14G commerce | Keep commerce/http.ts and admin-commerce.ts. Compare promotions.ts and beta-membership.ts against existing grants. | Replay a sandbox event, reject duplicate redemption and verify expiry preserves history. Keep charging closed. |
+| 14H operations | Review beta-privacy.ts and beta-safety.ts against pilot device controls, retention jobs and access checks. | Verify session revocation, privacy isolation, audit retention and rollback with synthetic records. |
+
+Retire duplicate adapters only after their replacement passes equivalent tests and no active caller depends on them. Keep the offline beta build in verification until its coverage is transferred. No deployment, migration or change to membership rules in 14A. Before releasing any row, record the target build, flags, test results and rollback steps. Current evidence covers source mapping and infrastructure removal. Live pilot parity remains unverified.
 
 ## Evidence and change control
 
@@ -35,8 +54,8 @@ Audit at [13F](https://github.com/Pdey2022/certpath/commit/8b36aaae61400e703265b
 | 13H.2 | Offline workbook prepared | 115 draft revisions, 0 accepted. Confirm subject accuracy and taxonomy before transfer. |
 | 13H.3 | [Pilot editor integration](https://github.com/Pdey2022/certpath/pull/305) · disabled | Prepare beta exam version and taxonomy before staff activation. No live writes. |
 | 13I | Held | Explicit publication approval, then verify 25 practice and 10 mock published privately. Complete [11O](docs/certpath-handover.md) with test account. |
-| 14A | Next | Map pilot entry points, shared services and beta enhancements. Establish regression checks and consolidation ownership. |
-| 14B | Planned | Integrate authentication, membership and recovery without losing learner identity or grants. |
+| 14A | Mapped | Map pilot entry points, shared services and beta enhancements. Establish regression checks and consolidation ownership. |
+| 14B | Next | Integrate authentication, membership and recovery without losing learner identity or grants. |
 | 14C | Planned | Enhance the pilot learner dashboard with study planning, diagnostic, confidence and revision tools. |
 | 14D | Planned | Verify existing practice, timed mock and adaptive engines against entitlement boundaries and historical attempts. |
 | 14E | Planned | Reuse the comprehensive staff console. Verify scoped student support, roles, audit and reporting module by module. |
