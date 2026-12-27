@@ -341,7 +341,7 @@ export const adaptiveCommandSchema = z.discriminatedUnion("action", [
 ]);
 const adaptiveOption = z.object({key:z.string(),text:z.string()}).strict();
 export const adaptiveResponseSchema = z.discriminatedUnion("state", [
-  z.object({state:z.literal("list"),runs:z.array(z.object({id:uuid,started:safeInteger,complete:z.boolean(),answered:safeInteger}))}),
+  z.object({state:z.literal("list"),runs:z.array(z.object({id:uuid,started:safeInteger,deadline:safeInteger,complete:z.boolean(),answered:safeInteger.min(0).max(10)}))}),
   z.object({state:z.literal("active"),id:uuid,remaining:safeInteger,position:safeInteger,stem:z.string(),options:z.array(adaptiveOption)}).strict(),
   z.object({state:z.literal("complete"),id:uuid,timedOut:z.boolean(),items:z.array(z.object({
     domain:z.string(),difficulty:z.string(),stem:z.string(),chosen:z.string(),correct:z.string(),
