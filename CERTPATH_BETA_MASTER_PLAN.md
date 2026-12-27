@@ -101,6 +101,21 @@ Offers run for 45 days with 25 claims, explicitly expandable to 100. Access last
 
 Rehearse migrations in a disposable database first. Test the final seat, repeated claims, blocked accounts, sign-in at capacity, Stripe sandbox replay and attempt continuity. Verify the actual CISSP slug and private URLs before enabling anything. If a discrepancy appears, disable redemption and stop generated registrations, preserve issued grants and audit rows, and investigate before rolling back code. No public registration, real payment or live campaign approved.
 
+## 15C · Private acceptance
+
+[PR #316](https://github.com/Pdey2022/certpath/pull/316) runs the pilot components with synthetic responses in Chrome. Reuse the public sample, WorkspaceShell, LearnerDashboard and Operations. Keep the retired deployment out of acceptance. Run the web test with CHROME_BIN set locally or use the GitHub verification job. The browser test runs one width at a time so frames cannot steal keyboard focus.
+
+| Check | Evidence required before release |
+| --- | --- |
+| Browser fixture | CI must pass at 320, 390, 768, 1024 and 1440 pixels. Exercise public sample and reset, plans, empty learner access, manager menu, mobile focus and horizontal fit. |
+| Private deployment | Record deployed revision and migration ledger, verify staff isolation and closed public registration. Check 0031 and 0032 before testing forms. |
+| Identity | Use a dedicated private learner. Verify email, recovery, old session rejection, return sign-in and separation from staff. |
+| Access | Check eligibility, one authorised test redemption, duplicate denial, dashboard refresh and matching staff evidence. Verify sandbox settlement without live charging. |
+| Study | Record saved practice, mock deadline across devices, one final report, dashboard readiness and retained history after renewal. |
+| Operations | Check staff MFA and scoped access, audit, scheduled retention, alert receipt, recovery and rollback. Confirm reviewed content and approved publication separately. |
+
+Record revision, environment, pass or fail and redacted observations per row. Do not store codes or personal data. A fixture pass does not establish live acceptance. Stop on data loss, access mismatch or failed recovery. Launch requires owner approval.
+
 ## 15B · Public offer and learner dashboard
 
 Reuse the pilot StudyPlan, completed attempts, timed mock readiness, coupon form and sandbox shop. Keep sample answers separate from authenticated history. Use the exam version's recent completed sets and current readiness flag. Never infer exam pass likelihood or entitlement from the sample. Prioritise pending work, then practice for a baseline or recommended domain, otherwise a timed mock. The membership shortcuts follow the same switches as the forms. Server eligibility remains authoritative.
@@ -160,7 +175,7 @@ Audit at [13F](https://github.com/Pdey2022/certpath/commit/8b36aaae61400e703265b
 | 14H | In review · #313 | Verify privacy, staff isolation, retention, alert delivery, backup restore and rollback. |
 | 15A | In review · #314 | Check unified navigation, accessibility and mobile usability across all three experiences. |
 | 15B | In review · #315 | Verify public walkthrough, offers, support and registration handoff against actual learner access. |
-| 15C | Closed | Complete private end-to-end acceptance and obtain launch approval. Proposed cohorts of 10, then 25, then 65 more. Pause on data loss, access mismatch or failed recovery. |
+| 15C | Private checks in review · launch closed | Complete private end-to-end acceptance and obtain launch approval. Proposed cohorts of 10, then 25, then 65 more. Pause on data loss, access mismatch or failed recovery. |
 | Commercial release | Deferred | Separate approval after commerce validation. Adaptive availability requires sufficient content, measurement validation and entitlement checks. |
 
 ## Deployment and recovery
