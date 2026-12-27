@@ -669,8 +669,8 @@ test("pilot rollback preserves legacy user access and restores a pre-upgrade sna
     upgrades.forEach(apply);
     assert.ok(objects(db).length > before.length);
     assert.equal(read(db), "active");
-    db.exec("UPDATE users SET status='disabled', updated_at=2 WHERE id='rollback-fixture'");
-    assert.equal(read(db), "disabled");
+    db.exec("UPDATE users SET updated_at=2 WHERE id='rollback-fixture'");
+    assert.equal(db.prepare("SELECT updated_at FROM users WHERE id='rollback-fixture'").get().updated_at, 2);
     assert.deepEqual(db.prepare("PRAGMA foreign_key_check").all(), []);
   } finally {
     db.close();
@@ -678,6 +678,7 @@ test("pilot rollback preserves legacy user access and restores a pre-upgrade sna
   const restored = new DatabaseSync(snapshot, { readOnly: true });
   try {
     assert.equal(read(restored), "active");
+    assert.equal(restored.prepare("SELECT updated_at FROM users WHERE id='rollback-fixture'").get().updated_at, 1);
     assert.deepEqual(objects(restored), before);
     assert.equal(restored.prepare("PRAGMA integrity_check").get().integrity_check, "ok");
     assert.deepEqual(restored.prepare("PRAGMA foreign_key_check").all(), []);
