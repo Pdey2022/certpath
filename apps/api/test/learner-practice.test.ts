@@ -572,6 +572,12 @@ describe("protected learner practice Worker/D1 boundary", () => {
     expect(expiredScopes).toMatchObject({ items: [] });
     const expiredAttempt = await request(learner, `/attempts/${body.attempt.id}`);
     expect(expiredAttempt.status).toBe(403);
+    await grantTestLearnerAccess(database, learner.userId, scope.certificationId);
+    const restored = await request(learner, `/attempts/${body.attempt.id}`);
+    expect(restored.status).toBe(200);
+    expect(await restored.json()).toMatchObject({
+      attempt: { id: body.attempt.id, state: "in_progress", version: 1 },
+    });
 
     const freshLearner = await createLearner(scope.certificationId);
     const fresh = await createPractice(freshLearner, scope, 1);
@@ -1622,7 +1628,12 @@ it("requires both grants and locks adaptive answers, deadlines and reports", asy
   const learner = await createLearner(scope.certificationId);
   const runId = crypto.randomUUID();
   const base = { certificationId:scope.certificationId, examVersionId:scope.examVersionId, runId };
-  const send = (action:string, extra:object={}) => request(learner,"/adaptive",{method:"POST",body:{...base,action,...extra}});
+  let current = learner;
+  const history = () => request(current, "/adaptive", { method: "POST", body: {
+    certificationId: scope.certificationId, examVersionId: scope.examVersionId, action: "list",
+  }});
+  expect((await history()).status).toBe(403);
+  const send = (action:string, extra:object={}) => request(current,"/adaptive",{method:"POST",body:{...base,action,...extra}});
   expect((await send("start")).status).toBe(403);
   const grant = crypto.randomUUID();
   const now = Date.now();
@@ -1640,8 +1651,32 @@ it("requires both grants and locks adaptive answers, deadlines and reports", asy
   expect(await (await answer(0)).json()).toMatchObject({position:1});
   expect(await (await answer(0)).json()).toMatchObject({position:1});
   expect((await answer(0,"B")).status).toBe(409);
+  const before = await history();
+  assertPrivate(before);
+  const snapshot = await before.json() as {runs: {started:number; deadline:number}[]};
+  expect(snapshot.runs).toMatchObject([{id:runId, answered:1, complete:false}]);
+  expect(snapshot.runs[0]!.deadline - snapshot.runs[0]!.started).toBe(900000);
+  expect(JSON.stringify(snapshot)).not.toMatch(/stem|correct|explanation|chosen/);
+  const credentials = await createTestSessionCredentials(database, learner.userId, {
+    now: Date.now(), expiresAt: Date.now() + 3600000,
+  });
+  current = {...learner, rawToken:credentials.rawToken, tokenDigest:credentials.tokenDigest};
+  expect((await send("view")).status).toBe(409);
+  const source = await (await request(current,"/devices")).json() as {lease:string};
+  expect((await request(current, "/devices", {
+    method:"POST", body:{action:"transfer", lease:source.lease},
+  })).status).toBe(200);
+  expect(await (await history()).json()).toEqual(snapshot);
+  expect(await (await send("view")).json()).toMatchObject({state:"active", id:runId, position:1});
+  expect((await request(learner, "/adaptive", {
+    method:"POST", body:{...base, action:"answer", position:1, key:"A"},
+  })).status).toBe(409);
   for(let i=1;i<10;i++)expect((await answer(i,i===1?"B":"A")).status).toBe(200);
-  const result=await (await send("view")).json() as {items:{difficulty:string}[]};
+  const result=await (await send("view")).json() as {items:{difficulty:string; chosen:string; correct:string}[]};
+  expect(result.items.filter(item => item.chosen === item.correct)).toHaveLength(9);
+  expect(await (await history()).json()).toMatchObject({
+    runs:[{id:runId, complete:true, answered:10, deadline:snapshot.runs[0]!.deadline}],
+  });
   expect(result.items.map(x=>x.difficulty).slice(0,3)).toEqual(["medium","hard","medium"]);
   expect(result.items).toHaveLength(10);
   const saved=await database.prepare("SELECT answers FROM adaptive_runs WHERE id=?").bind(runId).first<{answers:string}>();
