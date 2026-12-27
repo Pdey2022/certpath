@@ -472,7 +472,7 @@ function StudySnapshot({ group }: { group: ExamGroup }) {
   );
 }
 
-export function LearnerDashboard({ coupons = false, shop = false }: { coupons?: boolean; shop?: boolean } = {}) {
+export function LearnerDashboard({ coupons = false, shop = false }: { coupons?: boolean; shop?: boolean }) {
   const navigate = useNavigate();
   const [dashboard, setDashboard] = useState<LearnerDashboard | null>(null);
   const [loading, setLoading] = useState(true);
