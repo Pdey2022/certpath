@@ -38,7 +38,13 @@ const views = [
 ] as const;
 type View = (typeof views)[number];
 
-function Coverage({ groups }: { groups: Group[] }) {
+function Coverage({ groups, coverage }: Pick<BankPage, "groups" | "coverage">) {
+  const versions = new Map<string, typeof coverage>();
+  for (const row of coverage) {
+    const existing = versions.get(row.examVersionId);
+    if (existing) existing.push(row);
+    else versions.set(row.examVersionId, [row]);
+  }
   const domains = new Map<
     string,
     { group: Group; easy: number; medium: number; hard: number }
@@ -55,6 +61,33 @@ function Coverage({ groups }: { groups: Group[] }) {
   }
   return (
     <section className="od-box">
+      <h2>Published coverage</h2>
+      <p>All authorised exam versions, independent of search filters. Counts follow the published revision, even when a newer edit exists. A seal confirms revision integrity. Subject accuracy still needs review.</p>
+      {!versions.size && <p>No domains are configured for your available exams.</p>}
+      {Array.from(versions, ([id, rows]) => {
+        const first = rows[0]!;
+        const total = rows.reduce((n, r) => n + r.published, 0);
+        const missing = rows.filter(r => !r.published).length;
+        const unsealed = rows.reduce((n, r) => n + r.unsealed, 0);
+        return <details key={id}>
+          <summary>{first.certification} · {first.version} · {total} published · {missing} gaps</summary>
+          {unsealed > 0 && <p role="alert">Hold release. {unsealed} published revisions have no matching seal.</p>}
+          <p>Gaps include empty topics and domains without topics. Newer edits can belong to a different version.</p>
+          <div className="qb-scroll">
+            <table>
+              <caption>Published questions by domain and topic</caption>
+              <thead><tr>{["Domain", "Topic", "Published", "Easy", "Medium", "Hard", "Newer edits", "Missing seals"].map(name =>
+                <th key={name} scope="col">{name}</th>)}</tr></thead>
+              <tbody>{rows.map(r => <tr key={r.domainId + "/" + r.topicId}>
+                <th scope="row">{r.domain}</th><td>{r.topic ?? "No topic configured"}</td>
+                <td>{r.published || <mark>0</mark>}</td>
+                <td>{r.easy}</td><td>{r.medium}</td><td>{r.hard}</td>
+                <td>{r.newer}</td><td>{r.unsealed}</td>
+              </tr>)}</tbody>
+            </table>
+          </div>
+        </details>;
+      })}
       <h2>Difficulty by domain</h2>
       <p>
         Latest revisions across all statuses. A zero highlights a gap. Domains
@@ -139,6 +172,7 @@ export function QuestionBank({
               ? {
                   ...result,
                   groups: previous.groups,
+                  coverage: previous.coverage,
                   items: [...previous.items, ...result.items],
                 }
               : result,
@@ -283,7 +317,7 @@ export function QuestionBank({
             </p>
           )}
           {view === "Content analytics" ? (
-            data && <Coverage groups={groups} />
+            data && <Coverage groups={groups} coverage={data.coverage} />
           ) : (
             <section className="od-box">
               <h2>{queue ? "Awaiting review" : "Find a question"}</h2>
