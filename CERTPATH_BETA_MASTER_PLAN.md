@@ -49,6 +49,20 @@ Reuse learner-practice.ts and the current practice, timed mock and adaptive serv
 
 Ship matching contract, API and UI together after private acceptance. Revert together on regression. No additional migration in 14D. The 14C migration remains a dependency. No live verification implied.
 
+## 14E · Pilot console access review
+
+Use routes/operations.tsx and the existing admin API. Preserve the [staff permissions](docs/permissions.md) and [support decision](docs/decisions/0004-staff-capabilities-and-learner-data.md). Content assignments limit Manager content operations. Current policy separately allows platform-wide individual learner support, including audited contact reveal and correction. Confirm this level of access before onboarding additional Managers.
+
+| Area | Existing path and evidence to check |
+| --- | --- |
+| Students | /admin/customers uses exact lookup for Managers. Global Admin has the directory. Test masked results, staff exclusion and an unknown account. |
+| Subscriptions | Check current, cancelled, grace, scheduled and trial periods against the original grants. Payment and learning detail require Global Admin at authorisation and the final audit write. |
+| Support | Each page uses the existing support-history endpoint and a student-specific cursor. Check the latest and older events. Private notes and account holds remain in Global Admin case tools. |
+| Reports | /admin/reports uses operational alerts. Verify Manager denial, date windows, follow-up revisions and exclusion of staff and note contents. |
+| Audit and roles | Keep platform audit, staff administration and pricing restricted. Rehearse fresh and expired MFA, assignment removal and direct API denials. |
+
+Relevant suites include learner-support.test.ts, capabilities.test.ts and admin-gate.test.ts. These are source and synthetic checks. Private browser acceptance remains pending. No new migration. Roll back UI and API together and keep existing audit rows.
+
 ## Evidence and change control
 
 Audit at [13F](https://github.com/Pdey2022/certpath/commit/8b36aaae61400e703265bde93af942d87d5a453b) compared with main beb5e11, 77 commits ahead, none behind, 24 changed files. Open PR snapshot #283–298 plus #248, #215, #25, #17 and #15. Review older PRs separately. Reconcile #283 notes with the later [handover](docs/certpath-handover.md). Review the integrated #297 plus the #298 documentation and subsequent changes once. Avoid merging duplicate branches. Main pushes can deploy public and staging builds.
@@ -84,7 +98,7 @@ Audit at [13F](https://github.com/Pdey2022/certpath/commit/8b36aaae61400e703265b
 | 14B | In review · PR #307 | Integrate authentication, membership and recovery without losing learner identity or grants. |
 | 14C | In review | Enhance the pilot learner dashboard with study planning, diagnostic, confidence and revision tools. |
 | 14D | In review · #309 | Verify existing practice, timed mock and adaptive engines against entitlement boundaries and historical attempts. |
-| 14E | Planned | Reuse the comprehensive staff console. Verify scoped student support, roles, audit and reporting module by module. |
+| 14E | In review · #310 | Reuse the comprehensive staff console. Verify scoped student support, roles, audit and reporting module by module. |
 | 14F | Planned | Reuse exam management, map taxonomy and validate question revisions and reviewed content. Rehearse the catalogue dependency from 13H.3. |
 | 14G | Planned | Integrate subscriptions, campaign limits, coupons and sandbox reconciliation. Keep live charging closed. |
 | 14H | Planned | Verify privacy, staff isolation, retention, alert delivery, backup restore and rollback. |
