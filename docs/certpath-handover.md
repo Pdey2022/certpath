@@ -2,6 +2,10 @@
 
 **Start every session with the [CertPath Constitution](../CONSTITUTION.md).** The pilot evolves into the production application. Carry forward beta improvements into shared modules. [14B](https://github.com/Pdey2022/certpath/pull/307) is in review. Check CI and the [recovery boundaries](../CERTPATH_BETA_MASTER_PLAN.md#14b--returning-learner-continuity) first. Password reset tests use synthetic local mail. Generated staging accounts have no recovery inbox. Verify private sign-in and saved progress before release. No deployment or public intake change. The numbered milestones below are historical where they conflict with the [current roadmap](../CERTPATH_BETA_MASTER_PLAN.md). No release or data change is implied.
 
+## 27 December 2026 · Phase 14H
+
+[PR #313](https://github.com/Pdey2022/certpath/pull/313) adds synthetic staff alert denial and database recovery checks on top of #312. See [operational gates](../CERTPATH_BETA_MASTER_PLAN.md#14h--operations-and-recovery). Verify CI before merging. No deployment, mail, live restoration or registration change. Next development step is 15A across the public site, learner and staff navigation.
+
 ## 27 December 2026 · Phase 14G
 
 [PR #312](https://github.com/Pdey2022/certpath/pull/312) integrates [private pilot commerce](../CERTPATH_BETA_MASTER_PLAN.md#14g--private-commerce-rehearsal) on #311. Check CI and rehearse 0031 and 0032 before deployment. No live database changes, code distribution, offer activation or public intake. Confirm the staging identity count before applying the proposed 25-account default. Verify the private dashboard and campaign console with synthetic learners. Next development step is 14H, operational safety and recovery.
