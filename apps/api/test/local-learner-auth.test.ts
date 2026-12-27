@@ -19,7 +19,7 @@ import {
   grantTestLearnerAccess,
   grantTestRole,
 } from "./factories.ts";
-import { contentMfaPolicy, createContentScope } from "./content-fixtures.ts";
+import { contentMfaPolicy, createContentScope, publishFixtureQuestion } from "./content-fixtures.ts";
 
 const database: SecurityDatabase = env.DB;
 const origin = "https://localhost";
@@ -306,7 +306,7 @@ describe("CertPath-owned local learner authentication", () => {
     expect(beforeGrant.status).toBe(200);
     expect((await beforeGrant.json()).groups).toEqual([]);
 
-    await grantTestLearnerAccess(database, firstSession!.user_id, firstScope.certificationId);
+    const grantId = await grantTestLearnerAccess(database, firstSession!.user_id, firstScope.certificationId);
     const afterGrant = await dashboard(firstSessionToken);
     expect(afterGrant.status).toBe(200);
     const grantedDashboard = (await afterGrant.json()) as {
@@ -323,6 +323,32 @@ describe("CertPath-owned local learner authentication", () => {
       ),
     ).toBe(false);
 
+    for (let i = 0; i < 2; i++) {
+      await publishFixtureQuestion(database, firstScope, `recovery-${crypto.randomUUID()}`);
+    }
+    const cookie = `certpath_session=${firstSessionToken}`;
+    const csrfRequest = await application.fetch(
+      new Request(url("/practice/csrf"), { headers: { Cookie: cookie } }), bindings,
+    );
+    expect(csrfRequest.status).toBe(200);
+    const { csrfToken } = await csrfRequest.json() as { csrfToken: string };
+    const practise = (path: string, body: object) => application.fetch(
+      new Request(url("/practice/attempts" + path), {
+        method: "POST",
+        headers: { Cookie: cookie, Origin: origin, "X-CSRF-Token": csrfToken, "Content-Type": "application/json" },
+        body: JSON.stringify({ ...body, requestId: crypto.randomUUID() }),
+      }), bindings,
+    );
+    const created = await practise("", {
+      certificationId: firstScope.certificationId, examVersionId: firstScope.examVersionId,
+      domainId: firstScope.domainId, questionCount: 2,
+    });
+    expect(created.status).toBe(201);
+    const { attempt } = await created.json() as { attempt: { id: string } };
+    expect((await practise(`/${attempt.id}/answers`, {
+      expectedVersion: 1, selectedOptionKey: "A",
+    })).status).toBe(200);
+
     const recovery = await post(
       "/auth/local/recover",
       { email: address },
@@ -333,13 +359,23 @@ describe("CertPath-owned local learner authentication", () => {
       (message) => message.kind === "password_reset",
     );
     expect(resetMessage).toBeTruthy();
-    const resetToken = tokenFromLink(resetMessage!.link);
+    const sibling = tokenFromLink(resetMessage!.link);
+    expect((await post("/auth/local/recover", { email: address }, "198.51.100.63")).status).toBe(202);
+    const newer = (await inbox(address)).messages.find(
+      message => message.kind === "password_reset" && message.link !== resetMessage!.link,
+    );
+    expect(newer).toBeTruthy();
+    const resetToken = tokenFromLink(newer!.link);
     expect(
       (await post("/auth/local/reset-password", {
         token: resetToken,
         password: nextPassword,
       })).status,
     ).toBe(200);
+
+    expect((await post("/auth/local/reset-password", {
+      token: sibling, password: startPassword,
+    }, "198.51.100.64")).status).toBe(400);
 
     const revokedSession = await database
       .prepare("SELECT revoked_at FROM app_sessions WHERE token_digest = ?")
@@ -369,6 +405,20 @@ describe("CertPath-owned local learner authentication", () => {
     );
     expect(secondSignIn.status).toBe(200);
     const secondSessionToken = sessionCookie(secondSignIn);
+    const restored = await dashboard(secondSessionToken);
+    expect(restored.status).toBe(200);
+    expect(await restored.json()).toMatchObject({
+      groups: [{
+        certificationId: firstScope.certificationId,
+        examVersionId: firstScope.examVersionId,
+        resumable: [{ id: attempt.id, kind: "practice", answeredCount: 1 }],
+      }],
+    });
+    expect(await database.prepare(
+      "SELECT id, user_id FROM learner_access_grants WHERE user_id = ?",
+    ).bind(firstSession!.user_id).all()).toMatchObject({
+      results: [{ id: grantId, user_id: firstSession!.user_id }],
+    });
     const secondDigest = await database
       .prepare(
         `SELECT token_digest

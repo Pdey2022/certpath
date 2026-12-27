@@ -1,5 +1,9 @@
 import type { SecurityDatabase } from "../src/security/database.ts";
 import {
+  createDraftQuestion,
+  submitQuestionForReview,
+  recordQuestionReview,
+  publishQuestionRevision,
   createDomain,
   createExamVersion,
   createTopic,
@@ -179,4 +183,69 @@ export async function countRows(
     .bind(value)
     .first<{ count: number }>();
   return row?.count ?? 0;
+}
+
+export async function publishFixtureQuestion(
+  database: SecurityDatabase,
+  scope: Awaited<ReturnType<typeof createContentScope>>,
+  questionKey: string,
+  difficulty: "easy" | "medium" | "hard" = "medium",
+) {
+  const draft = await createDraftQuestion(
+    database,
+    scope.tokenDigest,
+    {
+      certificationId: scope.certificationId,
+      examVersionId: scope.examVersionId,
+      domainId: scope.domainId,
+      topicId: scope.topicId,
+      questionKey,
+      content: {...validQuestionContent, difficulty},
+    },
+    contentOperation("learner-practice-draft"),
+    contentMfaPolicy,
+  );
+  if (!draft.ok) throw new Error(`Could not create fixture question: ${draft.reason}`);
+  const submitted = await submitQuestionForReview(
+    database,
+    scope.tokenDigest,
+    { certificationId: scope.certificationId, revisionId: draft.value.revisionId },
+    contentOperation("learner-practice-submit"),
+    contentMfaPolicy,
+  );
+  if (!submitted.ok) throw new Error(`Could not submit fixture question: ${submitted.reason}`);
+  const review = await recordQuestionReview(
+    database,
+    scope.tokenDigest,
+    {
+      certificationId: scope.certificationId,
+      revisionId: draft.value.revisionId,
+      decision: "approved",
+      notes: "Synthetic learner-practice fixture",
+    },
+    contentOperation("learner-practice-review"),
+    contentMfaPolicy,
+  );
+  if (!review.ok) throw new Error(`Could not approve fixture question: ${review.reason}`);
+  const publication = await publishQuestionRevision(
+    database,
+    scope.tokenDigest,
+    {
+      certificationId: scope.certificationId,
+      examVersionId: scope.examVersionId,
+      questionId: draft.value.questionId,
+      revisionId: draft.value.revisionId,
+      expectedPointerVersion: null,
+    },
+    contentOperation("learner-practice-publish"),
+    contentMfaPolicy,
+  );
+  if (!publication.ok) {
+    throw new Error(`Could not publish fixture question: ${publication.reason}`);
+  }
+  return {
+    questionId: draft.value.questionId,
+    revisionId: draft.value.revisionId,
+    stem: validQuestionContent.stem,
+  };
 }

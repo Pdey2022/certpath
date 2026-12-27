@@ -1,6 +1,6 @@
 # CertPath project handover
 
-**Start every session with the [CertPath Constitution](../CONSTITUTION.md).** The pilot evolves into the production application. Carry forward beta improvements into shared modules. Next is 14B, tracing pilot learner identity, recovery and membership using the 14A map. The numbered milestones below are historical where they conflict with the [current roadmap](../CERTPATH_BETA_MASTER_PLAN.md). No release or data change is implied.
+**Start every session with the [CertPath Constitution](../CONSTITUTION.md).** The pilot evolves into the production application. Carry forward beta improvements into shared modules. [14B](https://github.com/Pdey2022/certpath/pull/307) is in review. Check CI and the [recovery boundaries](../CERTPATH_BETA_MASTER_PLAN.md#14b--returning-learner-continuity) first. Password reset tests use synthetic local mail. Generated staging accounts have no recovery inbox. Verify private sign-in and saved progress before release. No deployment or public intake change. The numbered milestones below are historical where they conflict with the [current roadmap](../CERTPATH_BETA_MASTER_PLAN.md). No release or data change is implied.
 
 ## 27 December 2026 · Phase 14A
 

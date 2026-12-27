@@ -323,6 +323,21 @@ function LearnerSignInContent() {
                 )}
               </div>
             </form>
+            {pilot && (
+              <details>
+                <summary>Having trouble signing back in?</summary>
+                <p>
+                  Check your password manager for your generated pilot address and password.
+                  That address cannot receive reset emails. Creating another account will
+                  start a separate study history.
+                </p>
+                <p>
+                  If you used Google, sign in with the same invited Google account.
+                  For help, email <a href="mailto:support@certpath.uk">support@certpath.uk</a>.
+                  Keep passwords and sign-in codes private.
+                </p>
+              </details>
+            )}
             {!isStaging && (
               <p>
                 <Link to="/local-inbox">Open the synthetic local test inbox</Link>
