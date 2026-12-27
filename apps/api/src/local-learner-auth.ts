@@ -63,6 +63,7 @@ type LocalAuthBindings = {
   STAGING_AUTH_RATE_LIMIT_HMAC_SECRET?: string;
   STAGING_LEARNER_EMAIL?: string;
   STAGING_GENERATED_ACCOUNTS?: string;
+  PILOT_REGISTRATION_LIMIT?: string;
   STAGING_LOCAL_TEST?: string;
   STAGING_LAMBDA_TEST_STUB?: LambdaPasswordVerifierBindings["STAGING_LAMBDA_TEST_STUB"];
   AWS_ACCESS_KEY_ID?: string;
@@ -1034,21 +1035,29 @@ export function createStagingLearnerAuthApi(
     const id = crypto.randomUUID();
     const subject = crypto.randomUUID();
     const password = createOpaqueToken();
-    // These reserved handles have no external mailbox or recovery channel.
-    await env.DB.batch([
-      env.DB.prepare("INSERT INTO users (id,status,created_at,updated_at) VALUES (?, 'active', ?, ?)")
-        .bind(id, timestamp, timestamp),
-      env.DB.prepare("INSERT INTO auth_identities (issuer,subject,user_id,created_at) VALUES (?,?,?,?)")
-        .bind(stagingPasswordIssuer, subject, id, timestamp),
+    // Count generated identities independently of coupon claims. The conditional
+    // insert and all dependent writes share one D1 transaction.
+    const limit = env.PILOT_REGISTRATION_LIMIT ?? "25";
+    if (!/^(?:0|[1-9][0-9]?|100)$/.test(limit))
+      return jsonResponseError(context, 503, "service_unavailable");
+    const created = await env.DB.batch([
+      env.DB.prepare(`INSERT INTO users (id,status,created_at,updated_at)
+        SELECT ?, 'active', ?, ? WHERE (
+          SELECT COUNT(*) FROM auth_identities WHERE issuer=?
+        ) < ?`).bind(id, timestamp, timestamp, stagingPasswordIssuer, Number(limit)),
+      env.DB.prepare(`INSERT INTO auth_identities (issuer,subject,user_id,created_at)
+        SELECT ?,?,id,? FROM users WHERE id=?`)
+        .bind(stagingPasswordIssuer, subject, timestamp, id),
       env.DB.prepare(`INSERT INTO learner_password_credentials
         (user_id,email,email_normalized,subject,password_hash,email_verified_at,created_at,updated_at)
-        VALUES (?,?,?,?,?,?,?,?)`).bind(id, email, email, subject, await pilotDigest(password),
-          timestamp, timestamp, timestamp),
+        SELECT id,?,?,?,?,?,?,? FROM users WHERE id=?`).bind(email, email, subject, await pilotDigest(password),
+          timestamp, timestamp, timestamp, id),
       env.DB.prepare(`INSERT INTO audit_events
         (operation_id,actor_user_id,actor_ref,action,subject_type,subject_id,certification_id,reason,occurred_at)
-        VALUES (?,NULL,'learner-self-registration','learner_registered','user',?,NULL,'Private pilot registration',?)`)
-        .bind(crypto.randomUUID(), id, timestamp),
+        SELECT ?,NULL,'learner-self-registration','learner_registered','user',id,NULL,'Private pilot registration',?
+        FROM users WHERE id=?`).bind(crypto.randomUUID(), timestamp, id),
     ]);
+    if (created[0]?.meta.changes !== 1) return jsonResponseError(context, 409, "pilot_full");
     context.header("Set-Cookie", clearSignInCsrfCookie());
     return context.json({ email, password }, 201);
   });
