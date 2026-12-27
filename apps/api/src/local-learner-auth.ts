@@ -105,7 +105,7 @@ function responseMessage(message: string) {
 
 function jsonResponseError(
   context: LocalAuthContext,
-  status: 400 | 401 | 403 | 413 | 415 | 429 | 503,
+  status: 400 | 401 | 403 | 409 | 413 | 415 | 429 | 503,
   code: string,
 ) {
   return context.json({ error: { code } }, status);
