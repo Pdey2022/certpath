@@ -1611,8 +1611,15 @@ it("activates Standard exactly once for a verified buyer through the Stripe test
   expect((await practice()).status).toBe(403);
   expect((await mock()).status).toBe(403);
   expect((await deliver("paid")).status).toBe(200);
+  const firstPractice = await practice();
+  expect(firstPractice.status).toBe(201);
+  const saved = await firstPractice.json() as {attempt:{id:string}};
   expect(await (await deliver("paid")).json()).toMatchObject({ duplicate: true });
-  expect((await practice()).status).toBe(201);
+  expect(await (await call("practice/attempts/" + saved.attempt.id)).json()).toMatchObject({
+    attempt:{id:saved.attempt.id, state:"in_progress", version:1},
+  });
+  expect(await database.prepare("SELECT count(*) AS grants FROM learner_access_grants WHERE certification_id=? AND feature='standard'")
+    .bind(certificationId).first()).toEqual({grants:1});
   expect((await mock()).status).toBe(201);
   expect(await (await call("practice/dashboard")).json()).toMatchObject({ groups: [{ certificationId }] });
   const other = await createTestIdentity(database);

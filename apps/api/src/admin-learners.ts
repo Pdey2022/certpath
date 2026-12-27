@@ -1,3 +1,4 @@
+import { pilotRegistrationLimit, stagingPasswordIssuer } from "./local-learner-auth.ts";
 import {privacyQueue,privacySchema,processRequest} from "./beta-privacy.ts";
 import {safetyReport,brake,brakeSchema} from "./beta-safety.ts";
 import {insights} from "./beta-insights.ts";
@@ -82,6 +83,9 @@ type ApiBindings = StaffSecurityBindings & {
   BETA_INSIGHTS_ADMIN?: string;
   BETA_QUALITY_ADMIN?: string;
   BETA_PROMOTIONS_ADMIN?: string;
+  PILOT_CAMPAIGN_ADMIN?: string;
+  PILOT_REGISTRATION_LIMIT?: string;
+  PILOT_COUPONS_ENABLED?: string;
   DB: SecurityDatabase;
 };
 
@@ -816,16 +820,24 @@ adminLearnersApi.on(["GET","POST"],"/promotions",async context=>{
   const principal=context.get("principal");
   const auth=await authorizeStaffSession(context.env.DB,principal.tokenDigest,Date.now(),principal.configuration.policy);
   if (!auth.allowed || auth.role!=="global_admin") return errorResponse(context,403,"forbidden");
-  if (context.env.BETA_PROMOTIONS_ADMIN!=="true") return errorResponse(context,503,"service_unavailable");
+  const pilot = context.env.PILOT_CAMPAIGN_ADMIN === "true";
+  if (!pilot && context.env.BETA_PROMOTIONS_ADMIN!=="true") return errorResponse(context,503,"service_unavailable");
   if (context.req.method==="POST") {
     const failure=await mutationProtection(context);
     if (failure) return failure;
     const body=await readJsonBody(context,campaignSchema);
     if ("response" in body) return body.response;
-    if (!await changeCampaign(context.env.DB,principal.userId,principal.tokenDigest,body.value,Date.now()))
+    if (!await changeCampaign(context.env.DB,principal.userId,principal.tokenDigest,body.value,Date.now(),pilot))
       return errorResponse(context,409,"conflict");
   }
-  return context.json(await campaignReport(context.env.DB,Date.now()));
+  const report = await campaignReport(context.env.DB,Date.now(),pilot);
+  if (!pilot) return context.json(report);
+  const count = await context.env.DB.prepare("SELECT COUNT(*) AS used FROM auth_identities WHERE issuer=?")
+    .bind(stagingPasswordIssuer).first<{used:number}>();
+  return context.json({...report, intake: {
+    used: count!.used, limit: pilotRegistrationLimit(context.env.PILOT_REGISTRATION_LIMIT),
+    coupons: context.env.PILOT_COUPONS_ENABLED === "true",
+  }});
 });
 
 adminLearnersApi.use("/quality",bootstrap);

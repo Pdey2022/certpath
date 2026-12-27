@@ -74,6 +74,7 @@ interface RequestOptions {
   body?: unknown;
   origin?: string | null;
   databaseOverride?: SecurityDatabase;
+  campaigns?: boolean;
   ip?: string;
 }
 
@@ -96,9 +97,8 @@ async function adminRequest(
       headers,
       body: options.body === undefined ? undefined : JSON.stringify(options.body),
     }),
-    options.databaseOverride
-      ? { ...bindings, DB: options.databaseOverride }
-      : bindings,
+    { ...bindings, DB: options.databaseOverride ?? database,
+      ...(options.campaigns ? { PILOT_CAMPAIGN_ADMIN: "true", PILOT_COUPONS_ENABLED: "true" } : {}) },
   );
 }
 
@@ -1700,3 +1700,49 @@ it("pages only the selected student's support events and guards privileged audit
     expect((await read(learner.userId, suffix)).status).toBe(403);
   }
 });
+
+it("limits pilot coupons across sessions and preserves the final place under contention", async () => {
+  const admin = await staffActor("global_admin");
+  const manager = await staffActor("manager");
+  const exam = crypto.randomUUID();
+  await database.prepare(`INSERT INTO certifications
+    (id,slug,display_name,created_by_user_id,created_operation_id,created_at)
+    VALUES (?,'cissp','Pilot exam',?,?,?)`).bind(exam,admin.userId,crypto.randomUUID(),clock).run();
+  const code = "PILOT_TEST";
+  const change = (action:string, revision:number, actor=admin) =>
+    adminRequest("POST","/admin/promotions",{campaigns:true,cookie:actor.cookie,token:actor.token,body:{code,action,revision}});
+  expect((await adminRequest("GET","/admin/promotions",{cookie:admin.cookie})).status).toBe(503);
+  expect((await change("create",0,manager)).status).toBe(403);
+  expect((await change("create",0)).status).toBe(200);
+  const account = async () => {
+    const id = await createLearner();
+    const {rawToken,tokenDigest} = await createTestSessionCredentials(database,id,{now:clock,expiresAt:clock+3600000});
+    return {id,rawToken,tokenDigest};
+  };
+  const learner = await account();
+  const csrf = await adminRequest("GET","/practice/csrf",{cookie:learner.rawToken});
+  const token = (await csrf.json() as {csrfToken:string}).csrfToken;
+  const claim = (campaigns=true, csrfToken=token) => adminRequest("POST","/practice/coupon",{
+    campaigns,cookie:learner.rawToken,token:csrfToken,body:{code:code.toLowerCase()},
+  });
+  expect((await claim(false)).status).toBe(404);
+  expect((await claim(true,"bad")).status).toBe(400);
+  expect((await change("pause",1)).status).toBe(200);
+  expect((await claim()).status).toBe(409);
+  expect((await change("resume",1)).status).toBe(409);
+  expect((await change("resume",2)).status).toBe(200);
+  expect((await claim()).status).toBe(200);
+  expect((await claim()).status).toBe(409);
+  const {redeem} = await import("../src/promotions.ts");
+  for (let i=1;i<24;i++) {
+    const member = await account();
+    expect(await redeem(database,member.tokenDigest,code,Date.now(),true)).toBe(true);
+  }
+  const a = await account(), b = await account();
+  const results = await Promise.all([a,b].map(member => redeem(database,member.tokenDigest,code,Date.now(),true)));
+  expect(results.filter(Boolean)).toHaveLength(1);
+  const expired = await change("expire",3);
+  expect(await expired.json()).toMatchObject({campaigns:[{status:"expired",used:25}]});
+  expect(await database.prepare("SELECT feature, expires_at-starts_at AS duration FROM learner_access_grants WHERE user_id=? AND revoked_at IS NULL")
+    .bind(learner.id).first()).toEqual({feature:"standard",duration:30*86400000});
+},30000);
