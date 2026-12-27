@@ -23,6 +23,14 @@ Source review at a6ee9cf on PR #306. Paths below are relative to apps/web/app or
 
 Retire duplicate adapters only after their replacement passes equivalent tests and no active caller depends on them. Keep the offline beta build in verification until its coverage is transferred. No deployment, migration or change to membership rules in 14A. Before releasing any row, record the target build, flags, test results and rollback steps. Current evidence covers source mapping and infrastructure removal. Live pilot parity remains unverified.
 
+## 14B · Returning learner continuity
+
+Use the existing pilot user ID for sessions, grants and attempts. Google resolves issuer and subject in auth_identities. Invited email links resolve the provisioned user ID. Generated staging handles lack a mailbox. Keep them on their current sign-in path with support guidance. The local test inbox is restricted to local testing. Never attach grants by matching an email address.
+
+The retired beta-membership.ts requires beta_members. Do not copy that prerequisite to pilot accounts. Keep learner_access_grants and the pilot practice dashboard authoritative. No new accounts, D1 migration, provider change or public registration switch in this change.
+
+Regression scope in PR #307 covers two reset links, revoked sessions, unchanged Standard grant and a resumed synthetic practice attempt. Release evidence still requires a private pilot check with a returning learner. Revert the PR before deployment if checks fail. Real email recovery for generated handles requires a separately verified recovery identity.
+
 ## Evidence and change control
 
 Audit at [13F](https://github.com/Pdey2022/certpath/commit/8b36aaae61400e703265bde93af942d87d5a453b) compared with main beb5e11, 77 commits ahead, none behind, 24 changed files. Open PR snapshot #283–298 plus #248, #215, #25, #17 and #15. Review older PRs separately. Reconcile #283 notes with the later [handover](docs/certpath-handover.md). Review the integrated #297 plus the #298 documentation and subsequent changes once. Avoid merging duplicate branches. Main pushes can deploy public and staging builds.
@@ -55,7 +63,7 @@ Audit at [13F](https://github.com/Pdey2022/certpath/commit/8b36aaae61400e703265b
 | 13H.3 | [Pilot editor integration](https://github.com/Pdey2022/certpath/pull/305) · disabled | Prepare beta exam version and taxonomy before staff activation. No live writes. |
 | 13I | Held | Explicit publication approval, then verify 25 practice and 10 mock published privately. Complete [11O](docs/certpath-handover.md) with test account. |
 | 14A | Mapped | Map pilot entry points, shared services and beta enhancements. Establish regression checks and consolidation ownership. |
-| 14B | Next | Integrate authentication, membership and recovery without losing learner identity or grants. |
+| 14B | In review · PR #307 | Integrate authentication, membership and recovery without losing learner identity or grants. |
 | 14C | Planned | Enhance the pilot learner dashboard with study planning, diagnostic, confidence and revision tools. |
 | 14D | Planned | Verify existing practice, timed mock and adaptive engines against entitlement boundaries and historical attempts. |
 | 14E | Planned | Reuse the comprehensive staff console. Verify scoped student support, roles, audit and reporting module by module. |
