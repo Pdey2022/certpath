@@ -79,11 +79,13 @@ export async function adaptive(
   ).first();
   if (!allowed) return "access-required";
   if (c.action === "list") {
-    const rows = await session
-      .prepare(
-        `SELECT id,started,deadline,finished,json_array_length(answers) AS answered FROM adaptive_runs WHERE ${scope} ORDER BY started DESC LIMIT 10`,
+    const now = Date.now();
+    const rows = await query(
+        `SELECT id,started,deadline,finished,json_array_length(answers) AS answered
+         FROM adaptive_runs WHERE ${scope} AND ${gate}
+         ORDER BY (finished IS NULL AND deadline > ?4) DESC, started DESC, id DESC LIMIT 10`,
+        now,
       )
-      .bind(...args)
       .all<{
         id: string;
         started: number;
@@ -97,7 +99,8 @@ export async function adaptive(
         id: r.id,
         started: r.started,
         answered: r.answered,
-        complete: r.finished !== null || r.deadline <= Date.now(),
+        deadline: r.deadline,
+        complete: r.finished !== null || r.deadline <= now,
       })),
     };
   }
