@@ -21,17 +21,28 @@ test("pilot browser journeys at five viewport widths", { skip: process.env.GITHU
     <template><style>${css}</style><div id="app"></div></template>
     <body>
     <script>
-    const frames = ${JSON.stringify(widths)}.map(width=>{
+    const results = [];
+    const widths = ${JSON.stringify(widths)};
+    function next(){
+      const width=widths.shift();
       const frame = document.createElement("iframe");
       frame.width=width;
       frame.height=850;
       frame.srcdoc="<!doctype html><body>"+document.querySelector("template").innerHTML+"<script src='fixture.js'><"+"/script>";
       document.body.append(frame);
-      return frame;
-    });
-    setInterval(()=>document.title=frames.map(f=>f.width+" "+(f.contentDocument?.body?.dataset.result||"pending")).join(", "),100);
+      const timer=setInterval(()=>{
+        const result=frame.contentDocument?.body?.dataset.result;
+        if (!result) return;
+        clearInterval(timer);
+        results.push(width+" "+result);
+        document.title=results.join(", ");
+        frame.remove();
+        if(widths.length) next();
+      },100);
+    }
+    next();
     </script>`);
-  const result=spawnSync(process.env.CHROME_BIN || "google-chrome",["--headless","--disable-gpu","--disable-background-networking","--user-data-dir="+join(dir,"profile"),"--virtual-time-budget=6000","--dump-dom",pathToFileURL(page).href],{encoding:"utf8",timeout:60000,maxBuffer:4000000});
+  const result=spawnSync(process.env.CHROME_BIN || "google-chrome",["--headless","--disable-gpu","--disable-background-networking","--user-data-dir="+join(dir,"profile"),"--virtual-time-budget=20000","--dump-dom",pathToFileURL(page).href],{encoding:"utf8",timeout:60000,maxBuffer:4000000});
   assert.equal(result.status,0,result.error?.message || result.stderr.slice(-400));
   const report=result.stdout.match(/<title>(.*?)<\/title>/)?.[1];
   assert.equal(report,widths.map(w=>w+" passed").join(", "));
