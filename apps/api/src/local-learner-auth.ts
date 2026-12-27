@@ -130,6 +130,11 @@ function localAuthIsConfigured(
 
 // Synthetic accounts only. A password is always 256 random bits generated
 // here, never a human-selected password or an existing scrypt credential.
+export function pilotRegistrationLimit(raw?: string): number | null {
+  const value = raw ?? "25";
+  return /^(?:0|[1-9][0-9]?|100)$/.test(value) ? Number(value) : null;
+}
+
 function generatedAccounts(env: LocalAuthBindings) {
   return env.STAGING_GENERATED_ACCOUNTS === "true" &&
     env.PUBLIC_SITE_ORIGIN === stagingLearnerAuthOrigin &&
@@ -1037,14 +1042,14 @@ export function createStagingLearnerAuthApi(
     const password = createOpaqueToken();
     // Count generated identities independently of coupon claims. The conditional
     // insert and all dependent writes share one D1 transaction.
-    const limit = env.PILOT_REGISTRATION_LIMIT ?? "25";
-    if (!/^(?:0|[1-9][0-9]?|100)$/.test(limit))
+    const limit = pilotRegistrationLimit(env.PILOT_REGISTRATION_LIMIT);
+    if (limit === null)
       return jsonResponseError(context, 503, "service_unavailable");
     const created = await env.DB.batch([
       env.DB.prepare(`INSERT INTO users (id,status,created_at,updated_at)
         SELECT ?, 'active', ?, ? WHERE (
           SELECT COUNT(*) FROM auth_identities WHERE issuer=?
-        ) < ?`).bind(id, timestamp, timestamp, stagingPasswordIssuer, Number(limit)),
+        ) < ?`).bind(id, timestamp, timestamp, stagingPasswordIssuer, limit),
       env.DB.prepare(`INSERT INTO auth_identities (issuer,subject,user_id,created_at)
         SELECT ?,?,id,? FROM users WHERE id=?`)
         .bind(stagingPasswordIssuer, subject, timestamp, id),
