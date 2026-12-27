@@ -70,7 +70,7 @@ function Coverage({ groups, coverage }: Pick<BankPage, "groups" | "coverage">) {
         const missing = rows.filter(r => !r.published).length;
         const unsealed = rows.reduce((n, r) => n + r.unsealed, 0);
         return <details key={id}>
-          <summary>{first.certification} · {first.version} · {total} published · {missing} gaps</summary>
+          <summary>{first.certification} · {first.version} · {total} published · {missing} {missing === 1 ? "gap" : "gaps"}</summary>
           {unsealed > 0 && <p role="alert">Hold release. {unsealed} published revisions have no matching seal.</p>}
           <p>Gaps include empty topics and domains without topics. Newer edits can belong to a different version.</p>
           <div className="qb-scroll">
