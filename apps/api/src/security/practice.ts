@@ -1040,3 +1040,64 @@ export async function submitPracticeAnswer(
     ? { ok: true, value: response }
     : { ok: false, reason: "access-required" };
 }
+
+type PlanScope = { certificationId: string; examVersionId: string };
+type Preferences = { hours: number; revision: number; ratings: { domain: string; level: number }[] };
+
+export async function studyPlan(
+  db: SecurityDatabase, userId: string, digest: string, scope: PlanScope, input?: Preferences,
+) {
+  const now = Date.now();
+  const { certificationId, examVersionId } = scope;
+  const allowed = (await listPracticeScopes(db, userId, digest, now)).items.find(
+    s => s.certificationId === certificationId && s.examVersionId === examVersionId,
+  );
+  if (!allowed) return null;
+  const ids = new Set(allowed.domains.map(d => d.id));
+  if (input) {
+    if (new Set(input.ratings.map(r => r.domain)).size !== input.ratings.length ||
+        input.ratings.some(r => !ids.has(r.domain))) return "invalid";
+    const result = await db.prepare(
+      `INSERT INTO learner_study_plans(user_id, certification_id, exam_version_id, hours, ratings, revision)
+       SELECT g.user_id, g.certification_id, ?, ?, ?, 1 FROM learner_access_grants g
+       WHERE g.user_id = ? AND g.certification_id = ? AND g.feature = 'standard'
+         AND g.revoked_at IS NULL AND g.starts_at <= ? AND g.expires_at > ?
+         AND ${activeSessionSql("g")}
+         AND COALESCE((SELECT revision FROM learner_study_plans
+           WHERE user_id=g.user_id AND certification_id=g.certification_id AND exam_version_id=?),0)=?
+       LIMIT 1
+       ON CONFLICT(user_id,certification_id,exam_version_id) DO UPDATE SET
+         hours=excluded.hours, ratings=excluded.ratings, revision=learner_study_plans.revision+1`,
+    ).bind(examVersionId, input.hours, JSON.stringify(input.ratings), userId, certificationId,
+      now, now, digest, now, examVersionId, input.revision).run();
+    if (result.meta.changes !== 1) return "conflict";
+  }
+  const saved = await db.prepare(
+    "SELECT hours, ratings, revision FROM learner_study_plans WHERE user_id=? AND certification_id=? AND exam_version_id=?",
+  ).bind(userId, certificationId, examVersionId).first<{ hours: number; ratings: string; revision: number }>();
+  const ratings: Preferences["ratings"] = JSON.parse(saved?.ratings ?? "[]");
+  // Use the revision actually answered, even if a question has since moved.
+  const evidence = await db.prepare(
+    `SELECT r.domain_id, COUNT(*) answered, SUM(e.is_correct) correct
+     FROM practice_attempts a JOIN practice_answer_events e ON e.attempt_id=a.id
+     JOIN practice_attempt_items i ON i.attempt_id=a.id AND i.position=e.item_position
+     JOIN question_revisions r ON r.id=i.question_revision_id
+     WHERE a.user_id=? AND a.certification_id=? AND a.exam_version_id=? AND a.state='completed'
+     GROUP BY r.domain_id`,
+  ).bind(userId, certificationId, examVersionId).all<{ domain_id: string; answered: number; correct: number }>();
+  const bank = await db.prepare(
+    `SELECT r.domain_id, COUNT(*) available FROM exam_version_questions q
+     JOIN question_revisions r ON r.id=q.question_revision_id
+     WHERE q.certification_id=? AND q.exam_version_id=? AND q.publication_state='published'
+     GROUP BY r.domain_id`,
+  ).bind(certificationId, examVersionId).all<{ domain_id: string; available: number }>();
+  return {
+    certificationId, examVersionId, hours: saved?.hours ?? 3, revision: saved?.revision ?? 0,
+    ratings: ratings.filter(r => ids.has(r.domain)),
+    domains: allowed.domains.map(({id, title}) => {
+      const stats = evidence.results.find(r => r.domain_id === id);
+      return { id, title, answered: stats?.answered ?? 0, correct: stats?.correct ?? 0,
+        available: bank.results.find(r => r.domain_id === id)?.available ?? 0 };
+    }),
+  };
+}
