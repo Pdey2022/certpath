@@ -35,6 +35,7 @@ interface Actor {
   bindings: {
     DB: SecurityDatabase;
     PUBLIC_SITE_ORIGIN: string;
+    STAGING_LEARNER_AUTH_ENABLED?: string;
     STAFF_MFA_MAX_AGE_MS: string;
     STAFF_MFA_ALLOWED_METHODS: string;
     CSRF_HMAC_SECRET: string;
@@ -1643,6 +1644,59 @@ describe("protected content HTTP boundary", () => {
     });
 
     const publishPath = `${questionPath}/publish`;
+    // Exercise the real staging perimeter with the request-local Access
+    // verification marker set by the Worker, and obtain an origin-bound CSRF
+    // token for this MFA-assured, assigned Manager's synthetic session.
+    const stagingOrigin = "https://learner-auth-staging.certpath.workers.dev";
+    const stagingBindings = {
+      ...manager.bindings,
+      PUBLIC_SITE_ORIGIN: stagingOrigin,
+      STAGING_LEARNER_AUTH_ENABLED: "true",
+      STAGING_ADMIN_ACCESS: "true",
+      verifiedPilotAccess: true,
+    };
+    const stagingCookie = `__Host-certpath_session=${manager.rawToken}`;
+    const stagingCsrf = await api.fetch(
+      new Request(`${stagingOrigin}${apiRoot}/csrf`, {
+        headers: { Cookie: stagingCookie },
+      }),
+      stagingBindings,
+    );
+    expect(stagingCsrf.status).toBe(200);
+    const { csrfToken: stagingCsrfToken } = (await stagingCsrf.json()) as { csrfToken: string };
+    const stagingPublish = await api.fetch(
+      new Request(`${stagingOrigin}${publishPath}`, {
+        method: "POST",
+        headers: {
+          Cookie: stagingCookie,
+          Origin: stagingOrigin,
+          "X-CSRF-Token": stagingCsrfToken,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          revisionId: corrected.revisionId,
+          expectedPointerVersion: null,
+        }),
+      }),
+      stagingBindings,
+    );
+    expect(stagingPublish.status).toBe(403);
+    expect(await stagingPublish.json()).toMatchObject({ error: { code: "forbidden" } });
+    assertPrivate(stagingPublish);
+    const stagingRead = await api.fetch(
+      new Request(`${stagingOrigin}${publicationPath}`, {
+        headers: { Cookie: stagingCookie },
+      }),
+      stagingBindings,
+    );
+    expect(stagingRead.status).toBe(200);
+    expect(await stagingRead.json()).toEqual({
+      questionId: question.questionId,
+      publication: null,
+    });
+    expect(await (await call(manager, correctedPath)).json()).toMatchObject({
+      workflowState: "approved",
+    });
     const firstPublish = await call(manager, publishPath, {
       method: "POST",
       body: JSON.stringify({

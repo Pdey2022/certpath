@@ -1179,6 +1179,11 @@ protectedApi.post(
     if (!(await questionExistsInVersion(context, certificationId, examVersionId, questionId))) {
       return errorResponse(context, 404, "not_found");
     }
+    // Private acceptance allows review but cannot publish question revisions.
+    if (context.env.STAGING_LEARNER_AUTH_ENABLED === "true" ||
+        context.env.PUBLIC_SITE_ORIGIN === "https://learner-auth-staging.certpath.workers.dev") {
+      return errorResponse(context, 403, "forbidden");
+    }
     const parsed = await readJsonBody(context, publishQuestionRequestSchema);
     if ("response" in parsed) return parsed.response;
     const result = await publishQuestionRevision(
