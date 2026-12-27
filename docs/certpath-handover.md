@@ -2,6 +2,10 @@
 
 **Start every session with the [CertPath Constitution](../CONSTITUTION.md).** The pilot evolves into the production application. Carry forward beta improvements into shared modules. [14B](https://github.com/Pdey2022/certpath/pull/307) is in review. Check CI and the [recovery boundaries](../CERTPATH_BETA_MASTER_PLAN.md#14b--returning-learner-continuity) first. Password reset tests use synthetic local mail. Generated staging accounts have no recovery inbox. Verify private sign-in and saved progress before release. No deployment or public intake change. The numbered milestones below are historical where they conflict with the [current roadmap](../CERTPATH_BETA_MASTER_PLAN.md). No release or data change is implied.
 
+## 27 December 2026 · Phase 14F
+
+[PR #311](https://github.com/Pdey2022/certpath/pull/311) adds published coverage to the pilot editor. See the [bank review](../CERTPATH_BETA_MASTER_PLAN.md#14f--pilot-bank-review--27-december-2026). Staging checks were read-only. All 463 numbered records are medium. Resolve difficulty calibration, two additional records with separate provenance and 115 pending drafts before public release. Do not revive the retired deployment. Next development focus is 14G, sandbox commerce.
+
 ## 27 December 2026 · Phase 14E
 
 [PR #310](https://github.com/Pdey2022/certpath/pull/310) extends the pilot student record and audit checks. See the [console access review](../CERTPATH_BETA_MASTER_PLAN.md#14e--pilot-console-access-review). Preserve the distinction between assigned-exam content management and individual support across exams. No staff provisioning, migration, release or private UI acceptance in this phase. Next development step is 14F, catalogue and question revision validation.
