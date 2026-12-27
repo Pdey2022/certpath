@@ -1212,7 +1212,7 @@ test("bank opens the exact review revision without a topic selection", async () 
     if(url.pathname.endsWith("/bank")){
       params = url.searchParams;
       return jsonResponse({items:[{...questionRow("question-1","TEST-KEY","revision-1",1),...group}],
-        nextCursor:null,groups:[{...group,count:1}]});
+        nextCursor:null,coverage:[],groups:[{...group,count:1}]});
     }
     return fallback(input,init);
   };
@@ -1284,7 +1284,11 @@ test("an empty blueprint topic scopes the bank and new draft to authorised selec
     if(url.pathname.endsWith("/capabilities"))return jsonResponse({role:"global_admin",capabilities:["commerce.read"]});
     if(url.pathname.endsWith("/bank")){
       filters=url.search;
-      return jsonResponse({items:[],groups:[],nextCursor:null});
+      return jsonResponse({items:[],groups:[],nextCursor:null,coverage:[{
+        certificationId:"cert-1",certification:"Synthetic exam",examVersionId:"version-1",
+        version:"Synthetic version",domainId:"domain-1",domain:"Risk",topicId:"topic-1",
+        topic:"Empty topic",published:0,easy:0,medium:0,hard:0,newer:0,unsealed:0,
+      }]});
     }
     return original(input,init);
   };
@@ -1292,6 +1296,9 @@ test("an empty blueprint topic scopes the bank and new draft to authorised selec
   render(createElement(MemoryRouter,{initialEntries:["/admin/question-editor"+query]},createElement(Bank)));
   await screen.findByText(/No matching questions/);
   assert.equal(filters,query);
+  fireEvent.click(screen.getByRole("button",{name:"Content analytics"}));
+  await screen.findByText(/0 published · 1 gap/);
+  assert.ok(screen.getByText("Empty topic"));
   fireEvent.click(screen.getByRole("button",{name:"Create question"}));
   await screen.findByLabelText("Question stem");
   assert.equal((screen.getByLabelText("Topic") as unknown as HTMLSelectElement).value,"topic-1");
