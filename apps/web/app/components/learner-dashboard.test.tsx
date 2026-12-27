@@ -45,9 +45,9 @@ function installDashboardFetch(response: Response, plan?: Response) {
   return paths;
 }
 
-function renderDashboard() {
+function renderDashboard(options: { coupons?: boolean; shop?: boolean } = {}) {
   const router = createMemoryRouter(
-    [{ path: "*", element: createElement(LearnerDashboard) }],
+    [{ path: "*", element: createElement(LearnerDashboard, options) }],
     { initialEntries: ["/app/home"] },
   );
   render(createElement(RouterProvider, { router }));
@@ -121,6 +121,10 @@ test("shows acknowledged progress and opens the selected timed-out mock result",
   assert.ok(screen.getByText(/4 sessions of about 30 minutes/));
 
   await screen.findByText("1 of 2 answered");
+  const summary = screen.getByRole("region", { name: "Your study snapshot" });
+  assert.deepEqual(Array.from(summary.querySelectorAll("dd"), item => item.textContent), ["0", "1", "No result"]);
+  assert.equal(screen.queryByText("Compare test plans"), null);
+  assert.equal(screen.queryByText("Redeem a Standard code"), null);
   await screen.findByText("7 / 10 correct");
   assert.ok(screen.getByText("70%", {selector:"strong"}));
   fireEvent.change(screen.getByLabelText("Show results"), {target:{value:"practice"}});
@@ -179,7 +183,8 @@ test("shows readiness with its basis and next action, and no Pro prompt", async 
 
   await screen.findByText("Building up");
   assert.ok(screen.getByText(/2 mocks, 40 questions, blueprint-weighted/));
-  assert.ok(screen.getByText(/Asset Security/));
+  assert.ok(screen.getByText(/Review missed questions in Asset Security/));
+  assert.ok(screen.getByText("Asset Security", { selector: "strong" }));
   assert.equal(screen.getByText("Practise recommended domain").getAttribute("href"),
     "/app/practice/live?exam=cert-1&version=version-1&domain=domain-2");
   assert.equal(screen.queryByText(/Pro is available/i), null);
@@ -264,6 +269,7 @@ test("shows the grace countdown and asks for a fresh mock instead of a stale ban
   renderDashboard();
 
   await screen.findByText(/Read-only for 4 days/);
+  assert.ok(screen.getByText("Out of date"));
   await screen.findByText(/more than 14 days old/);
   assert.equal(screen.queryByText("In form"), null);
   assert.equal(screen.queryByText("Set up timed mock"), null);
@@ -383,4 +389,16 @@ test("mobile workspace focuses the current destination and Escape restores the t
   fireEvent.keyDown(current, { key: "Escape" });
   assert.equal(button.getAttribute("aria-expanded"), "false");
   assert.ok(document.activeElement === button);
+});
+
+test("membership shortcuts match enabled pilot options with no current access", async () => {
+  for (const coupons of [true, false]) {
+    installDashboardFetch(jsonResponse({ groups: [] }));
+    renderDashboard({ coupons, shop: !coupons });
+    await screen.findByText("No active exam access");
+    assert.equal(screen.queryByText("Redeem a Standard code")?.getAttribute("href"), coupons ? "#pilot-coupon" : undefined);
+    assert.equal(screen.queryByText("Compare test plans")?.getAttribute("href"), coupons ? undefined : "#pilot-shop");
+    assert.equal(screen.getByText("Get study support").getAttribute("href"), "mailto:support@certpath.uk");
+    cleanup();
+  }
 });
