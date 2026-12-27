@@ -101,6 +101,12 @@ Offers run for 45 days with 25 claims, explicitly expandable to 100. Access last
 
 Rehearse migrations in a disposable database first. Test the final seat, repeated claims, blocked accounts, sign-in at capacity, Stripe sandbox replay and attempt continuity. Verify the actual CISSP slug and private URLs before enabling anything. If a discrepancy appears, disable redemption and stop generated registrations, preserve issued grants and audit rows, and investigate before rolling back code. No public registration, real payment or live campaign approved.
 
+## 15B · Public offer and learner dashboard
+
+Reuse the pilot StudyPlan, completed attempts, timed mock readiness, coupon form and sandbox shop. Keep sample answers separate from authenticated history. Use the exam version's recent completed sets and current readiness flag. Never infer exam pass likelihood or entitlement from the sample. Prioritise pending work, then practice for a baseline or recommended domain, otherwise a timed mock. The membership shortcuts follow the same switches as the forms. Server eligibility remains authoritative.
+
+Check home and exams static HTML, independent coupon and test shop switches, grace access, expired readiness and active attempt priority. Before launch prove the planned Free allocation and account verification, reconcile public code and capacity with an authorised campaign, test redemption, renewal and protected results after expiry. Registration and purchases remain closed.
+
 ## 15A · Navigation and accessibility
 
 Reuse the pilot CisspSite, WorkspaceShell and Operations navigation. Keep role filtering and existing routes. Share focus behaviour across private menus and retain direct support and privacy links in static HTML. No separate beta shell. Test server HTML and mobile keyboard focus in CI. Before release check 320, 390, 768, 1024 and 1440 px, zoom, compact-to-mobile resize, active staff links, skip links, Escape and touch targets on real browsers.
@@ -153,7 +159,7 @@ Audit at [13F](https://github.com/Pdey2022/certpath/commit/8b36aaae61400e703265b
 | 14G | In review · #312 | Integrate subscriptions, campaign limits, coupons and sandbox reconciliation. Keep live charging closed. |
 | 14H | In review · #313 | Verify privacy, staff isolation, retention, alert delivery, backup restore and rollback. |
 | 15A | In review · #314 | Check unified navigation, accessibility and mobile usability across all three experiences. |
-| 15B | Planned | Verify public walkthrough, offers, support and registration handoff against actual learner access. |
+| 15B | In review · #315 | Verify public walkthrough, offers, support and registration handoff against actual learner access. |
 | 15C | Closed | Complete private end-to-end acceptance and obtain launch approval. Proposed cohorts of 10, then 25, then 65 more. Pause on data loss, access mismatch or failed recovery. |
 | Commercial release | Deferred | Separate approval after commerce validation. Adaptive availability requires sufficient content, measurement validation and entitlement checks. |
 
