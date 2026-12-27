@@ -1,3 +1,4 @@
+import { useMobileMenu } from "../components/use-mobile-menu";
 import BetaPrivacy from "../components/beta-privacy";
 import BetaSafety from "../components/beta-safety";
 import BetaInsights from "../components/beta-insights";
@@ -513,7 +514,7 @@ function Commerce({
 export default function Operations({ children }: { children?: React.ReactNode } = {}) {
   const { pathname } = useLocation();
   const [compact, setCompact] = useState(false);
-  const [mobile, setMobile] = useState(false);
+  const { mobile, setMobile, menu: menuRef, toggle, escape } = useMobileMenu();
   useEffect(() => {
     try {
       setCompact(localStorage.getItem("certpath.staff.compact") === "true");
@@ -562,9 +563,7 @@ export default function Operations({ children }: { children?: React.ReactNode } 
         (compact ? " od-compact" : "") +
         (mobile ? " od-expanded" : "")
       }
-      onKeyDown={(e) => {
-        if (e.key === "Escape") setMobile(false);
-      }}
+      onKeyDown={escape}
     >
       <a className="skip-link" href="#od-main">
         Skip to content
@@ -574,7 +573,7 @@ export default function Operations({ children }: { children?: React.ReactNode } 
           <Icon i={11} />
           <span>CertPath</span>
         </div>
-        <nav id="od-nav" aria-label="Administration">
+        <nav ref={menuRef} id="od-nav" aria-label="Administration">
           {links.map((item) => (
             <Link
               key={item.to}
@@ -614,6 +613,7 @@ export default function Operations({ children }: { children?: React.ReactNode } 
             <Icon i={6} />
           </button>
           <button
+            ref={toggle}
             className="od-mobile"
             aria-label="Toggle navigation"
             aria-controls="od-nav"
@@ -645,7 +645,7 @@ export default function Operations({ children }: { children?: React.ReactNode } 
             <span>Sign out</span>
           </button>
         </header>
-        <main className="ops" id="od-main">
+        <main tabIndex={-1} className="ops" id="od-main">
           <div className="od-line">
             <h1>{staff ? section : "Administration"}</h1>
             <button
