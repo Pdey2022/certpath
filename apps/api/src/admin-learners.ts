@@ -82,6 +82,7 @@ type ApiBindings = StaffSecurityBindings & {
   BETA_INSIGHTS_ADMIN?: string;
   BETA_QUALITY_ADMIN?: string;
   BETA_PROMOTIONS_ADMIN?: string;
+  PILOT_CAMPAIGN_ADMIN?: string;
   DB: SecurityDatabase;
 };
 
@@ -816,16 +817,17 @@ adminLearnersApi.on(["GET","POST"],"/promotions",async context=>{
   const principal=context.get("principal");
   const auth=await authorizeStaffSession(context.env.DB,principal.tokenDigest,Date.now(),principal.configuration.policy);
   if (!auth.allowed || auth.role!=="global_admin") return errorResponse(context,403,"forbidden");
-  if (context.env.BETA_PROMOTIONS_ADMIN!=="true") return errorResponse(context,503,"service_unavailable");
+  const pilot = context.env.PILOT_CAMPAIGN_ADMIN === "true";
+  if (!pilot && context.env.BETA_PROMOTIONS_ADMIN!=="true") return errorResponse(context,503,"service_unavailable");
   if (context.req.method==="POST") {
     const failure=await mutationProtection(context);
     if (failure) return failure;
     const body=await readJsonBody(context,campaignSchema);
     if ("response" in body) return body.response;
-    if (!await changeCampaign(context.env.DB,principal.userId,principal.tokenDigest,body.value,Date.now()))
+    if (!await changeCampaign(context.env.DB,principal.userId,principal.tokenDigest,body.value,Date.now(),pilot))
       return errorResponse(context,409,"conflict");
   }
-  return context.json(await campaignReport(context.env.DB,Date.now()));
+  return context.json(await campaignReport(context.env.DB,Date.now(),pilot));
 });
 
 adminLearnersApi.use("/quality",bootstrap);
