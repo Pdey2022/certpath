@@ -1655,46 +1655,46 @@ describe("protected content HTTP boundary", () => {
       STAGING_ADMIN_ACCESS: "true",
       verifiedPilotAccess: true,
     };
-    const stagingCookie = `__Host-certpath_session=${manager.rawToken}`;
-    const stagingCsrf = await api.fetch(
-      new Request(`${stagingOrigin}${apiRoot}/csrf`, {
-        headers: { Cookie: stagingCookie },
-      }),
-      stagingBindings,
-    );
-    expect(stagingCsrf.status).toBe(200);
-    const { csrfToken: stagingCsrfToken } = (await stagingCsrf.json()) as { csrfToken: string };
-    const stagingPublish = await api.fetch(
-      new Request(`${stagingOrigin}${publishPath}`, {
-        method: "POST",
-        headers: {
-          Cookie: stagingCookie,
-          Origin: stagingOrigin,
-          "X-CSRF-Token": stagingCsrfToken,
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify({
-          revisionId: corrected.revisionId,
-          expectedPointerVersion: null,
+    async function stagingClient(actor: Actor) {
+      const Cookie = `__Host-certpath_session=${actor.rawToken}`;
+      const read = (path: string) => api.fetch(
+        new Request(stagingOrigin + path, { headers: { Cookie } }), stagingBindings,
+      );
+      const csrf = await read(apiRoot + "/csrf");
+      expect(csrf.status).toBe(200);
+      const { csrfToken } = (await csrf.json()) as { csrfToken: string };
+      const post = (path: string, body: unknown) => api.fetch(
+        new Request(stagingOrigin + path, {
+          method: "POST",
+          headers: {
+            Cookie, Origin: stagingOrigin, "X-CSRF-Token": csrfToken,
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify(body),
         }),
-      }),
-      stagingBindings,
-    );
-    expect(stagingPublish.status).toBe(403);
-    expect(await stagingPublish.json()).toMatchObject({ error: { code: "forbidden" } });
-    assertPrivate(stagingPublish);
-    const stagingRead = await api.fetch(
-      new Request(`${stagingOrigin}${publicationPath}`, {
-        headers: { Cookie: stagingCookie },
-      }),
-      stagingBindings,
-    );
+        stagingBindings,
+      );
+      return { read, post };
+    }
+    const editor = await stagingClient(manager);
+    const staff = [editor, await stagingClient(await createActor({ role: "global_admin" }))];
+    async function expectFrozen(path: string, body: unknown) {
+      for (const client of staff) {
+        const response = await client.post(path, body);
+        expect(response.status).toBe(403);
+        expect(await response.json()).toMatchObject({ error: { code: "forbidden" } });
+        assertPrivate(response);
+      }
+    }
+    await expectFrozen(publishPath, {
+      revisionId: corrected.revisionId, expectedPointerVersion: null,
+    });
+    const stagingRead = await editor.read(publicationPath);
     expect(stagingRead.status).toBe(200);
     expect(await stagingRead.json()).toEqual({
-      questionId: question.questionId,
-      publication: null,
+      questionId: question.questionId, publication: null,
     });
-    expect(await (await call(manager, correctedPath)).json()).toMatchObject({
+    expect(await (await editor.read(correctedPath)).json()).toMatchObject({
       workflowState: "approved",
     });
     const firstPublish = await call(manager, publishPath, {
@@ -1711,9 +1711,7 @@ describe("protected content HTTP boundary", () => {
       workflowState: "published",
     });
 
-    const replacementResponse = await call(manager, `${questionPath}/revisions`, {
-      method: "POST",
-      body: JSON.stringify({
+    const replacementResponse = await editor.post(`${questionPath}/revisions`, {
         domainId,
         topicId,
         expectedLockVersion: 2,
@@ -1721,19 +1719,23 @@ describe("protected content HTTP boundary", () => {
           ...validQuestionContent,
           stem: "Approved replacement synthetic question?",
         },
-      }),
     });
     expect(replacementResponse.status).toBe(201);
     const replacement = (await replacementResponse.json()) as { revisionId: string };
     const replacementPath = `${questionPath}/revisions/${replacement.revisionId}`;
-    expect((await call(manager, `${replacementPath}/submit`, {
-      method: "POST",
-      body: "{}",
-    })).status).toBe(200);
-    expect((await call(manager, `${replacementPath}/review`, {
-      method: "POST",
-      body: JSON.stringify({ decision: "approved", notes: "Synthetic replacement approved." }),
-    })).status).toBe(201);
+    expect((await editor.post(`${replacementPath}/submit`, {})).status).toBe(200);
+    expect((await editor.post(`${replacementPath}/review`, { decision: "approved", notes: "Synthetic replacement approved." })).status).toBe(201);
+    const beforeFreeze = await (await editor.read(publicationPath)).json();
+    expect(beforeFreeze).toMatchObject({
+      publication: { revisionId: corrected.revisionId, state: "published", pointerVersion: 1 },
+    });
+    await expectFrozen(publishPath, {
+      revisionId: replacement.revisionId, expectedPointerVersion: 1,
+    });
+    await expectFrozen(questionPath + "/retire", { expectedPointerVersion: 1 });
+    expect(await (await editor.read(publicationPath)).json()).toEqual(beforeFreeze);
+    expect(await (await editor.read(correctedPath)).json()).toMatchObject({ workflowState: "published" });
+    expect(await (await editor.read(replacementPath)).json()).toMatchObject({ workflowState: "approved" });
     const replacePublication = await call(manager, publishPath, {
       method: "POST",
       body: JSON.stringify({

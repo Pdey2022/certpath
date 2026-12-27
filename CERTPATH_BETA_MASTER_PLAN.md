@@ -101,6 +101,12 @@ Offers run for 45 days with 25 claims, explicitly expandable to 100. Access last
 
 Rehearse migrations in a disposable database first. Test the final seat, repeated claims, blocked accounts, sign-in at capacity, Stripe sandbox replay and attempt continuity. Verify the actual CISSP slug and private URLs before enabling anything. If a discrepancy appears, disable redemption and stop generated registrations, preserve issued grants and audit rows, and investigate before rolling back code. No public registration, real payment or live campaign approved.
 
+## 15C.2 · CISSP feature freeze and protected catalogue
+
+27 December 2026. Defer new features and additional exams until the CISSP release review. Prioritise defects, security and missing launch requirements. Keep public intake and live charging closed.
+
+For #318, reuse the pilot protected content API. Apply the existing staging publication rule to retirement after authorisation and question lookup, before any mutation. Preserve draft creation, correction, submission and review. No new schema, roles, flags or endpoints. Verify private 403 responses for both staff roles on publish, replacement and retirement, unchanged publication and revision records, and ordinary non-staging behaviour. Revert the patch if necessary and suspend editorial writes while the freeze is unavailable.
+
 ## 15C · Private acceptance
 
 [PR #316](https://github.com/Pdey2022/certpath/pull/316) runs the pilot components with synthetic responses in Chrome. Reuse the public sample, WorkspaceShell, LearnerDashboard and Operations. Keep the retired deployment out of acceptance. Run the web test with CHROME_BIN set locally or use the GitHub verification job. The browser test runs one width at a time so frames cannot steal keyboard focus.
