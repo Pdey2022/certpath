@@ -1667,3 +1667,36 @@ it("audits operational alerts and excludes staff, private note text and supersed
   expect(after.rows.every(x=>x.kind==="followUp")).toBe(true);
   expect(await database.prepare("SELECT count(*) AS n FROM audit_events WHERE actor_user_id=? AND subject_id='Alerts'").bind(admin.userId).first()).toMatchObject({n:3});
 });
+
+it("pages only the selected student's support events and guards privileged audit writes", async () => {
+  const { recordLearnerView } = await import("../src/security/learner-access.ts");
+  const { sessionDigest } = await import("../src/security/http-session.ts");
+  const manager = await staffActor("manager");
+  const learner = await createLedger();
+  const other = await createLedger();
+  const read = (id: string, suffix: string) =>
+    adminRequest("GET", "/admin/learners/" + id + suffix, { cookie: manager.cookie });
+  const base = {
+    actor: { userId: manager.userId, tokenDigest: await sessionDigest(manager.cookie) },
+    policy: { maxAgeMs: 120000, allowedMethods: ["totp" as const] },
+    learnerUserId: learner.userId, now: clock,
+  };
+  const key = crypto.randomUUID();
+  const entry = (n: number) => ({ ...base, operationId: "api:subscriptions:" + key + n });
+  expect(await recordLearnerView(database, { ...entry(3), requireGlobalAdmin: true })).toBe(false);
+  for (const n of [1, 2]) expect(await recordLearnerView(database, entry(n))).toBe(true);
+  const history = "/support-history?limit=1";
+  const first = await read(learner.userId, history);
+  expect(first.status).toBe(200);
+  expect(await first.json()).toMatchObject({
+    items: [{ operationId: entry(2).operationId }], nextCursor: entry(2).operationId,
+  });
+  const older = history + "&cursor=" + encodeURIComponent(entry(2).operationId);
+  expect(await (await read(learner.userId, older)).json()).toMatchObject({
+    items: [{ operationId: entry(1).operationId }], nextCursor: null,
+  });
+  expect((await read(other.userId, older)).status).toBe(400);
+  for (const suffix of ["/subscriptions?payments=1", "/subscriptions?progress=1", "/case"]) {
+    expect((await read(learner.userId, suffix)).status).toBe(403);
+  }
+});
