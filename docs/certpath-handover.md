@@ -2,6 +2,10 @@
 
 **Start every session with the [CertPath Constitution](../CONSTITUTION.md).** The pilot evolves into the production application. Carry forward beta improvements into shared modules. [14B](https://github.com/Pdey2022/certpath/pull/307) is in review. Check CI and the [recovery boundaries](../CERTPATH_BETA_MASTER_PLAN.md#14b--returning-learner-continuity) first. Password reset tests use synthetic local mail. Generated staging accounts have no recovery inbox. Verify private sign-in and saved progress before release. No deployment or public intake change. The numbered milestones below are historical where they conflict with the [current roadmap](../CERTPATH_BETA_MASTER_PLAN.md). No release or data change is implied.
 
+## 27 December 2026 · Phase 15C
+
+[PR #316](https://github.com/Pdey2022/certpath/pull/316) adds isolated Chrome tests above #315. Verify the latest CI result. The first concurrent run lost focus between frames, so widths now run sequentially. See [private acceptance](../CERTPATH_BETA_MASTER_PLAN.md#15c--private-acceptance). The next step is to verify the candidate on protected pilot staging after release authorisation. No live deployment, account, coupon or publication changes.
+
 ## 27 December 2026 · Phase 15B
 
 [PR #315](https://github.com/Pdey2022/certpath/pull/315) builds on #314. See [offer and learner checks](../CERTPATH_BETA_MASTER_PLAN.md#15b--public-offer-and-learner-dashboard). No changes to access grants, pricing, registration or deployments. Next is private end-to-end acceptance in 15C. Keep launch closed pending evidence and approval.
