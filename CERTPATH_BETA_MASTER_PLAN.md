@@ -87,6 +87,20 @@ The 12 private draft files matched manifest SHA-256, byte and row totals. The 11
 
 Before releasing, test Content analytics on the private console with both roles. Roll back the staff UI and API together if counts diverge. Retain the original revision history.
 
+## 14G · Private commerce rehearsal
+
+Reuse the pilot dashboard, staff Coupons page, session, grant and Stripe test settlement paths. The shared campaign logic selects pilot tables explicitly. No dependency on retired memberships. Migration 0032 follows 0031. It creates empty campaign and redemption tables with audit and claim triggers. No campaign starts automatically.
+
+| Setting | Effect |
+| --- | --- |
+| PILOT_REGISTRATION_LIMIT | Proposed default 25 staging password identities, including existing ones. Integer 0–100. Zero stops new generated accounts. Invalid settings fail closed. The separate staging sign-up and Access gates remain in force. |
+| PILOT_CAMPAIGN_ADMIN | Only true enables pilot campaign administration. Require Global Admin, current MFA, CSRF for writes and a matching campaign revision. |
+| PILOT_COUPONS_ENABLED | Only true enables pilot redemption. Keep disabled during deployment checks. One claim per account across all codes. No card or renewal. |
+
+Offers run for 45 days with 25 claims, explicitly expandable to 100. Access lasts 30 days from redemption. Pending or unresolved checkouts and overlapping grants block a claim. Reconcile using the student payment view and the campaign history. A coupon is an access grant and carries no payment revenue. Pausing or expiring a code preserves issued grants.
+
+Rehearse migrations in a disposable database first. Test the final seat, repeated claims, blocked accounts, sign-in at capacity, Stripe sandbox replay and attempt continuity. Verify the actual CISSP slug and private URLs before enabling anything. If a discrepancy appears, disable redemption and stop generated registrations, preserve issued grants and audit rows, and investigate before rolling back code. No public registration, real payment or live campaign approved.
+
 ## Evidence and change control
 
 Audit at [13F](https://github.com/Pdey2022/certpath/commit/8b36aaae61400e703265bde93af942d87d5a453b) compared with main beb5e11, 77 commits ahead, none behind, 24 changed files. Open PR snapshot #283–298 plus #248, #215, #25, #17 and #15. Review older PRs separately. Reconcile #283 notes with the later [handover](docs/certpath-handover.md). Review the integrated #297 plus the #298 documentation and subsequent changes once. Avoid merging duplicate branches. Main pushes can deploy public and staging builds.
@@ -124,7 +138,7 @@ Audit at [13F](https://github.com/Pdey2022/certpath/commit/8b36aaae61400e703265b
 | 14D | In review · #309 | Verify existing practice, timed mock and adaptive engines against entitlement boundaries and historical attempts. |
 | 14E | In review · #310 | Reuse the comprehensive staff console. Verify scoped student support, roles, audit and reporting module by module. |
 | 14F | In review · #311 | Reuse exam management, map taxonomy and validate question revisions and reviewed content. Rehearse the catalogue dependency from 13H.3. |
-| 14G | Planned | Integrate subscriptions, campaign limits, coupons and sandbox reconciliation. Keep live charging closed. |
+| 14G | In review · #312 | Integrate subscriptions, campaign limits, coupons and sandbox reconciliation. Keep live charging closed. |
 | 14H | Planned | Verify privacy, staff isolation, retention, alert delivery, backup restore and rollback. |
 | 15A | Planned | Check unified navigation, accessibility and mobile usability across all three experiences. |
 | 15B | Planned | Verify public walkthrough, offers, support and registration handoff against actual learner access. |
