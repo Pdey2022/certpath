@@ -35,6 +35,7 @@ interface Actor {
   bindings: {
     DB: SecurityDatabase;
     PUBLIC_SITE_ORIGIN: string;
+    STAGING_LEARNER_AUTH_ENABLED?: string;
     STAFF_MFA_MAX_AGE_MS: string;
     STAFF_MFA_ALLOWED_METHODS: string;
     CSRF_HMAC_SECRET: string;
@@ -1643,6 +1644,18 @@ describe("protected content HTTP boundary", () => {
     });
 
     const publishPath = `${questionPath}/publish`;
+    const stagingPublish = await call(manager, publishPath, {
+      method: "POST",
+      bindings: { ...manager.bindings, STAGING_LEARNER_AUTH_ENABLED: "true" },
+      body: JSON.stringify({
+        revisionId: corrected.revisionId,
+        expectedPointerVersion: null,
+      }),
+    });
+    expect(stagingPublish.status).toBe(403);
+    expect(await (await call(manager, correctedPath)).json()).toMatchObject({
+      workflowState: "approved",
+    });
     const firstPublish = await call(manager, publishPath, {
       method: "POST",
       body: JSON.stringify({
