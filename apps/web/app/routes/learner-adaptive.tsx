@@ -153,6 +153,8 @@ function LiveAdaptive() {
             ? "Your session expired. Sign in again."
             : "This exam needs active Pro and covering Standard access.",
         );
+      } else if (e instanceof LearnerPracticeApiError && e.code === "study_elsewhere") {
+        fail("This session is active on another device. Use the study device controls to transfer it, then reload your saved progress. The timer continues.");
       } else if (
         e instanceof LearnerPracticeApiError &&
         e.code === "insufficient_questions"
@@ -354,7 +356,16 @@ function LiveAdaptive() {
                       Start timed simulation
                     </button>
                   )}
-                  <h3>Recent attempts</h3>
+                  <div className="od-line">
+                    <h3>Recent attempts</h3>
+                    <button className="button-secondary" disabled={busy}
+                      onClick={() => send({ ...base, action: "list" })}>
+                      Refresh history
+                    </button>
+                  </div>
+                  {state.runs.some(r => !r.complete) && (
+                    <p>The timer continues while you are away. Resume from your last saved answer. Refresh history after the deadline to see your report.</p>
+                  )}
                   {!state.runs.length && (
                     <p>No attempts for this version yet.</p>
                   )}
@@ -363,6 +374,13 @@ function LiveAdaptive() {
                       <span>
                         {new Date(r.started).toLocaleString("en-GB")} ·{" "}
                         {r.answered}/10 answered
+                        {!r.complete && <><br />Deadline{" "}
+                          <time dateTime={new Date(r.deadline).toISOString()}>
+                            {new Date(r.deadline).toLocaleString("en-GB", {
+                              day: "numeric", month: "short", hour: "2-digit", minute: "2-digit",
+                              second: "2-digit", timeZoneName: "short",
+                            })}
+                          </time></>}
                       </span>
                       <button
                         className="button-secondary"
