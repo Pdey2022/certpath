@@ -1,3 +1,4 @@
+import { couponCode, redeem } from "./promotions.ts";
 import { planScope, planInput, planView } from "@certpath/contracts";
 import { studyPlan } from "./security/practice.ts";
 import {studyDeviceCommand} from "@certpath/contracts";
@@ -48,6 +49,7 @@ import {
 import { findActiveApplicationSession } from "./security/repository.ts";
 
 type Bindings = {
+  PILOT_COUPONS_ENABLED?: string;
   DB: SecurityDatabase;
   PUBLIC_SITE_ORIGIN?: string;
   CSRF_HMAC_SECRET?: string;
@@ -336,6 +338,24 @@ api.on(["GET", "POST"], "/study-plan", async (context) => {
   if (result === "invalid") return response(context, 400, "validation_error");
   if (result === "conflict") return response(context, 409, "plan_changed");
   return context.json(planView.parse(result));
+});
+
+api.post("/coupon", async context => {
+  if (context.env.PILOT_COUPONS_ENABLED !== "true") return response(context, 404, "unavailable");
+  const denied = await protectMutation(context);
+  if (denied) return denied;
+  const body = await readJson(context, {
+    safeParse(value: unknown) {
+      const code = value && typeof value === "object" && "code" in value &&
+        Object.keys(value).length === 1 ? couponCode(value.code) : null;
+      return code ? { success: true as const, data: code }
+        : { success: false as const };
+    },
+  });
+  if ("response" in body) return body.response;
+  const accepted = await redeem(context.env.DB, context.get("principal").tokenDigest, body.value, Date.now(), true);
+  if (!accepted) return response(context, 409, "offer_unavailable");
+  return context.json({ redeemed: true });
 });
 
 api.get("/dashboard", async (context) => {
