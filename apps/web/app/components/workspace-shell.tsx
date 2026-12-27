@@ -1,3 +1,4 @@
+import { useMobileMenu } from "./use-mobile-menu";
 import { useState } from "react";
 import { Icon } from "../routes/operations-overview";
 import { Link, NavLink } from "react-router";
@@ -18,7 +19,7 @@ export function WorkspaceShell({
   links: WorkspaceLink[];
   children: React.ReactNode;
 }) {
-  const [mobile, expand] = useState(false);
+  const { mobile, setMobile, menu: menuRef, toggle, escape } = useMobileMenu();
   const [compact, collapse] = useState(false);
   const learner = mobileNavigation === "learner";
   const live =
@@ -41,9 +42,7 @@ export function WorkspaceShell({
         (mobile ? " od-expanded" : "") +
         (compact ? " od-compact" : "")
       }
-      onKeyDown={(e) => {
-        if (e.key === "Escape") expand(false);
-      }}
+      onKeyDown={escape}
     >
       <a className="skip-link" href="#workspace-main">
         Skip to workspace
@@ -63,7 +62,7 @@ export function WorkspaceShell({
             CertPath
           </span>
         </div>
-        <nav id="cp-menu" aria-label={title + " sections"}>
+        <nav ref={menuRef} id="cp-menu" aria-label={title + " sections"}>
           {menu.map((link, i) => (
             <NavLink
               key={link.to}
@@ -71,7 +70,7 @@ export function WorkspaceShell({
               end
               title={link.label}
               aria-label={link.label}
-              onClick={() => expand(false)}
+              onClick={() => setMobile(false)}
             >
               <Icon i={[0, 12, 13, 4, 5][i] ?? 2} />
               <span>{link.label}</span>
@@ -86,11 +85,12 @@ export function WorkspaceShell({
       <div className="od-body">
         <header className="od-top">
           <button
+            ref={toggle}
             className="od-mobile"
             aria-label="Toggle navigation"
             aria-controls="cp-menu"
             aria-expanded={mobile}
-            onClick={() => expand(!mobile)}
+            onClick={() => setMobile(!mobile)}
           >
             <Icon i={6} />
           </button>
@@ -106,7 +106,7 @@ export function WorkspaceShell({
           <strong>{title}</strong>
           <span className="od-role">{live ? "Student" : "Preview"}</span>
         </header>
-        <main id="workspace-main" className="cp-content">
+        <main tabIndex={-1} id="workspace-main" className="cp-content">
           {children}
         </main>
       </div>
