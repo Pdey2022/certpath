@@ -140,6 +140,10 @@ function LearnerSignInContent() {
       const result = await fetch("/api/auth/staging/register-pilot", {
         method: "POST", headers: { "X-CSRF-Token": csrfToken }, cache: "no-store",
       });
+      if (result.status === 409) {
+        setError("This pilot has reached its registration limit. Existing learners can still sign in.");
+        return;
+      }
       if (result.status === 429) {
         setError("Too many accounts created. Please try again later.");
         return;
