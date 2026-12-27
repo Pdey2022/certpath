@@ -209,7 +209,7 @@ function WeeklyPlan({ group }: { group: ExamGroup }) {
   return <section className="learner-dashboard-section">
     <p className="eyebrow">Weekly plan</p>
     <h3>{focus ? focus.title : "Choose your study time"}</h3>
-    <p>{sessions} sessions of about {minutes} minutes each. Spend the first half practising and the rest reviewing explanations.</p>
+    <p>{sessions} sessions of about {minutes} minutes each. Spend the first half practising and the rest reviewing your answers.</p>
     {focus && <>
       <p>{focus.answered === 0
         ? "No completed practice here yet. Start with a short diagnostic."
