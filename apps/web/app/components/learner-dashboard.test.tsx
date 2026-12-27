@@ -35,10 +35,11 @@ function jsonResponse(body: unknown, status = 200): Response {
   });
 }
 
-function installDashboardFetch(response: Response) {
+function installDashboardFetch(response: Response, plan?: Response) {
   const paths: string[] = [];
   globalThis.fetch = async (input) => {
     paths.push(new URL(String(input), browser.location.href).pathname);
+    if (paths.at(-1) === "/api/practice/study-plan") return plan?.clone() ?? jsonResponse({}, 503);
     return response.clone();
   };
   return paths;
@@ -102,8 +103,22 @@ test("shows acknowledged progress and opens the selected timed-out mock result",
         },
       ],
     }),
+    jsonResponse({
+      certificationId: "cert-1", examVersionId: "version-1", revision: 1, hours: 3,
+      ratings: [{ domain: "risk", level: 1 }],
+      domains: [
+        { id: "risk", title: "Risk management", correct: 1, answered: 3, available: 6 },
+        { id: "assets", title: "Asset security", correct: 2, answered: 2, available: 5 },
+      ],
+    }),
   );
   const router = renderDashboard();
+
+  await screen.findByRole("heading", { name: "Risk management" });
+  assert.ok(screen.getByText(/6 sessions of about 30 minutes/));
+  assert.equal(screen.queryByRole("link", { name: /question check/i }), null);
+  fireEvent.change(screen.getByLabelText("Hours per week"), { target: { value: "2" } });
+  assert.ok(screen.getByText(/4 sessions of about 30 minutes/));
 
   await screen.findByText("1 of 2 answered");
   await screen.findByText("7 / 10 correct");
@@ -119,7 +134,7 @@ test("shows acknowledged progress and opens the selected timed-out mock result",
   );
   assert.equal(router.state.location.pathname, "/app/mock/live");
   assert.equal(router.state.location.search, "?attemptId=mock-1");
-  assert.deepEqual(paths, ["/api/practice/dashboard"]);
+  assert.deepEqual(paths, ["/api/practice/dashboard", "/api/practice/study-plan"]);
 });
 
 test("shows readiness with its basis and next action, and no Pro prompt", async () => {
