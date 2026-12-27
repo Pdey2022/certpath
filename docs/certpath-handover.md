@@ -2,6 +2,12 @@
 
 **Start every session with the [CertPath Constitution](../CONSTITUTION.md).** The pilot evolves into the production application. Carry forward beta improvements into shared modules. [14B](https://github.com/Pdey2022/certpath/pull/307) is in review. Check CI and the [recovery boundaries](../CERTPATH_BETA_MASTER_PLAN.md#14b--returning-learner-continuity) first. Password reset tests use synthetic local mail. Generated staging accounts have no recovery inbox. Verify private sign-in and saved progress before release. No deployment or public intake change. The numbered milestones below are historical where they conflict with the [current roadmap](../CERTPATH_BETA_MASTER_PLAN.md). No release or data change is implied.
 
+## 15C.3A · Synthetic learner recovery
+
+Follow #319 using the existing local-only password routes, synthetic inbox, shared sessions and D1 batch. Require the verified credential to match the local issuer, subject and user ID. Check status again when consuming a link. Test concurrent links, staff promotion, unrelated sessions, audit and existing grant and attempt continuity. No schema or interface changes. Roll back the local code together if required.
+
+This rehearsal cannot verify remote mailbox ownership. Generated staging handles remain isolated and local inbox routes stay closed on staging. Private acceptance still requires a verified recovery identity, approved delivery and independent review. Public intake and charging remain closed.
+
 ## 27 December 2026 · Phase 15C.2
 
 Feature freeze applies. #317 at 5d12ed8 passed [CI #520](https://github.com/Pdey2022/certpath/actions/runs/52165093157), including 652 API tests and 32 local migrations. #318 extends the staging publication restriction to retirement. Check the new PR head and CI before release. #319 remains open. Verify the remote ledger through 0032, previous Worker revision, recovery point and rollback before private acceptance. No deployment, publication, registration or live billing change.

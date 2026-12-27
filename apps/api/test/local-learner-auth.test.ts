@@ -564,6 +564,63 @@ describe("CertPath-owned local learner authentication", () => {
     ).toBe(200);
   }, 30_000);
 
+  it("allows one concurrent recovery and preserves another learner's session", async () => {
+    const address = email("race");
+    const other = email("unrelated");
+    await registerAndVerify(address);
+    await registerAndVerify(other);
+    const signIn = (email: string, password: string, ip: string) =>
+      post("/auth/local/sign-in", { email, password }, ip);
+    const otherSession = sessionCookie(await signIn(other, startPassword, "198.51.100.101"));
+    const oldSessions = [
+      sessionCookie(await signIn(address, startPassword, "198.51.100.102")),
+      sessionCookie(await signIn(address, startPassword, "198.51.100.103")),
+    ];
+    for (const ip of ["198.51.100.104", "198.51.100.105"]) {
+      expect((await post("/auth/local/recover", { email: address }, ip)).status).toBe(202);
+    }
+    const links = (await inbox(address)).messages.filter(m => m.kind === "password_reset");
+    expect(links).toHaveLength(2);
+    const passwords = [nextPassword, `alternate-${crypto.randomUUID()}-password`];
+    const results = await Promise.all(links.map((m, index) =>
+      post("/auth/local/reset-password", {
+        token: tokenFromLink(m.link), password: passwords[index]!,
+      }, `198.51.100.${106 + index}`),
+    ));
+    expect(results.map(r => r.status).sort()).toEqual([200, 400]);
+    const winner = results.findIndex(r => r.status === 200);
+    for (const session of oldSessions) expect((await dashboard(session)).status).toBe(401);
+    expect((await dashboard(otherSession)).status).toBe(200);
+    expect((await signIn(address, passwords[1 - winner]!, "198.51.100.108")).status).toBe(401);
+    expect((await signIn(address, passwords[winner]!, "198.51.100.109")).status).toBe(200);
+    const audit = await database.prepare(
+      `SELECT COUNT(*) AS total FROM audit_events a
+       JOIN learner_password_credentials c ON c.user_id = a.subject_id
+       WHERE c.email_normalized = ? AND a.action = 'learner_password_reset'`,
+    ).bind(address).first<{ total: number }>();
+    expect(audit?.total).toBe(1);
+  }, 60_000);
+
+  it("denies recovery after a learner becomes staff without revealing the account", async () => {
+    const address = email("staff-boundary");
+    await registerAndVerify(address);
+    const before = await post("/auth/local/recover", { email: address }, "198.51.100.110");
+    expect(before.status).toBe(202);
+    const link = (await inbox(address)).messages.find(m => m.kind === "password_reset")!;
+    const account = await database.prepare(
+      "SELECT user_id FROM learner_password_credentials WHERE email_normalized = ?",
+    ).bind(address).first<{ user_id: string }>();
+    await grantTestRole(database, account!.user_id, "manager");
+    const denied = await post("/auth/local/reset-password", {
+      token: tokenFromLink(link.link), password: nextPassword,
+    }, "198.51.100.111");
+    expect(denied.status).toBe(400);
+    const after = await post("/auth/local/recover", { email: address }, "198.51.100.112");
+    expect(after.status).toBe(202);
+    expect(await after.json()).toEqual(await before.json());
+    expect((await inbox(address)).messages.filter(m => m.kind === "password_reset")).toHaveLength(1);
+  }, 30_000);
+
   it("rejects duplicate registration, expired links, and repeated recovery attempts", async () => {
     const address = email("expiry");
     const registered = await post("/auth/local/register", { email: address });

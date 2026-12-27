@@ -4,6 +4,12 @@
 
 27 December 2026 · CISSP only · **Hold public intake.** The next useful milestone is one complete, private learner journey. Entry to a free pilot and commercial launch are separate decisions. No readiness percentage is inferred from tests.
 
+## 15C.3A · Synthetic learner recovery
+
+Follow #319 using the existing local-only password routes, synthetic inbox, shared sessions and D1 batch. Require the verified credential to match the local issuer, subject and user ID. Check status again when consuming a link. Test concurrent links, staff promotion, unrelated sessions, audit and existing grant and attempt continuity. No schema or interface changes. Roll back the local code together if required.
+
+This rehearsal cannot verify remote mailbox ownership. Generated staging handles remain isolated and local inbox routes stay closed on staging. Private acceptance still requires a verified recovery identity, approved delivery and independent review. Public intake and charging remain closed.
+
 ## 14A · Pilot integration map · 27 December 2026
 
 The owner retired the separate beta environment. The earlier deployment notes below are historical. Do not recreate those services. The next private journey starts with an existing pilot learner and finishes with a saved result visible to that learner and authorised staff.
