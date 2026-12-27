@@ -1,6 +1,16 @@
 # CertPath project handover
 
-Updated 26 December 2026 · CISSP only · Phase 11P.2 infrastructure deployed, beta admin provisioned, staff MFA verified, protected quality queue enabled, all items draft, 11O blocked
+**Start every session with the [CertPath Constitution](../CONSTITUTION.md).** The pilot evolves into the production application. Carry forward beta improvements into shared modules. Next is 14B, tracing pilot learner identity, recovery and membership using the 14A map. The numbered milestones below are historical where they conflict with the [current roadmap](../CERTPATH_BETA_MASTER_PLAN.md). No release or data change is implied.
+
+## 27 December 2026 · Phase 14A
+
+The [integration map](../CERTPATH_BETA_MASTER_PLAN.md#14a--pilot-integration-map--27-december-2026) assigns each pilot journey to a phase with regression checks. Source mapping is complete. Pilot end-to-end testing remains outstanding. Keep public intake, publishing and live charging closed.
+
+The owner authorised permanent retirement without backup. Cloudflare removed both beta Workers, their custom hostnames, the beta D1 database, the learner Turnstile widget and the staff beta Access application and unused policy. AWS confirmed deletion of the dedicated learner beta pool after its sole app client and test account were checked. Preserve pilot/staging, the public site, email and sandbox. Earlier beta deployment instructions are historical and must not be replayed.
+
+Start 14B with a synthetic returning pilot learner. Compare identity, entitlements and attempt history before and after recovery. Check for stale links to retired services. Record gaps before editing authentication. No migration from the deleted database is possible.
+
+## Historical deployment notes
 
 ## 13H.3 · Standard editor integration
 

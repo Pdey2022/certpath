@@ -1,5 +1,7 @@
 # GitHub and Copilot build plan v0.2
 
+Follow the [CertPath Constitution](../CONSTITUTION.md) before planning implementation. Check existing pilot capabilities and preserve them through consolidation.
+
 Read product-design.md as the product baseline. Proposed decisions remain proposals until accepted. Each milestone has its own branch and pull request. Do not implement the entire application in a single agent prompt.
 
 Sequencing for everything after Milestone 3 - phase order, dependencies, exit criteria and GitHub issue tracking - lives in [delivery-plan.md](delivery-plan.md). Product rules settled since this plan was written are recorded in `docs/decisions/` and summarised in [open-decisions.md](open-decisions.md).

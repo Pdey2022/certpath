@@ -1,5 +1,7 @@
 # Repository rules
 
+- Read [CONSTITUTION.md](CONSTITUTION.md) first. Enhance the existing pilot as the production application. Before feature work, trace existing pilot and beta implementations and record the reuse decision and parity checks.
+
 - Follow `docs/product-design.md` and `docs/build-plan.md`; do not change
   product rules without owner approval.
 - Implement only the milestone in scope. Do not add authentication, billing,
