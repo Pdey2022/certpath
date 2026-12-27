@@ -648,6 +648,7 @@ describe("tester-only admin access", () => {
     expect(await bank.json()).toMatchObject({
       items: [{certificationId: assigned.certificationId}],
       groups: [{certificationId: assigned.certificationId, count: 1}],
+      coverage: [{certificationId: assigned.certificationId, published: 0}],
     });
 
     const allowed = await contentRequest(

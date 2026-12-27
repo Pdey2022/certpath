@@ -1288,6 +1288,18 @@ describe("protected content HTTP boundary", () => {
       revisionNumber: number;
     };
     expect(question.revisionNumber).toBe(1);
+    const checkCoverage = async (published: number, newer: number) => {
+      const response = await call(actor, apiRoot + "/bank");
+      expect(response.status).toBe(200);
+      assertPrivate(response);
+      expect(await response.json()).toMatchObject({
+        coverage: expect.arrayContaining([expect.objectContaining({
+          certificationId: actor.certificationId, examVersionId: versionId,
+          domainId, topicId, published, newer, unsealed: 0,
+        })]),
+      });
+    };
+    await checkCoverage(0, 0);
 
     const revisionPath = `${versionPathValue}/questions/${question.questionId}/revisions/${question.revisionId}`;
     const read = await call(actor, revisionPath);
@@ -1330,6 +1342,7 @@ describe("protected content HTTP boundary", () => {
       },
     );
     expect(published.status).toBe(200);
+    await checkCoverage(1, 0);
     expect(await published.json()).toEqual({ pointerVersion: 1 });
     const learning = await call(actor, versionPathValue + "/learning");
     assertPrivate(learning);
@@ -1370,6 +1383,7 @@ describe("protected content HTTP boundary", () => {
     expect(correction.status).toBe(201);
     const corrected = (await correction.json()) as { revisionId: string; revisionNumber: number };
     expect(corrected.revisionNumber).toBe(2);
+    await checkCoverage(1, 1);
     expect(
       (
         await call(
@@ -1489,6 +1503,7 @@ describe("protected content HTTP boundary", () => {
       },
     );
     expect(retired.status).toBe(200);
+    await checkCoverage(0, 0);
     expect(await retired.json()).toEqual({ pointerVersion: 3 });
   });
 

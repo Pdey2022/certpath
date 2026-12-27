@@ -470,12 +470,13 @@ export async function listBank(
     filters.push("(id = ? OR instr(lower(questionKey),lower(?)) > 0 OR instr(lower(stem),lower(?)) > 0)");
     values.push(query.search, query.search, query.search);
   }
+  const scopeNames = `certification.id AS certificationId, COALESCE((SELECT ep.title FROM exam_profile_revisions ep WHERE ep.certification_id=certification.id AND ep.scope_key='' ORDER BY ep.revision DESC LIMIT 1),certification.display_name) AS certification,
+      v.id AS examVersionId, COALESCE((SELECT ep.title FROM exam_profile_revisions ep WHERE ep.certification_id=certification.id AND ep.scope_key=v.id ORDER BY ep.revision DESC LIMIT 1),v.title) AS version, d.id AS domainId, COALESCE((SELECT json_extract(b.payload,'$.title') FROM exam_blueprint_revisions b WHERE b.version_id=d.exam_version_id AND b.kind='domain' AND b.item_id=d.id ORDER BY b.revision DESC LIMIT 1),d.title) AS domain,
+      t.id AS topicId, COALESCE((SELECT json_extract(b.payload,'$.title') FROM exam_blueprint_revisions b WHERE b.version_id=t.exam_version_id AND b.kind='topic' AND b.item_id=t.id ORDER BY b.revision DESC LIMIT 1),t.title) AS topic,`;
   const source = `WITH bank AS (
     SELECT q.id, q.question_key AS questionKey, q.lock_version AS lockVersion,
       r.id AS currentRevisionId, r.revision_number AS revisionNumber, r.stem, r.difficulty,
-      certification.id AS certificationId, COALESCE((SELECT ep.title FROM exam_profile_revisions ep WHERE ep.certification_id=certification.id AND ep.scope_key='' ORDER BY ep.revision DESC LIMIT 1),certification.display_name) AS certification,
-      v.id AS examVersionId, COALESCE((SELECT ep.title FROM exam_profile_revisions ep WHERE ep.certification_id=certification.id AND ep.scope_key=v.id ORDER BY ep.revision DESC LIMIT 1),v.title) AS version, d.id AS domainId, COALESCE((SELECT json_extract(b.payload,'$.title') FROM exam_blueprint_revisions b WHERE b.version_id=d.exam_version_id AND b.kind='domain' AND b.item_id=d.id ORDER BY b.revision DESC LIMIT 1),d.title) AS domain,
-      t.id AS topicId, COALESCE((SELECT json_extract(b.payload,'$.title') FROM exam_blueprint_revisions b WHERE b.version_id=t.exam_version_id AND b.kind='topic' AND b.item_id=t.id ORDER BY b.revision DESC LIMIT 1),t.title) AS topic,
+      ${scopeNames}
       COALESCE((SELECT event_type FROM question_revision_events WHERE question_revision_id = r.id
         ORDER BY sequence_number DESC LIMIT 1), 'draft') AS workflowState
     FROM questions q
@@ -495,5 +496,35 @@ export async function listBank(
   const groups = query.cursor ? [] : (await session.prepare(`${source}
     SELECT ${fields}, count(*) AS count FROM bank GROUP BY ${fields}`)
     .bind(token, now, now-policy.maxAgeMs, now, ...policy.allowedMethods).all()).results;
-  return { ...pageResult(rows.results, query.limit), groups };
+  // Start from the catalogue so empty topics remain visible. A pending edit
+  // must not displace the revision learners can actually receive.
+  const coverage = query.cursor ? [] : (await session.prepare(`
+    WITH live AS (
+      SELECT r.exam_version_id, r.domain_id, r.topic_id, r.difficulty,
+        r.id AS revision, seal.question_revision_id AS sealed,
+        q.lock_version > r.revision_number AS newer
+      FROM exam_version_questions p
+      JOIN question_revisions r ON r.id=p.question_revision_id AND r.question_id=p.question_id
+        AND r.exam_version_id=p.exam_version_id AND r.certification_id=p.certification_id
+      JOIN questions q ON q.id=p.question_id
+      LEFT JOIN question_revision_seals seal ON seal.question_revision_id=r.id
+        AND seal.certification_id=r.certification_id
+      WHERE p.publication_state='published'
+    )
+    SELECT ${scopeNames}
+      COUNT(l.revision) AS published, COUNT(l.revision)-COUNT(l.sealed) AS unsealed,
+      COALESCE(SUM(l.newer),0) AS newer,
+      COUNT(CASE WHEN l.difficulty='easy' THEN 1 END) AS easy,
+      COUNT(CASE WHEN l.difficulty='medium' THEN 1 END) AS medium,
+      COUNT(CASE WHEN l.difficulty='hard' THEN 1 END) AS hard
+    FROM certifications certification
+    JOIN exam_versions v ON v.certification_id=certification.id
+    JOIN domains d ON d.exam_version_id=v.id AND d.certification_id=certification.id
+    LEFT JOIN topics t ON t.domain_id=d.id AND t.exam_version_id=v.id
+    LEFT JOIN live l ON l.exam_version_id=v.id AND l.domain_id=d.id AND l.topic_id=t.id
+    WHERE ${authorizedCertification(policy.allowedMethods.map(() => "?").join(", "))}
+    GROUP BY certification.id,v.id,d.id,t.id
+    ORDER BY certification.id,v.id,d.display_order,d.id,t.display_order,t.id`)
+    .bind(token, now, now-policy.maxAgeMs, now, ...policy.allowedMethods).all()).results;
+  return { ...pageResult(rows.results, query.limit), groups, coverage };
 }

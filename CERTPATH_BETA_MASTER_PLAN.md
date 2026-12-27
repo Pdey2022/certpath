@@ -63,6 +63,30 @@ Use routes/operations.tsx and the existing admin API. Preserve the [staff permis
 
 Relevant suites include learner-support.test.ts, capabilities.test.ts and admin-gate.test.ts. These are source and synthetic checks. Private browser acceptance remains pending. No new migration. Roll back UI and API together and keep existing audit rows.
 
+## 14F · Pilot bank review · 27 December 2026
+
+[PR #311](https://github.com/Pdey2022/certpath/pull/311) extends the pilot question bank’s Content analytics view. Inspect published revisions by exam version, domain, topic and difficulty alongside the existing latest revision totals. A newer edit can coexist with an older published revision. Count a published revision only against its own taxonomy. Empty topics and domains with no topics remain visible. Follow the existing exact-revision submission, approval, replacement and retirement path. Use authorised catalogue IDs for future certifications. CISM remains unprovisioned by this work.
+
+Read-only staging D1 checks used the [13H.1 key set](docs/phase-13h1-bank-validation.md). One CISSP version has 465 published pointers. Exclude the two additional records from release planning until their rights are established. All 463 distinct numbered keys had matching seals, linked topics, four choices, one keyed answer and nonblank option explanations. All were marked medium. No newer revision was found for the numbered set.
+
+| Current domain | Numbered questions | Distinct linked topics |
+| --- | ---: | ---: |
+| D1 | 209 | 5 |
+| D2 | 52 | 2 |
+| D3 | 22 | 2 |
+| D4 | 64 | 3 |
+| D5 | 30 | 5 |
+| D6 | 32 | 2 |
+| D7 | 16 | 5 |
+| D8 | 38 | 4 |
+| Total | 463 | 28 |
+
+Keep release on hold. Structural checks cannot establish answer accuracy, domain fit or calibrated difficulty. The pilot adaptive selector requires difficulty variation. Reassess the D1 concentration and D7 shortfall before generating additional items.
+
+The 12 private draft files matched manifest SHA-256, byte and row totals. The 115 unique keys matched the review workbook. Each had one keyed answer and one matching placeholder pair among 114 mapping rows. All 115 still use an unmapped exam version. Review each against the controlled pilot taxonomy and original revision before applying edits. Avoid bulk import of existing keys. No editorial approvals, live edits or new tables in 14F.
+
+Before releasing, test Content analytics on the private console with both roles. Roll back the staff UI and API together if counts diverge. Retain the original revision history.
+
 ## Evidence and change control
 
 Audit at [13F](https://github.com/Pdey2022/certpath/commit/8b36aaae61400e703265bde93af942d87d5a453b) compared with main beb5e11, 77 commits ahead, none behind, 24 changed files. Open PR snapshot #283–298 plus #248, #215, #25, #17 and #15. Review older PRs separately. Reconcile #283 notes with the later [handover](docs/certpath-handover.md). Review the integrated #297 plus the #298 documentation and subsequent changes once. Avoid merging duplicate branches. Main pushes can deploy public and staging builds.
@@ -99,7 +123,7 @@ Audit at [13F](https://github.com/Pdey2022/certpath/commit/8b36aaae61400e703265b
 | 14C | In review | Enhance the pilot learner dashboard with study planning, diagnostic, confidence and revision tools. |
 | 14D | In review · #309 | Verify existing practice, timed mock and adaptive engines against entitlement boundaries and historical attempts. |
 | 14E | In review · #310 | Reuse the comprehensive staff console. Verify scoped student support, roles, audit and reporting module by module. |
-| 14F | Planned | Reuse exam management, map taxonomy and validate question revisions and reviewed content. Rehearse the catalogue dependency from 13H.3. |
+| 14F | In review · #311 | Reuse exam management, map taxonomy and validate question revisions and reviewed content. Rehearse the catalogue dependency from 13H.3. |
 | 14G | Planned | Integrate subscriptions, campaign limits, coupons and sandbox reconciliation. Keep live charging closed. |
 | 14H | Planned | Verify privacy, staff isolation, retention, alert delivery, backup restore and rollback. |
 | 15A | Planned | Check unified navigation, accessibility and mobile usability across all three experiences. |
