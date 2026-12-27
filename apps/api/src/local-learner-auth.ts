@@ -770,6 +770,9 @@ export function createLocalLearnerAuthApi(
          SELECT ?, c.user_id, 'password_reset', ?, ?
          FROM learner_password_credentials AS c
          JOIN users AS u ON u.id = c.user_id
+         JOIN auth_identities AS identity
+           ON identity.user_id = c.user_id AND identity.subject = c.subject
+          AND identity.issuer = ?
          WHERE c.email_normalized = ?
            AND c.email_verified_at IS NOT NULL
            AND u.status = 'active'
@@ -779,7 +782,7 @@ export function createLocalLearnerAuthApi(
            )
          RETURNING user_id`,
       )
-        .bind(tokenDigest, timestamp, expiry, email)
+        .bind(tokenDigest, timestamp, expiry, localPasswordIssuer, email)
         .all<{ user_id: string }>();
       if (result.results.length === 1) {
         mail.send(
@@ -835,6 +838,9 @@ export function createLocalLearnerAuthApi(
        FROM learner_auth_tokens AS t
        JOIN learner_password_credentials AS c ON c.user_id = t.user_id
        JOIN users AS u ON u.id = c.user_id
+       JOIN auth_identities AS identity
+         ON identity.user_id = c.user_id AND identity.subject = c.subject
+        AND identity.issuer = ?
        WHERE t.token_digest = ?
          AND t.purpose = 'password_reset'
          AND t.expires_at > ?
@@ -846,7 +852,7 @@ export function createLocalLearnerAuthApi(
            WHERE user_id = c.user_id AND active = 1
          )`,
     )
-      .bind(tokenDigest, timestamp)
+      .bind(localPasswordIssuer, tokenDigest, timestamp)
       .first<{ eligible: number }>();
     if (!eligibleToken) {
       return jsonResponseError(context, 400, "invalid_or_expired_link");
@@ -870,16 +876,20 @@ export function createLocalLearnerAuthApi(
            AND expires_at > ?
            AND consumed_at IS NULL
            AND EXISTS (
-             SELECT 1 FROM learner_password_credentials
-             WHERE user_id = learner_auth_tokens.user_id
-               AND email_verified_at IS NOT NULL
+             SELECT 1 FROM learner_password_credentials AS c
+             JOIN users AS u ON u.id = c.user_id
+             JOIN auth_identities AS identity
+               ON identity.user_id = c.user_id AND identity.subject = c.subject
+              AND identity.issuer = ?
+             WHERE c.user_id = learner_auth_tokens.user_id
+               AND u.status = 'active' AND c.email_verified_at IS NOT NULL
            )
            AND NOT EXISTS (
              SELECT 1 FROM staff_roles
              WHERE user_id = learner_auth_tokens.user_id AND active = 1
            )
          RETURNING user_id`,
-      ).bind(timestamp, operationId, tokenDigest, timestamp),
+      ).bind(timestamp, operationId, tokenDigest, timestamp, localPasswordIssuer),
       context.env.DB.prepare(
         `UPDATE learner_password_credentials
          SET password_hash = ?, updated_at = ?
