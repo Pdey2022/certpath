@@ -32,3 +32,20 @@ export async function verifiedRecoveryIdentity(request: Request, resolveKey: JWT
     return null;
   }
 }
+
+export async function verifyStaffAccess(request: Request, staffAudience: string,
+  resolveKey: JWTVerifyGetKey = keys): Promise<boolean> {
+  if (new URL(request.url).origin !== "https://learner-auth-staging.certpath.workers.dev" ||
+      !/^[0-9a-f]{64}$/.test(staffAudience) || staffAudience === audience) return false;
+  const token = request.headers.get("Cf-Access-Jwt-Assertion");
+  if (!token) return false;
+  try {
+    const { payload } = await jwtVerify(token, resolveKey, {
+      issuer, audience: staffAudience, algorithms: ["RS256"], requiredClaims: ["exp", "sub", "email"],
+    });
+    return payload.type === "app" && typeof payload.sub === "string" && !!payload.sub.trim() &&
+      typeof payload.email === "string" && !!payload.email.trim();
+  } catch {
+    return false;
+  }
+}

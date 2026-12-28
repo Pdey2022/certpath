@@ -64,7 +64,7 @@ export default {
   async fetch(request, env, ctx) {
     const { pathname } = new URL(request.url);
 
-    // Every admin page and admin API sits behind the tester allowlist, and every
+    // Every admin page and admin API sits behind the configured staff perimeter, and every
     // admin page also needs a live staff session with current MFA assurance
     // before any HTML is rendered.
     if (isAdminSurfacePath(pathname)) {

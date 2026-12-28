@@ -3,6 +3,8 @@ export interface AdminGateBindings {
   STAGING_LEARNER_AUTH_ENABLED?: string;
   STAGING_ADMIN_ACCESS?: string;
   verifiedPilotAccess?: boolean;
+  STAGING_STAFF_ACCESS_AUD?: string;
+  verifiedStaffAccess?: boolean;
   ADMIN_TESTER_IPS?: string;
   ADMIN_TESTER_LOCAL?: string;
 }
@@ -60,6 +62,8 @@ export function stagingAdminSurface(url: URL) {
 export function stagingAdminGate(url: URL, headers: Headers, bindings: AdminGateBindings) {
   if (!usesStagingAdminAccess(url, bindings) || bindings.verifiedPilotAccess !== true)
     return gateResponse(403);
+  if (bindings.STAGING_STAFF_ACCESS_AUD !== undefined)
+    return bindings.verifiedStaffAccess === true ? null : gateResponse(403);
   return checkAdminIp(headers, bindings, false);
 }
 
