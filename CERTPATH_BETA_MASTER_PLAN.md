@@ -4,6 +4,12 @@
 
 27 December 2026 · CISSP only · **Hold public intake.** The next useful milestone is one complete, private learner journey. Entry to a free pilot and commercial launch are separate decisions. No readiness percentage is inferred from tests.
 
+## 15C.3E · Simulated Cloudflare Email Sending
+
+#319 above #323. Only tests inject the Workers structured send adapter. Default API remains disabled. No new migration. The proposed sender recovery@certpath.uk is unverified. Preserve inbound routing. Before any live activation independently check the onboarded domain, exact sender allowlist and single destination restriction, verified private mailbox and signed subject. Do not store real recipients in Git. Consult [binding restrictions](https://developers.cloudflare.com/email-service/configuration/send-bindings/) and [Workers API](https://developers.cloudflare.com/email-service/api/send-emails/workers-api/).
+
+The keyed recipient reference changes when the recipient or HMAC key changes. Stop and review bindings before either change. The challenge delivered flag means provider acceptance only. Monitor counts by purpose and outcome (accepted, refused, failed, timeout). Never record codes, recipients, provider errors or identifiers. Review bounces and actual receipt separately before release. An eight-second timeout leaves the code unusable even if mail arrives later. No automatic resend. On misdelivery disable the adapter, invalidate pending challenges and retain audit evidence. Live monitoring, retention, independent review and private acceptance remain open.
+
 ## 15C.3D · Private recovery interface
 
 #319, stacked on #322. Reuse learner dashboard and sign-in, signed Access claims, staging CSRF and the 0033 service. Only synthetic tests inject the delivery configuration. The default API returns unavailable and the UI remains hidden. No provider, provisioning, migration or public access change. Revert this slice as a unit to disconnect the interface. Before any activation review recipient isolation, private browser behaviour, rollback and retention. See the candidate PR for CI evidence.
