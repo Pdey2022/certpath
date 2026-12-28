@@ -53,6 +53,10 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-node@v4
         with:
+          node-version: 22
+      - run: echo "CERTPATH_NODE22_PATH=$(command -v node)" >> "$GITHUB_ENV"
+      - uses: actions/setup-node@v4
+        with:
           node-version: 24
       - name: Verify and build isolated staging bundle
         run: |
