@@ -1,0 +1,90 @@
+name: Protected staging release
+on:
+  workflow_dispatch:
+    inputs:
+      revision:
+        description: Reviewed full commit SHA from PR 326
+        required: true
+        type: string
+      mode:
+        description: Dry run builds locally on the runner without Cloudflare credentials
+        required: true
+        type: choice
+        default: dry-run
+        options: [dry-run, deploy]
+      confirm:
+        description: For deployment only, enter learner-auth-staging
+        required: false
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  release:
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    concurrency:
+      group: deploy-learner-auth-staging
+      cancel-in-progress: false
+    env:
+      # Update only through review. Never run arbitrary branch code with deployment secrets.
+      REVIEWED_SHA: 73d5b770e041e64b5448071c32fa416b80524b87
+      EXPECTED_ACCOUNT_ID: ef67137c4d1556f7f51f1cb3f1f420f3
+      WRANGLER_SEND_METRICS: 'false'
+    steps:
+      - name: Validate exact release and intent
+        env:
+          REVISION: ${{ inputs.revision }}
+          MODE: ${{ inputs.mode }}
+          CONFIRM: ${{ inputs.confirm }}
+        run: |
+          set -euo pipefail
+          test "$REVISION" = "$REVIEWED_SHA"
+          case "$MODE" in
+            dry-run) test -z "$CONFIRM" ;;
+            deploy) test "$CONFIRM" = learner-auth-staging ;;
+            *) exit 1 ;;
+          esac
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.REVIEWED_SHA }}
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Verify and build isolated staging bundle
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$REVIEWED_SHA"
+          npm ci --include=optional
+          npm run verify
+          npm run build:staging
+          DEPLOYED_COMMIT="${REVIEWED_SHA:0:7}" node apps/web/scripts/stamp-deployed-commit.mjs apps/web/build/server/wrangler.json
+          cd apps/web
+          node -e 'const c=require("./build/server/wrangler.json"); if(c.name!=="learner-auth-staging" || c.d1_databases.length!==1 || c.d1_databases[0].database_id!=="c52e398f-4280-40a6-8244-854186dc6ef2" || c.routes?.length || c.route) process.exit(1)'
+          CLOUDFLARE_ACCOUNT_ID="$EXPECTED_ACCOUNT_ID" node scripts/staging-command.mjs dry-run --expect-account "$EXPECTED_ACCOUNT_ID"
+      - name: Check remote schema and record rollback version
+        if: inputs.mode == 'deploy'
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          set -euo pipefail
+          test -n "$CLOUDFLARE_API_TOKEN"
+          test "$CLOUDFLARE_ACCOUNT_ID" = "$EXPECTED_ACCOUNT_ID"
+          node apps/web/scripts/migration-gate.mjs --config wrangler.staging.jsonc --database certpath-learner-staging --mode abort --expect-account "$EXPECTED_ACCOUNT_ID"
+          cd apps/web
+          node ../../node_modules/wrangler/bin/wrangler.js deployments status -c wrangler.staging.jsonc
+          node ../../node_modules/wrangler/bin/wrangler.js secret list -c wrangler.staging.jsonc --format json | node -e 'const secrets=JSON.parse(require("fs").readFileSync(0,"utf8")); if(!secrets.some(s=>s.name==="ADMIN_TESTER_IPS")) throw Error("Missing staff allowlist")'
+      - name: Publish only learner-auth-staging
+        if: success() && inputs.mode == 'deploy'
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          set -euo pipefail
+          cd apps/web
+          node scripts/staging-command.mjs deploy --expect-account "$EXPECTED_ACCOUNT_ID"
+          node ../../node_modules/wrangler/bin/wrangler.js deployments status -c wrangler.staging.jsonc
