@@ -4,6 +4,10 @@
 
 27 December 2026 · CISSP only · **Hold public intake.** The next useful milestone is one complete, private learner journey. Entry to a free pilot and commercial launch are separate decisions. No readiness percentage is inferred from tests.
 
+## 15C.3C · Simulated pilot recovery
+
+#319. Reuse the generated credential verifier and existing sessions. Migration 0033 adds binding and challenge records. Only the isolated Worker tests construct the service. No registered HTTP route or live email. Tests supply synthetic verified identity and CSRF evidence. A live adapter must verify subject and issuer, enforce same-origin CSRF and explicit consent, and restrict the mailbox before activation. Never accept client-supplied proof. Review retention and cleanup before deployment. Keep the previous Worker available and leave additive tables intact on rollback. Check the candidate PR for CI evidence. No live migration approved.
+
 ## 15C.3A · Synthetic learner recovery
 
 Follow #319 using the existing local-only password routes, synthetic inbox, shared sessions and D1 batch. Require the verified credential to match the local issuer, subject and user ID. Check status again when consuming a link. Test concurrent links, staff promotion, unrelated sessions, audit and existing grant and attempt continuity. No schema or interface changes. Roll back the local code together if required.

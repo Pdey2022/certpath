@@ -1,0 +1,125 @@
+import { env } from "cloudflare:workers";
+import { expect, it } from "vitest";
+import { createApi, activeStudentPage } from "../src/index.ts";
+import { stagingLearnerAuthOrigin } from "../src/local-learner-auth.ts";
+import { pilotRecovery } from "../src/security/pilot-recovery.ts";
+import { grantTestRole } from "./factories.ts";
+
+async function fixture() {
+  const database = env.DB;
+  const testerIp = "198.51.100.12";
+  let time = Date.now();
+  const app = createApi(fetch, () => time);
+  const bindings = {
+    DB: database, PUBLIC_SITE_ORIGIN: stagingLearnerAuthOrigin,
+    STAGING_LEARNER_AUTH_ENABLED: "true", STAGING_GENERATED_ACCOUNTS: "true", PILOT_REGISTRATION_LIMIT: "100",
+    STAGING_STUDENT_MOBILITY: "true", verifiedPilotAccess: true,
+    STAGING_LEARNER_EMAIL: "learner@example.test", STAGING_TESTER_IPS: testerIp,
+    CSRF_HMAC_SECRET: crypto.randomUUID(),
+  };
+  const headers = new Headers({ Origin: stagingLearnerAuthOrigin, "cf-connecting-ip": testerIp,
+    "Content-Type": "application/json" });
+  const call = (path: string, value?: unknown) => app.fetch(new Request(
+    stagingLearnerAuthOrigin + "/api/auth/staging/" + path,
+    { headers, method: value ? "POST" : "GET", body: JSON.stringify(value) }), bindings);
+  const csrf = async () => {
+    const res = await call("csrf");
+    headers.set("Cookie", res.headers.get("set-cookie")!.split(";")[0]!);
+    headers.set("X-CSRF-Token", (await res.json() as {csrfToken:string}).csrfToken);
+  };
+
+  await csrf();
+  const registered = await call("register-pilot", {});
+  expect(registered.status).toBe(201);
+  const account = await registered.json() as { email: string; password: string };
+  const login = async (password = account.password) => {
+    await csrf();
+    return call("sign-in", { email: account.email, password });
+  };
+  const signed = await login();
+  expect(signed.status).toBe(200);
+  const cookie = signed.headers.get("set-cookie")!.split(";")[0]!;
+  const row = await database.prepare("SELECT user_id FROM learner_password_credentials WHERE email=?")
+    .bind(account.email).first<{ user_id: string }>();
+  const access = { issuer: "synthetic", subject: crypto.randomUUID() };
+  const proof = { access, ip: testerIp, csrfVerified: true, session: cookie.split("=")[1]! };
+  const sent: string[] = [];
+  const destination = crypto.randomUUID();
+  const config = {
+    ...access, user: row!.user_id, enabled: true, destination,
+    key: await crypto.subtle.generateKey({ name: "HMAC", hash: "SHA-256" }, false, ["sign"]) as CryptoKey,
+    simulate: async (ref: string, code: string) => {
+      if (ref !== destination) throw Error("recipient mismatch");
+      sent.push(code);
+    },
+  };
+  const service = pilotRecovery(database, config, () => time);
+  async function bind() {
+    const receipt = await service.start(proof, "bind");
+    expect(await service.confirm(proof, "bind", receipt.id, sent[0]!)).toEqual({ bound: true });
+    time += 61_000;
+  }
+  return { service, config, proof, sent, login, cookie, bind, advance: (ms: number) => { time += ms; } };
+}
+
+it("binds only the fresh session and rotates once while retaining the generated sign-in handle", async () => {
+  const { service, config, proof, sent, login, cookie, advance } = await fixture();
+  const request = { ...proof, session: undefined };
+  await service.start(request, "rotate");
+  await service.start({ ...proof, access: null }, "bind");
+  await service.start({ ...proof, csrfVerified: false }, "bind");
+  await service.start({ ...proof, access: { ...proof.access, subject: "other" } }, "bind");
+  expect(sent).toHaveLength(0);
+  const first = await service.start(proof, "bind");
+  expect(await service.confirm(request, "bind", first.id, sent[0]!)).toBeNull();
+  expect(await service.confirm(proof, "bind", first.id, sent[0]!)).toEqual({ bound: true });
+  advance(61_000);
+  const sibling = await service.start(request, "rotate");
+  await service.start(request, "rotate");
+  expect(sent).toHaveLength(2);
+  advance(61_000);
+  const challenge = await service.start(request, "rotate");
+  const results = await Promise.all([1, 2].map(() =>
+    service.confirm(request, "rotate", challenge.id, sent[2]!)));
+  expect(results.filter(Boolean)).toHaveLength(1);
+  const password = results.find(Boolean)?.password;
+  expect(password).toHaveLength(43);
+  expect(await service.confirm(request, "rotate", sibling.id, sent[1]!)).toBeNull();
+  expect(await activeStudentPage(env.DB, cookie)).toBe(false);
+  expect((await login()).status).toBe(401);
+  expect((await login(password)).status).toBe(200);
+  const audit = await env.DB.prepare("SELECT count(*) AS n FROM audit_events WHERE subject_id=? AND action='learner_password_reset'")
+    .bind(config.user).first<{ n: number }>();
+  expect(audit?.n).toBe(1);
+}, 30_000);
+
+it("denies changed destinations, exhausted codes, expired codes and failed delivery", async () => {
+  const { bind, service, config, proof, sent, login, advance } = await fixture();
+  await bind();
+  const first = await service.start(proof, "rotate");
+  const original = config.destination;
+  config.destination = crypto.randomUUID();
+  expect(await service.confirm(proof, "rotate", first.id, sent[1]!)).toBeNull();
+  config.destination = original;
+  for (let i = 0; i < 5; i++) {
+    const wrong = sent[1] === "00000000" ? "ffffffff" : "00000000";
+    expect(await service.confirm(proof, "rotate", first.id, wrong)).toBeNull();
+  }
+  expect(await service.confirm(proof, "rotate", first.id, sent[1]!)).toBeNull();
+  advance(61_000);
+  const expired = await service.start(proof, "rotate");
+  advance(601_000);
+  expect(await service.confirm(proof, "rotate", expired.id, sent[2]!)).toBeNull();
+  config.simulate = async (_, code) => { sent.push(code); throw Error("offline"); };
+  const failed = await service.start(proof, "rotate");
+  expect(await service.confirm(proof, "rotate", failed.id, sent[3]!)).toBeNull();
+  expect((await login()).status).toBe(200);
+}, 30_000);
+
+it("rechecks staff eligibility before rotating", async () => {
+  const { bind, service, config, proof, sent } = await fixture();
+  await bind();
+  const receipt = await service.start(proof, "rotate");
+  await grantTestRole(env.DB, config.user, "manager");
+  expect(await service.confirm(proof, "rotate", receipt.id, sent[1]!)).toBeNull();
+}, 30_000);
