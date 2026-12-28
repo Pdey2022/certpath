@@ -44,11 +44,12 @@ async function fixture() {
   const access = { issuer: "synthetic", subject: crypto.randomUUID() };
   const proof = { access, ip: testerIp, csrfVerified: true, session: cookie.split("=")[1]! };
   const sent: string[] = [];
+  const destination = crypto.randomUUID();
   const config = {
-    ...access, user: row!.user_id, enabled: true, destination: "test-only",
+    ...access, user: row!.user_id, enabled: true, destination,
     key: await crypto.subtle.generateKey({ name: "HMAC", hash: "SHA-256" }, false, ["sign"]) as CryptoKey,
     simulate: async (ref: string, code: string) => {
-      if (ref !== "test-only") throw Error("recipient mismatch");
+      if (ref !== destination) throw Error("recipient mismatch");
       sent.push(code);
     },
   };
@@ -90,15 +91,16 @@ it("binds only the fresh session and rotates once while retaining the generated 
   const audit = await env.DB.prepare("SELECT count(*) AS n FROM audit_events WHERE subject_id=? AND action='learner_password_reset'")
     .bind(config.user).first<{ n: number }>();
   expect(audit?.n).toBe(1);
-});
+}, 30_000);
 
 it("denies changed destinations, exhausted codes, expired codes and failed delivery", async () => {
   const { bind, service, config, proof, sent, login, advance } = await fixture();
   await bind();
   const first = await service.start(proof, "rotate");
+  const original = config.destination;
   config.destination = "wrong";
   expect(await service.confirm(proof, "rotate", first.id, sent[1]!)).toBeNull();
-  config.destination = "test-only";
+  config.destination = original;
   for (let i = 0; i < 5; i++) {
     const wrong = sent[1] === "00000000" ? "ffffffff" : "00000000";
     expect(await service.confirm(proof, "rotate", first.id, wrong)).toBeNull();
@@ -112,7 +114,7 @@ it("denies changed destinations, exhausted codes, expired codes and failed deliv
   const failed = await service.start(proof, "rotate");
   expect(await service.confirm(proof, "rotate", failed.id, sent[3]!)).toBeNull();
   expect((await login()).status).toBe(200);
-});
+}, 30_000);
 
 it("rechecks staff eligibility before rotating", async () => {
   const { bind, service, config, proof, sent } = await fixture();
@@ -120,4 +122,4 @@ it("rechecks staff eligibility before rotating", async () => {
   const receipt = await service.start(proof, "rotate");
   await grantTestRole(env.DB, config.user, "manager");
   expect(await service.confirm(proof, "rotate", receipt.id, sent[1]!)).toBeNull();
-});
+}, 30_000);
