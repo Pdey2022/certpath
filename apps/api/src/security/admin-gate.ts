@@ -10,7 +10,7 @@ export interface AdminGateBindings {
 const adminSurfacePrefixes = ["/admin", "/api/admin"] as const;
 
 export function isAdminSurfacePath(pathname: string): boolean {
-  return adminSurfacePrefixes.some(
+  return pathname === "/admin.data" || adminSurfacePrefixes.some(
     (prefix) => pathname === prefix || pathname.startsWith(`${prefix}/`),
   );
 }
@@ -51,28 +51,39 @@ export function usesStagingAdminAccess(
     isAdminSurfacePath(url.pathname);
 }
 
-/**
- * Outside Access-protected staging: deny-by-default tester gate for every admin page and API. An empty allowlist
- * closes the admin surface completely; only an explicit local-only opt-in lets
- * a loopback request through when the platform did not supply a client IP.
- */
+export function stagingAdminSurface(url: URL) {
+  return url.origin === "https://learner-auth-staging.certpath.workers.dev" &&
+    isAdminSurfacePath(url.pathname);
+}
+
+// Both the Worker and staff router enforce this before session and MFA checks.
+export function stagingAdminGate(url: URL, headers: Headers, bindings: AdminGateBindings) {
+  if (!usesStagingAdminAccess(url, bindings) || bindings.verifiedPilotAccess !== true)
+    return gateResponse(403);
+  return checkAdminIp(headers, bindings, false);
+}
+
 export function adminTesterGate(
   request: Request,
   bindings: AdminGateBindings,
 ): Response | null {
-  if (usesStagingAdminAccess(new URL(request.url), bindings)) {
-    return bindings.verifiedPilotAccess === true ? null : gateResponse(403);
-  }
+  const url = new URL(request.url);
+  if (stagingAdminSurface(url)) return stagingAdminGate(url, request.headers, bindings);
+  return checkAdminIp(request.headers, bindings,
+    bindings.ADMIN_TESTER_LOCAL === "true" && isLoopbackRequest(request));
+}
+
+function checkAdminIp(headers: Headers, bindings: AdminGateBindings, local: boolean) {
   const allowedIps = bindings.ADMIN_TESTER_IPS?.split(",")
     .map((ip) => ip.trim())
     .filter(Boolean);
   if (!allowedIps?.length) return gateResponse(503);
 
-  const clientIp = request.headers.get("cf-connecting-ip")?.trim();
+  const clientIp = headers.get("cf-connecting-ip")?.trim();
   if (clientIp) {
     return allowedIps.includes(clientIp) ? null : gateResponse(403);
   }
-  if (bindings.ADMIN_TESTER_LOCAL === "true" && isLoopbackRequest(request)) {
+  if (local) {
     return null;
   }
   return gateResponse(403);

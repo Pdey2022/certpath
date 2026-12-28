@@ -93,19 +93,25 @@ describe("Access-protected staff staging", () => {
     verifiedPilotAccess: true,
   };
   for (const gate of [stagingTesterGate, adminTesterGate]) {
-    it(`${gate.name} requires Access even for previously allowed IPs`, () => {
-      for (const path of ["/admin", "/admin/sign-in", "/admin/mfa/enrol", "/api/admin/auth/sign-in", "/api/admin/commerce"]) {
+    it(`${gate.name} requires verified Access and an approved staff IP`, () => {
+      for (const path of ["/admin", "/admin.data", "/admin/sign-in", "/admin/mfa/enrol", "/api/admin/auth/sign-in", "/api/admin/commerce"]) {
         const req = new Request(sandboxOrigin + path, {
           method: path.endsWith("auth/sign-in") ? "POST" : "GET",
           headers: { "cf-connecting-ip": "192.0.2.5", "Cf-Access-Jwt-Assertion": "unverified" },
         });
-        expect(gate(req, env)).toBeNull();
+        const allowed = { ...env, ADMIN_TESTER_IPS: "192.0.2.5" };
+        expect(gate(req, allowed)).toBeNull();
+        expect(gate(req, env)?.status).toBe(503);
+        expect(gate(req, { ...allowed, ADMIN_TESTER_IPS: "192.0.2.6",
+          STAGING_TESTER_IPS: "192.0.2.5" })?.status).toBe(403);
+        const missing = new Request(req.url, { headers: { "X-Forwarded-For": "192.0.2.5" } });
+        expect(gate(missing, allowed)?.status).toBe(403);
         for (const verifiedPilotAccess of [false, undefined]) {
           expect(gate(req, { ...env, verifiedPilotAccess,
             STAGING_TESTER_IPS: "192.0.2.5", ADMIN_TESTER_IPS: "192.0.2.5",
           })?.status).toBe(403);
         }
-        expect(gate(req, { ...env, STAGING_ADMIN_ACCESS: "false" })?.status).toBe(503);
+        expect(gate(req, { ...allowed, STAGING_ADMIN_ACCESS: "false" })?.status).toBe(403);
       }
     });
 

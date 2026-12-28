@@ -772,12 +772,12 @@ it("requires TOTP on staging even with a legacy build flag or session", async ()
   expect(await response.json()).toEqual({ redirectTo: "/admin/mfa/verify" });
   const cookie = "__Host-certpath_session=" + sessionToken(response);
   const session = (config = build) => application.fetch(
-    new Request(host + "/api/admin/auth/session", { headers: { Cookie: cookie } }), config,
+    new Request(host + "/api/admin/auth/session", { headers: { Cookie: cookie, "CF-Connecting-IP": testerIp } }), config,
   );
-  const csrfReply=await application.fetch(new Request(host+"/api/admin/csrf",{headers:{Cookie:cookie}}),build)
+  const csrfReply=await application.fetch(new Request(host+"/api/admin/csrf",{headers:{Cookie:cookie,"CF-Connecting-IP":testerIp}}),build)
   const csrf=(await csrfReply.json() as {csrfToken:string}).csrfToken
   const review=(token:string)=>application.fetch(new Request(host+"/api/admin/commerce/staff-security",{
-    method:"POST",headers:{Cookie:cookie,Origin:host,"X-CSRF-Token":token,"Content-Type":"application/json"},body:JSON.stringify({action:"review"})
+    method:"POST",headers:{Cookie:cookie,"CF-Connecting-IP":testerIp,Origin:host,"X-CSRF-Token":token,"Content-Type":"application/json"},body:JSON.stringify({action:"review"})
   }),build)
   const { readStaffPageSession } = await import("../src/security/admin-access.ts");
   const checkPending = async () => {
@@ -803,5 +803,6 @@ it("requires TOTP on staging even with a legacy build flag or session", async ()
   expect(report.status).toBe(200)
   expect(await report.json()).toMatchObject({build:false,members:expect.arrayContaining([expect.objectContaining({id:userId,failed:1})])})
   expect((await readStaffPageSession(database, cookie, clock, build))?.status).toBe("authenticated");
+  expect((await session({ ...build, ADMIN_TESTER_IPS: "192.0.2.99" })).status).toBe(403);
   expect((await session({ ...build, verifiedPilotAccess: false })).status).toBe(403);
 }, 30_000);
