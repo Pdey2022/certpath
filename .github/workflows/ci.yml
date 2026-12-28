@@ -6,6 +6,10 @@ on:
   push:
     branches:
       - main
+    # Installing the manual staging workflow must not publish either Worker.
+    paths-ignore:
+      - '.github/workflows/deploy-staging.yml'
+      - '.github/workflows/ci.yml'
 
 permissions:
   contents: read
