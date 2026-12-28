@@ -147,7 +147,7 @@ function stagingRateKey(env: LocalAuthBindings) {
     : env.STAGING_AUTH_RATE_LIMIT_HMAC_SECRET;
 }
 
-async function pilotDigest(password: string) {
+export async function pilotDigest(password: string) {
   const data = new TextEncoder().encode("certpath-pilot-v1:" + password);
   const bytes = new Uint8Array(await crypto.subtle.digest("SHA-256", data));
   return "$pilot-random-v1$" + Array.from(bytes, b => b.toString(16).padStart(2, "0")).join("");
