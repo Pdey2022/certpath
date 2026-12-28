@@ -1,5 +1,11 @@
 import { useEffect, useState } from "react";
 
+async function readResult(response: Response): Promise<Record<string, unknown>> {
+  const data: unknown = await response.json();
+  if (!data || typeof data !== "object" || Array.isArray(data)) throw Error();
+  return data as Record<string, unknown>;
+}
+
 const root = "/api/auth/staging/recovery/";
 export function PilotRecovery({ bind }: { bind: boolean }) {
   const [enabled, enable] = useState(false);
@@ -11,7 +17,7 @@ export function PilotRecovery({ bind }: { bind: boolean }) {
     if (window.location.origin !== "https://learner-auth-staging.certpath.workers.dev") return;
     const controller = new AbortController();
     fetch(root + "status", { signal: controller.signal, cache: "no-store", redirect: "error" })
-      .then(async r => { if (r.ok && (await r.json()).available === true) enable(true); })
+      .then(async r => { if (r.ok && (await readResult(r)).available === true) enable(true); })
       .catch(() => enable(false));
     const clear = () => { finish(""); challenge(""); fail(""); };
     window.addEventListener("pagehide", clear);
@@ -26,7 +32,8 @@ export function PilotRecovery({ bind }: { bind: boolean }) {
     try {
       const csrf = await fetch("/api/auth/staging/csrf", { cache: "no-store", redirect: "error" });
       if (!csrf.ok) throw Error();
-      const { csrfToken } = await csrf.json();
+      const { csrfToken } = await readResult(csrf);
+      if (typeof csrfToken !== "string" || !csrfToken) throw Error();
       const action = id ? (bind ? "confirm-binding" : "confirm") : (bind ? "start-binding" : "request");
       const response = await fetch(root + action, {
         method: "POST", redirect: "error", cache: "no-store",
@@ -35,7 +42,7 @@ export function PilotRecovery({ bind }: { bind: boolean }) {
           : bind ? { consent: data.has("consent") } : {}),
       });
       if (!response.ok) throw Error();
-      const value = await response.json();
+      const value = await readResult(response);
       if (!id && typeof value.id === "string") challenge(value.id);
       else if (id && bind && value.bound === true) finish("verified");
       else if (id && !bind && typeof value.password === "string") finish(value.password);
