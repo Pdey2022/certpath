@@ -50,7 +50,7 @@ export function pilotRecovery(db: SecurityDatabase, config: Scope, now = Date.no
         AND c.password_hash GLOB '$pilot-random-v1$*'
         AND ${holdUntil("u.id")} <= ?
         AND NOT EXISTS (SELECT 1 FROM staff_roles WHERE user_id=u.id AND active=1)
-        AND ${purpose === "bind" ? `NOT EXISTS (SELECT 1 FROM pilot_recovery_bindings WHERE user_id=u.id)
+        AND ${purpose === "bind" ? `NOT EXISTS (SELECT 1 FROM pilot_recovery_bindings WHERE user_id=u.id OR destination_ref=? OR identity_mac=?)
           AND EXISTS (SELECT 1 FROM app_sessions s WHERE s.user_id=u.id
             AND s.token_digest=? AND s.revoked_at IS NULL AND s.expires_at>?
             AND s.created_at BETWEEN ? AND ? AND s.mfa_method IS NULL)`
@@ -60,7 +60,7 @@ export function pilotRecovery(db: SecurityDatabase, config: Scope, now = Date.no
 
   function params(purpose: Purpose, identity: string, session: string | null, time: number) {
     return [config.user, stagingPasswordIssuer, time, ...(purpose === "bind"
-      ? [session, time, time - 300_000, time] : [identity, config.destination])];
+      ? [config.destination, identity, session, time, time - 300_000, time] : [identity, config.destination])];
   }
 
   async function start(proof: Proof, purpose: Purpose) {
