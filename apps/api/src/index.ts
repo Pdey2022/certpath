@@ -243,3 +243,5 @@ export async function activeStudentPage(db: ApiBindings["DB"], cookie: string | 
   ).bind(await sessionDigest(token), Date.now()).first();
   return Boolean(row);
 }
+
+export { pruneRecoveryChallenges } from "./security/pilot-recovery.ts";

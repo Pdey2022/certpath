@@ -42,6 +42,7 @@ export async function recoveryMail(
         enrol ? "Enter this code on your CertPath dashboard to verify this recovery mailbox."
           : "Enter this code on the CertPath sign-in page to replace your pilot password and end all sessions.",
         code,
+        enrol ? "Use this code in the same session within five minutes of signing in. Never share it, including with support." :
         "The code expires 10 minutes after your request. Never share it, including with support.",
         "If you did not request this, ignore this email. No change is made without confirmation.",
       ].join("\n\n"),

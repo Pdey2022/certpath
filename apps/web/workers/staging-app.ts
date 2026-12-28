@@ -1,7 +1,7 @@
 import { expireStaleCheckouts } from "@certpath/api/commerce/expire";
 import { verifyPilotAccess, verifiedRecoveryIdentity } from "./pilot-access";
 import { WorkerEntrypoint } from "cloudflare:workers";
-import { api, stagingTesterGate, activeStudentPage, studentMobility } from "@certpath/api";
+import { pruneRecoveryChallenges, api, stagingTesterGate, activeStudentPage, studentMobility } from "@certpath/api";
 import app from "./app";
 import { schedulePilotEventRetention } from "./pilot-events-retention-schedule";
 
@@ -114,6 +114,7 @@ export default {
   },
   scheduled(_controller, env, ctx) {
     schedulePilotEventRetention(env, ctx);
+    ctx.waitUntil(pruneRecoveryChallenges(env.DB, Date.now()));
     if (String(env.COMMERCE_ENABLED) === "true" && String(env.PAYMENT_PROVIDER) === "stripe-test") {
       ctx.waitUntil(expireStaleCheckouts(env.DB, Date.now()));
     }
