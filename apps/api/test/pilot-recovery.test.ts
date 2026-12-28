@@ -1,3 +1,5 @@
+import { recoveryMail } from "../src/security/recovery-mail.ts";
+import { vi } from "vitest";
 import { env } from "cloudflare:workers";
 import { expect, it } from "vitest";
 import { createApi, activeStudentPage } from "../src/index.ts";
@@ -44,15 +46,14 @@ async function fixture() {
   const access = { issuer: "synthetic", subject: crypto.randomUUID() };
   const proof = { access, ip: testerIp, csrfVerified: true, session: cookie.split("=")[1]! };
   const sent: string[] = [];
-  const destination = crypto.randomUUID();
-  const config = {
-    ...access, user: row!.user_id, enabled: true, destination,
-    key: await crypto.subtle.generateKey({ name: "HMAC", hash: "SHA-256" }, false, ["sign"]) as CryptoKey,
-    simulate: async (ref: string, code: string) => {
-      if (ref !== destination) throw Error("recipient mismatch");
-      sent.push(code);
+  const key = await crypto.subtle.generateKey({ name: "HMAC", hash: "SHA-256" }, false, ["sign"]) as CryptoKey;
+  const mailbox = await recoveryMail({
+    async send(message) {
+      sent.push(message.text.split("\n\n")[1]!);
+      return { messageId: crypto.randomUUID() };
     },
-  };
+  }, "private@example.test", key, () => {});
+  const config = { ...access, user: row!.user_id, enabled: true, key, ...mailbox };
   const service = pilotRecovery(database, config, () => time);
   async function bind() {
     const receipt = await service.start(proof, "bind");
@@ -110,7 +111,7 @@ it("denies changed destinations, exhausted codes, expired codes and failed deliv
   const expired = await service.start(proof, "rotate");
   advance(601_000);
   expect(await service.confirm(proof, "rotate", expired.id, sent[2]!)).toBeNull();
-  config.simulate = async (_, code) => { sent.push(code); throw Error("offline"); };
+  config.deliver = async (_, code) => { sent.push(code); throw Error("offline"); };
   const failed = await service.start(proof, "rotate");
   expect(await service.confirm(proof, "rotate", failed.id, sent[3]!)).toBeNull();
   expect((await login()).status).toBe(200);
@@ -167,3 +168,59 @@ it("requires signed identity, explicit consent and CSRF before private HTTP reco
   expect(await activeStudentPage(env.DB, cookie)).toBe(false);
   expect((await login(password)).status).toBe(200);
 }, 30_000);
+
+it("restricts the mail envelope and reports only redacted outcomes", async () => {
+  const key = await crypto.subtle.generateKey({ name: "HMAC", hash: "SHA-256" }, false, ["sign"]) as CryptoKey;
+  const events: unknown[] = [];
+  const messages: Array<{ to: string; from: string; text: string; subject: string }> = [];
+  const mail = { async send(message: typeof messages[number]) {
+    messages.push(message);
+    return { messageId: "synthetic-id" };
+  } };
+  const record = (event: unknown) => { events.push(event); };
+  for (const bad of ["support@certpath.uk", "privacy@certpath.uk", "a@b.test,c@d.test", "a@b.test\r\nBcc: x@y.test"]) {
+    await expect(recoveryMail(mail, bad, key, record)).rejects.toThrow();
+  }
+  const a = await recoveryMail(mail, "a@example.test", key, record);
+  const b = await recoveryMail(mail, "b@example.test", key, record);
+  await expect(b.deliver(a.destination, "1234abcd", "rotate")).rejects.toThrow();
+  await expect(a.deliver(a.destination, "invalid!", "bind")).rejects.toThrow();
+  for (const purpose of ["bind", "rotate"] as const) {
+    await a.deliver(a.destination, "1234abcd", purpose);
+  }
+  expect(messages).toHaveLength(2);
+  for (const message of messages) {
+    expect(Object.keys(message).sort()).toEqual(["from", "subject", "text", "to"]);
+    expect(message.to).toBe("a@example.test");
+    expect(message.from).toBe("recovery@certpath.uk");
+    expect(message.text).toContain("1234abcd");
+    expect(message.text).toContain("10 minutes");
+    expect(message.subject).not.toContain("1234abcd");
+  }
+  expect(messages[0]!.subject).not.toBe(messages[1]!.subject);
+  expect(events).toEqual(["refused", "refused", "accepted", "accepted"].map((outcome, i) =>
+    ({ outcome, purpose: i === 1 || i === 2 ? "bind" : "rotate" })));
+});
+
+it("does not retry provider errors, empty receipts or timeouts", async () => {
+  const key = await crypto.subtle.generateKey({ name: "HMAC", hash: "SHA-256" }, false, ["sign"]) as CryptoKey;
+  const outcomes: unknown[] = [];
+  let calls = 0;
+  const adapter = await recoveryMail({ async send() {
+    calls++;
+    if (calls === 1) throw Error("sensitive provider error");
+    if (calls === 2) return { messageId: "" };
+    return new Promise<never>(() => {});
+  } }, "test@example.test", key, event => { outcomes.push(event); });
+  const send = () => adapter.deliver(adapter.destination, "abcd1234", "rotate");
+  await expect(send()).rejects.toThrow("Recovery mail unavailable");
+  await expect(send()).rejects.toThrow("Recovery mail unavailable");
+  vi.useFakeTimers();
+  try {
+    const rejection = expect(send()).rejects.toThrow("Recovery mail unavailable");
+    await vi.advanceTimersByTimeAsync(8001);
+    await rejection;
+  } finally { vi.useRealTimers(); }
+  expect(calls).toBe(3);
+  expect(outcomes).toEqual(["failed", "failed", "timeout"].map(outcome => ({ purpose: "rotate", outcome })));
+});
