@@ -12,15 +12,23 @@ export async function verifyPilotAccess(
 ): Promise<boolean> {
   if (new URL(request.url).origin !== "https://learner-auth-staging.certpath.workers.dev") return false;
   if (nativeAudience) return nativeAudience === audience;
+  return (await verifiedRecoveryIdentity(request, resolveKey)) !== null;
+}
+
+// Audience alone identifies an application, never a learner.
+export async function verifiedRecoveryIdentity(request: Request, resolveKey: JWTVerifyGetKey = keys) {
+  if (new URL(request.url).origin !== "https://learner-auth-staging.certpath.workers.dev") return null;
   const assertion = request.headers.get("Cf-Access-Jwt-Assertion");
-  if (!assertion) return false;
+  if (!assertion) return null;
   try {
     const { payload } = await jwtVerify(assertion, resolveKey, {
       issuer, audience, algorithms: ["RS256"], requiredClaims: ["exp", "sub", "email"],
     });
-    return payload.type === "app" && typeof payload.email === "string" && !!payload.email;
+    return payload.type === "app" && typeof payload.email === "string" && !!payload.email &&
+      typeof payload.sub === "string" && payload.sub.trim().length > 0
+      ? { issuer, subject: payload.sub } : null;
   } catch {
     // Never log the assertion, claims or signing-key errors.
-    return false;
+    return null;
   }
 }
