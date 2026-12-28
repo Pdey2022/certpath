@@ -1,5 +1,5 @@
 import { expireStaleCheckouts } from "@certpath/api/commerce/expire";
-import { verifyPilotAccess } from "./pilot-access";
+import { verifyPilotAccess, verifiedRecoveryIdentity } from "./pilot-access";
 import { WorkerEntrypoint } from "cloudflare:workers";
 import { api, stagingTesterGate, activeStudentPage, studentMobility } from "@certpath/api";
 import app from "./app";
@@ -105,7 +105,11 @@ export default {
       });
     }
     if (webhook) return api.fetch(request, scoped, ctx);
-    const studentEnv = { ...env, verifiedPilotAccess: scoped.verifiedPilotAccess };
+    const studentEnv = {
+      ...env, verifiedPilotAccess: scoped.verifiedPilotAccess,
+      recoveryIdentity: pathname.startsWith("/api/auth/staging/recovery/") && scoped.verifiedPilotAccess
+        ? await verifiedRecoveryIdentity(request) : null,
+    };
     return app.fetch(request, studentEnv, ctx);
   },
   scheduled(_controller, env, ctx) {
