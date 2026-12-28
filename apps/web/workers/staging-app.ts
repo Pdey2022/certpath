@@ -1,11 +1,12 @@
 import { expireStaleCheckouts } from "@certpath/api/commerce/expire";
-import { verifyPilotAccess, verifiedRecoveryIdentity } from "./pilot-access";
+import { verifyStaffAccess, verifyPilotAccess, verifiedRecoveryIdentity } from "./pilot-access";
 import { WorkerEntrypoint } from "cloudflare:workers";
-import { pruneRecoveryChallenges, api, stagingTesterGate, activeStudentPage, studentMobility } from "@certpath/api";
+import { isAdminSurfacePath, pruneRecoveryChallenges, api, stagingTesterGate, activeStudentPage, studentMobility } from "@certpath/api";
 import app from "./app";
 import { schedulePilotEventRetention } from "./pilot-events-retention-schedule";
 
 type StagingEnv = Env & {
+  STAGING_STAFF_ACCESS_AUD?: string;
   COMMERCE_ENABLED?: string;
   PAYMENT_PROVIDER?: string;
   STAGING_TESTER_IPS?: string;
@@ -74,13 +75,16 @@ export default {
     // sent by a browser or persist this decision on the shared environment.
     const webhook = request.method === "POST" &&
       request.url === "https://learner-auth-staging.certpath.workers.dev/api/commerce/webhooks/stripe-test";
+    const pathname = new URL(request.url).pathname;
+    const staffAudience = env.STAGING_STAFF_ACCESS_AUD;
+    const dedicated = isAdminSurfacePath(pathname) && staffAudience !== undefined;
+    const verifiedStaffAccess = dedicated && await verifyStaffAccess(request, staffAudience);
     const scoped = {
-      ...env, verifiedPilotAccess: !webhook && await verifyPilotAccess(request, ctx.access?.aud),
+      ...env, verifiedStaffAccess, verifiedPilotAccess: dedicated ? verifiedStaffAccess : !webhook && await verifyPilotAccess(request, ctx.access?.aud),
       ...(webhook ? { COMMERCE_ENABLED: "true", PAYMENT_PROVIDER: "stripe-test", STRIPE_TEST_KEY: undefined } : {}),
     };
     const rejected = stagingTesterGate(request, scoped);
     if (rejected) return rejected;
-    const pathname = new URL(request.url).pathname;
     if (studentMobility(env) &&
       (pathname === "/app" || pathname === "/app.data" || pathname.startsWith("/app/")) &&
       !await activeStudentPage(env.DB, request.headers.get("Cookie"))) {
@@ -106,7 +110,7 @@ export default {
     }
     if (webhook) return api.fetch(request, scoped, ctx);
     const studentEnv = {
-      ...env, verifiedPilotAccess: scoped.verifiedPilotAccess,
+      ...env, verifiedStaffAccess, verifiedPilotAccess: scoped.verifiedPilotAccess,
       recoveryIdentity: pathname.startsWith("/api/auth/staging/recovery/") && scoped.verifiedPilotAccess
         ? await verifiedRecoveryIdentity(request) : null,
     };

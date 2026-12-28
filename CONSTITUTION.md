@@ -1,6 +1,6 @@
 # CertPath Constitution
 
-Version 1.0 · 26 December 2026 · Owner direction
+Version 1.1 · 28 December 2026 · Owner direction
 
 **The existing CertPath pilot is the foundation of the full production product.** Improve it in place. Beta is a release stage of that product. A feature built for beta must have a home in the shared application and a path to production.
 
@@ -30,7 +30,7 @@ For example, when the beta question bank is empty, check the exam version, taxon
 
 - Promote reviewed versions of the shared codebase through development, staging, beta and production. Record the exact revisions and configuration differences. Separate deployment targets are expected.
 - Isolate credentials, databases, identities, test records, payment providers and privileged sessions by environment. Never promote a staging database wholesale. Transfer only authorised, reviewed content using versioned, auditable procedures.
-- Enable functions through explicit release settings, server-side entitlements and staff permissions. Preserve the protected staff host, Access, IP restrictions, fresh MFA and the Global Admin and exam-scoped Manager roles. Hiding navigation is insufficient.
+- Enable functions through explicit release settings, server-side entitlements and staff permissions. Preserve the protected staff host, Access, applicable network restrictions, fresh MFA and the Global Admin and exam-scoped Manager roles. Hiding navigation is insufficient.
 - Protect saved answers, attempts, scores, active subscriptions and historical revisions. Rehearse migrations and recovery with isolated data. Keep private routes non-indexable and sensitive content out of public assets, logs and Git.
 - Keep editorial approval, publication, deployment, public registration and live charging separate. This document authorises none of those actions. An automated test result alone cannot establish launch readiness.
 
@@ -58,3 +58,5 @@ A replacement of the pilot foundation, a permanent parallel product or a change 
 ### Amendment history
 
 - **1.0 · 26 December 2026** — Established the existing pilot as the production foundation and adopted reuse-first delivery across all three experiences.
+
+- **1.1 · 28 December 2026** - Owner approved dedicated identity-based staff access on learner-auth-staging because dynamic addresses can lock out authorised administrators. Keep the existing IP check until a separate named-email Access policy covers admin pages, data and APIs. Require its signed application token, staff credentials, fresh TOTP and role checks. Shared learner Access alone is insufficient. Verify allowed and denied journeys before retiring the IP setting. Restore IP mode if verification fails. Other environments and learner access remain unchanged.

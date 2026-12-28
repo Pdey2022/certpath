@@ -106,6 +106,11 @@ describe("Access-protected staff staging", () => {
           STAGING_TESTER_IPS: "192.0.2.5" })?.status).toBe(403);
         const missing = new Request(req.url, { headers: { "X-Forwarded-For": "192.0.2.5" } });
         expect(gate(missing, allowed)?.status).toBe(403);
+        const dedicated = { ...allowed, STAGING_STAFF_ACCESS_AUD: "a".repeat(64) };
+        expect(gate(req, dedicated)?.status).toBe(403);
+        const verified = { ...dedicated, verifiedStaffAccess: true };
+        expect(gate(missing, verified)).toBeNull();
+        expect(gate(req, { ...verified, verifiedPilotAccess: false })?.status).toBe(403);
         for (const verifiedPilotAccess of [false, undefined]) {
           expect(gate(req, { ...env, verifiedPilotAccess,
             STAGING_TESTER_IPS: "192.0.2.5", ADMIN_TESTER_IPS: "192.0.2.5",
