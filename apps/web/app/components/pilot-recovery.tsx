@@ -62,10 +62,10 @@ export function PilotRecovery({ bind }: { bind: boolean }) {
       e.preventDefault(); void submit(new FormData(e.currentTarget));
     }}>
       {id ? <>
-        <p>If eligible, check your approved mailbox. Codes expire after 10 minutes. Wait at least one minute before requesting another.</p>
+        <p>If eligible, check your approved mailbox. {bind ? "Verify in this session within five minutes of signing in." : "Codes expire after 10 minutes."} Wait at least one minute before requesting another.</p>
         <label>Verification code <input name="code" required autoComplete="one-time-code" pattern="[a-fA-F0-9]{8}" maxLength={8} /></label>
       </> : bind ? <>
-        <p>Sign in again if more than five minutes have passed since you signed in.</p>
+        <p>Sign in again if five minutes or more have passed since you signed in.</p>
         <label><input type="checkbox" required name="consent" /> I agree to use my approved private mailbox for account recovery.</label>
       </> : <p>Use your verified recovery mailbox. Confirming the code replaces your password and signs you out on all devices.</p>}
       {error && <p role="alert">{error}</p>}

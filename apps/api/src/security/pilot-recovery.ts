@@ -53,7 +53,7 @@ export function pilotRecovery(db: SecurityDatabase, config: Scope, now = Date.no
         AND ${purpose === "bind" ? `NOT EXISTS (SELECT 1 FROM pilot_recovery_bindings WHERE user_id=u.id OR destination_ref=? OR identity_mac=?)
           AND EXISTS (SELECT 1 FROM app_sessions s WHERE s.user_id=u.id
             AND s.token_digest=? AND s.revoked_at IS NULL AND s.expires_at>?
-            AND s.created_at BETWEEN ? AND ? AND s.mfa_method IS NULL)`
+            AND s.created_at > ? AND s.created_at <= ? AND s.mfa_method IS NULL)`
         : `EXISTS (SELECT 1 FROM pilot_recovery_bindings b WHERE b.user_id=u.id
           AND b.identity_mac=? AND b.destination_ref=? AND b.version=1 AND b.revoked_at IS NULL)`})`;
   }
@@ -74,13 +74,15 @@ export function pilotRecovery(db: SecurityDatabase, config: Scope, now = Date.no
     const digest = await mac(purpose, id, ctx.identity, config.destination, code);
     const result = await db.prepare(`INSERT INTO pilot_recovery_challenges
       (id,user_id,purpose,identity_mac,destination_ref,version,session_digest,code_mac,ip_mac,issued,expires)
-      SELECT ?,?,?,?,?,1,?,?,?,?,? WHERE ${eligible(purpose)}
+      SELECT ?,?,?,?,?,1,?,?,?,?,CASE WHEN ? = 'bind'
+        THEN (SELECT created_at + 300000 FROM app_sessions WHERE token_digest=?) ELSE ? END
+      WHERE ${eligible(purpose)}
         AND NOT EXISTS (SELECT 1 FROM pilot_recovery_challenges WHERE user_id=? AND issued>?)
         AND (SELECT count(*) FROM pilot_recovery_challenges WHERE issued>? AND user_id=?)<5
         AND (SELECT count(*) FROM pilot_recovery_challenges WHERE issued>? AND ip_mac=?)<10
         AND (SELECT count(*) FROM pilot_recovery_challenges WHERE issued>?)<20`)
       .bind(id, config.user, purpose, ctx.identity, config.destination, ctx.session, digest, ip,
-        time, time + 600_000, ...params(purpose, ctx.identity, ctx.session, time),
+        time, purpose, ctx.session, time + 600_000, ...params(purpose, ctx.identity, ctx.session, time),
         config.user, time - 60_000, time - 3600_000, config.user, time - 3600_000, ip,
         time - 3600_000).run();
     if (result.meta.changes === 1) {
@@ -137,4 +139,12 @@ export function pilotRecovery(db: SecurityDatabase, config: Scope, now = Date.no
   }
 
   return { start, confirm };
+}
+
+// Keep the full rolling abuse window even after a code expires.
+export async function pruneRecoveryChallenges(db: SecurityDatabase, now: number) {
+  return db.prepare(`DELETE FROM pilot_recovery_challenges WHERE id IN (
+    SELECT id FROM pilot_recovery_challenges
+    WHERE expires <= ? AND issued <= ? ORDER BY issued LIMIT 100
+  )`).bind(now, now - 3_600_000).run();
 }

@@ -4,7 +4,7 @@ import { env } from "cloudflare:workers";
 import { expect, it } from "vitest";
 import { createApi, activeStudentPage } from "../src/index.ts";
 import { stagingLearnerAuthOrigin } from "../src/local-learner-auth.ts";
-import { pilotRecovery } from "../src/security/pilot-recovery.ts";
+import { pilotRecovery, pruneRecoveryChallenges } from "../src/security/pilot-recovery.ts";
 import { grantTestRole } from "./factories.ts";
 
 async function fixture() {
@@ -60,7 +60,7 @@ async function fixture() {
     expect(await service.confirm(proof, "bind", receipt.id, sent[0]!)).toEqual({ bound: true });
     time += 61_000;
   }
-  return { app, bindings, headers, csrf, service, config, proof, sent, login, cookie, bind, advance: (ms: number) => { time += ms; } };
+  return { now: () => time, app, bindings, headers, csrf, service, config, proof, sent, login, cookie, bind, advance: (ms: number) => { time += ms; } };
 }
 
 it("binds only the fresh session and rotates once while retaining the generated sign-in handle", async () => {
@@ -189,12 +189,12 @@ it("restricts the mail envelope and reports only redacted outcomes", async () =>
     await a.deliver(a.destination, "1234abcd", purpose);
   }
   expect(messages).toHaveLength(2);
-  for (const message of messages) {
+  for (const [index, message] of messages.entries()) {
     expect(Object.keys(message).sort()).toEqual(["from", "subject", "text", "to"]);
     expect(message.to).toBe("a@example.test");
     expect(message.from).toBe("recovery@certpath.uk");
     expect(message.text).toContain("1234abcd");
-    expect(message.text).toContain("10 minutes");
+    expect(message.text).toContain(index === 0 ? "five minutes of signing in" : "10 minutes");
     expect(message.subject).not.toContain("1234abcd");
   }
   expect(messages[0]!.subject).not.toBe(messages[1]!.subject);
@@ -223,4 +223,22 @@ it("does not retry provider errors, empty receipts or timeouts", async () => {
   } finally { vi.useRealTimers(); }
   expect(calls).toBe(3);
   expect(outcomes).toEqual(["failed", "failed", "timeout"].map(outcome => ({ purpose: "rotate", outcome })));
+});
+
+it("expires binding at five minutes from login and keeps the rolling abuse window", async () => {
+  const { service, proof, advance, now, sent } = await fixture();
+  const loginTime = now();
+  advance(240_000);
+  const { id } = await service.start(proof, "bind");
+  const read = async () => (await env.DB.prepare("SELECT expires FROM pilot_recovery_challenges WHERE id=?")
+    .bind(id).first<{ expires: number }>())?.expires ?? null;
+  expect(await read()).toBe(loginTime + 300_000);
+  advance(60_000);
+  expect(await service.confirm(proof, "bind", id, sent[0]!)).toBeNull();
+  await service.start(proof, "bind");
+  expect(sent).toHaveLength(1);
+  await pruneRecoveryChallenges(env.DB, now() + 3_539_999);
+  expect(await read()).not.toBeNull();
+  await pruneRecoveryChallenges(env.DB, now() + 3_540_000);
+  expect(await read()).toBeNull();
 });
