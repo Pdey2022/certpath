@@ -98,7 +98,7 @@ it("denies changed destinations, exhausted codes, expired codes and failed deliv
   await bind();
   const first = await service.start(proof, "rotate");
   const original = config.destination;
-  config.destination = "wrong";
+  config.destination = crypto.randomUUID();
   expect(await service.confirm(proof, "rotate", first.id, sent[1]!)).toBeNull();
   config.destination = original;
   for (let i = 0; i < 5; i++) {
