@@ -13,7 +13,7 @@ type Scope = {
   subject: string;
   destination: string;
   key: CryptoKey;
-  simulate: (reference: string, code: string) => Promise<void>;
+  deliver: (reference: string, code: string, purpose: Purpose) => Promise<void>;
 };
 type Proof = {
   access: { issuer: string; subject: string } | null;
@@ -85,7 +85,7 @@ export function pilotRecovery(db: SecurityDatabase, config: Scope, now = Date.no
         time - 3600_000).run();
     if (result.meta.changes === 1) {
       try {
-        await config.simulate(config.destination, code);
+        await config.deliver(config.destination, code, purpose);
       } catch { return receipt; }
       await db.prepare("UPDATE pilot_recovery_challenges SET delivered=1 WHERE id=?")
         .bind(id).run();
