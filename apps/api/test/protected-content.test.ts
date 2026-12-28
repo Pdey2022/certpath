@@ -1653,12 +1653,13 @@ describe("protected content HTTP boundary", () => {
       PUBLIC_SITE_ORIGIN: stagingOrigin,
       STAGING_LEARNER_AUTH_ENABLED: "true",
       STAGING_ADMIN_ACCESS: "true",
+      ADMIN_TESTER_IPS: "192.0.2.5",
       verifiedPilotAccess: true,
     };
     async function stagingClient(actor: Actor) {
       const Cookie = `__Host-certpath_session=${actor.rawToken}`;
       const read = (path: string) => api.fetch(
-        new Request(stagingOrigin + path, { headers: { Cookie } }), stagingBindings,
+        new Request(stagingOrigin + path, { headers: { Cookie, "CF-Connecting-IP": "192.0.2.5" } }), stagingBindings,
       );
       const csrf = await read(apiRoot + "/csrf");
       expect(csrf.status).toBe(200);
@@ -1667,7 +1668,7 @@ describe("protected content HTTP boundary", () => {
         new Request(stagingOrigin + path, {
           method: "POST",
           headers: {
-            Cookie, Origin: stagingOrigin, "X-CSRF-Token": csrfToken,
+            Cookie, "CF-Connecting-IP": "192.0.2.5", Origin: stagingOrigin, "X-CSRF-Token": csrfToken,
             "Content-Type": "application/json",
           },
           body: JSON.stringify(body),
