@@ -42,6 +42,8 @@ export function studentMobility(env: StagingGateBindings): boolean {
 // tooling and unrecognised paths retain their independent restrictions.
 function studentRoute(url: URL, method: string | undefined): boolean {
   if (url.origin !== sandboxOrigin) return false;
+  if (method === "GET" && url.pathname === "/api/auth/staging/recovery/status") return true;
+  if (method === "POST" && /^\/api\/auth\/staging\/recovery\/(start-binding|confirm-binding|request|confirm)$/.test(url.pathname)) return true;
   const p = url.pathname;
   if (method === "GET" || method === "HEAD") {
     // Match the learner navigation and React Router data requests. Keep

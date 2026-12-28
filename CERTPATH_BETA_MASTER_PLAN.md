@@ -4,6 +4,10 @@
 
 27 December 2026 · CISSP only · **Hold public intake.** The next useful milestone is one complete, private learner journey. Entry to a free pilot and commercial launch are separate decisions. No readiness percentage is inferred from tests.
 
+## 15C.3D · Private recovery interface
+
+#319, stacked on #322. Reuse learner dashboard and sign-in, signed Access claims, staging CSRF and the 0033 service. Only synthetic tests inject the delivery configuration. The default API returns unavailable and the UI remains hidden. No provider, provisioning, migration or public access change. Revert this slice as a unit to disconnect the interface. Before any activation review recipient isolation, private browser behaviour, rollback and retention. See the candidate PR for CI evidence.
+
 ## 15C.3C · Simulated pilot recovery
 
 #319. Reuse the generated credential verifier and existing sessions. Migration 0033 adds binding and challenge records. Only the isolated Worker tests construct the service. No registered HTTP route or live email. Tests supply synthetic verified identity and CSRF evidence. A live adapter must verify subject and issuer, enforce same-origin CSRF and explicit consent, and restrict the mailbox before activation. Never accept client-supplied proof. Review retention and cleanup before deployment. Keep the previous Worker available and leave additive tables intact on rollback. Check the candidate PR for CI evidence. No live migration approved.

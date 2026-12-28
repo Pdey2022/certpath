@@ -59,7 +59,7 @@ async function fixture() {
     expect(await service.confirm(proof, "bind", receipt.id, sent[0]!)).toEqual({ bound: true });
     time += 61_000;
   }
-  return { service, config, proof, sent, login, cookie, bind, advance: (ms: number) => { time += ms; } };
+  return { app, bindings, headers, csrf, service, config, proof, sent, login, cookie, bind, advance: (ms: number) => { time += ms; } };
 }
 
 it("binds only the fresh session and rotates once while retaining the generated sign-in handle", async () => {
@@ -122,4 +122,48 @@ it("rechecks staff eligibility before rotating", async () => {
   const receipt = await service.start(proof, "rotate");
   await grantTestRole(env.DB, config.user, "manager");
   expect(await service.confirm(proof, "rotate", receipt.id, sent[1]!)).toBeNull();
+}, 30_000);
+
+it("requires signed identity, explicit consent and CSRF before private HTTP recovery", async () => {
+  const { app, bindings, headers, csrf, config, proof, sent, login, cookie, advance } = await fixture();
+  let time = Date.now();
+  const enabled = createApi(fetch, () => time, undefined, undefined, undefined, config);
+  const runtime = { ...bindings, recoveryIdentity: proof.access };
+  const call = (action: string, data?: unknown, client = enabled) => client.fetch(
+    new Request(stagingLearnerAuthOrigin + "/api/auth/staging/recovery/" + action, {
+      headers, method: data ? "POST" : "GET", body: JSON.stringify(data),
+    }), runtime);
+  expect((await call("status", undefined, app)).status).toBe(404);
+  runtime.recoveryIdentity = { ...proof.access, subject: crypto.randomUUID() };
+  expect((await call("status")).status).toBe(404);
+  runtime.recoveryIdentity = proof.access;
+  expect((await call("status")).status).toBe(200);
+  await csrf();
+  const csrfCookie = headers.get("Cookie")!;
+  headers.set("Cookie", csrfCookie + "; " + cookie);
+  expect((await call("start-binding", {})).status).toBe(400);
+  const token = headers.get("X-CSRF-Token")!;
+  headers.set("X-CSRF-Token", "invalid");
+  expect((await call("start-binding", { consent: true })).status).toBe(403);
+  headers.set("X-CSRF-Token", token);
+  expect(sent).toHaveLength(0);
+  const start = await call("start-binding", { consent: true });
+  expect(start.status).toBe(202);
+  const binding = await start.json() as { id: string };
+  expect((await call("confirm-binding", { id: binding.id, code: sent[0] })).status).toBe(200);
+  advance(61_000);
+  time += 61_000;
+  await csrf();
+  expect((await call("request", { destination: "other" })).status).toBe(400);
+  const request = await call("request", {});
+  expect(request.status).toBe(202);
+  const { id } = await request.json() as { id: string };
+  const result = await call("confirm", { id, code: sent[1] });
+  expect(result.status).toBe(200);
+  expect(result.headers.get("cache-control")).toContain("no-store");
+  const { password } = await result.json() as { password: string };
+  expect(password).toHaveLength(43);
+  expect((await call("confirm", { id, code: sent[1] })).status).toBe(400);
+  expect(await activeStudentPage(env.DB, cookie)).toBe(false);
+  expect((await login(password)).status).toBe(200);
 }, 30_000);

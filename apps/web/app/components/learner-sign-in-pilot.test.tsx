@@ -95,3 +95,50 @@ test("the pilot shows a neutral message when Google rejects the account", async 
   const alert = await screen.findByRole("alert");
   assert.match(alert.textContent ?? "", /not invited to the CertPath pilot/);
 });
+
+test("private recovery requires consent and keeps the replacement password out of URLs", async () => {
+  const { PilotRecovery } = await import("./pilot-recovery");
+  const { fireEvent } = await import("@testing-library/react");
+  const originalForm = globalThis.FormData;
+  const base = "https://learner-auth-staging.certpath.workers.dev";
+  browser.happyDOM.setURL(base + "/sign-in");
+  Object.defineProperty(globalThis, "FormData", { configurable: true, writable: true, value: browser.FormData });
+  const requests: string[] = [];
+  const password = "synthetic-credential";
+  try {
+    globalThis.fetch = async (input, init) => {
+      const path = String(input);
+      requests.push(path);
+      const json = (data: unknown) => Response.json(data);
+      if (path.endsWith("/status")) return json({ available: true });
+      if (path.endsWith("/csrf")) return json({ csrfToken: "synthetic" });
+      const body = JSON.parse(String(init?.body));
+      assert.equal(new Headers(init?.headers).get("X-CSRF-Token"), "synthetic");
+      if (path.endsWith("/start-binding") || path.endsWith("/request")) {
+        assert.deepEqual(body, path.endsWith("/request") ? {} : { consent: true });
+        return json({ id: "challenge" });
+      }
+      assert.deepEqual(body, { id: "challenge", code: "abc12345" });
+      return json(path.endsWith("/confirm-binding") ? { bound: true } : { password });
+    };
+    for (const bind of [true, false]) {
+      render(createElement(PilotRecovery, { bind }));
+      const send = await screen.findByText("Send verification code");
+      if (bind) {
+        const consent = screen.getByLabelText(/I agree to use/) as HTMLInputElement;
+        assert.equal(consent.required, true);
+        fireEvent.click(consent);
+      }
+      fireEvent.submit(send.closest("form")!);
+      const input = await screen.findByLabelText("Verification code");
+      fireEvent.change(input, { target: { value: "ABC12345" } });
+      fireEvent.submit(input.closest("form")!);
+      await screen.findByText(bind ? "Recovery email verified." : password);
+      cleanup();
+    }
+    assert.equal(requests.some(path => path.includes(password) || path.includes("abc12345")), false);
+  } finally {
+    browser.happyDOM.setURL(pilotOrigin + "/sign-in");
+    globalThis.FormData = originalForm;
+  }
+});

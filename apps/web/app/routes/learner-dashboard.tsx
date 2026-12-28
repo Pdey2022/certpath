@@ -1,3 +1,4 @@
+import { PilotRecovery } from "../components/pilot-recovery";
 import StudyDevices from "../components/study-devices";
 import { shopSchema, trialResponse } from "@certpath/contracts";
 import { useRef, useState, useEffect } from "react";
@@ -44,6 +45,7 @@ export default function LearnerDashboardRoute({
     >
       <LearnerDashboard coupons={loaderData.coupons} shop={"staging" in loaderData && loaderData.staging === true} />
       {loaderData.coupons && <div id="pilot-coupon" tabIndex={-1}><PilotCoupon /></div>}
+      <PilotRecovery bind />
       <StudyDevices />
       {"staging" in loaderData && loaderData.staging === true ? (
         <div id="pilot-shop" tabIndex={-1}><Shop /></div>

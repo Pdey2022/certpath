@@ -1,3 +1,6 @@
+import { pilotRecovery } from "./security/pilot-recovery.ts";
+import { readJsonBody, validRequestOrigin } from "./security/local-learner-request.ts";
+import { opaqueCookieToken, createCsrfToken, constantTimeEqual } from "./security/http-session.ts";
 import { Hono } from "hono";
 import { healthResponseSchema } from "@certpath/contracts";
 import { protectedContentApi } from "./protected-content.ts";
@@ -30,6 +33,8 @@ import {
 import type { PaymentProvider } from "./commerce/provider.ts";
 
 type ApiBindings = {
+  verifiedPilotAccess?: boolean;
+  recoveryIdentity?: { issuer: string; subject: string } | null;
   PILOT_CAMPAIGN_ADMIN?: string;
   PILOT_COUPONS_ENABLED?: string;
   PILOT_REGISTRATION_LIMIT?: string;
@@ -88,6 +93,7 @@ export function createApi(
   stagingVerifier?: StagingPasswordVerifier,
   staffVerifier?: StaffPasswordVerifier,
   paymentProvider?: PaymentProvider,
+  recovery?: Parameters<typeof pilotRecovery>[1],
 ) {
   const application = new Hono<{ Bindings: ApiBindings }>().basePath("/api");
   const localTestMail = new LocalTestMailAdapter();
@@ -111,6 +117,56 @@ export function createApi(
       if (rejected) return rejected;
     }
     await next();
+  });
+
+  // The default Worker supplies no delivery adapter. Only a server-created
+  // configuration can opt in, independently of ordinary staging sign-in.
+  application.all("/auth/staging/recovery/:action", async c => {
+    c.header("Cache-Control", "private, no-store");
+    c.header("Referrer-Policy", "no-referrer");
+    c.header("X-Robots-Tag", "noindex, nofollow");
+    const env = c.env;
+    const access = env.recoveryIdentity;
+    const req = c.req.raw;
+    const origin = stagingLearnerAuthOrigin;
+    const action = c.req.param("action");
+    const secret = env.CSRF_HMAC_SECRET;
+    if (!recovery?.enabled || !access || env.verifiedPilotAccess !== true ||
+        !access.subject || access.subject !== recovery.subject || access.issuer !== recovery.issuer ||
+        env.STAGING_GENERATED_ACCOUNTS !== "true" || env.STAGING_LEARNER_AUTH_ENABLED !== "true" ||
+        env.STAGING_STUDENT_MOBILITY !== "true" || env.PUBLIC_SITE_ORIGIN !== origin ||
+        new URL(req.url).origin !== origin || !secret || secret.length < 32) return c.body(null, 404);
+    if (req.method === "GET" && action === "status") return c.json({ available: true });
+    if (req.method !== "POST" || !["start-binding","confirm-binding","request","confirm"].includes(action))
+      return c.body(null, 404);
+    const cookies = req.headers.get("cookie");
+    const ip = req.headers.get("cf-connecting-ip");
+    const nonce = opaqueCookieToken(cookies, "__Host-certpath_signin_csrf");
+    const token = req.headers.get("X-CSRF-Token");
+    if (!ip || !validRequestOrigin(req, origin, true) || !nonce || !token || token.length > 64 ||
+        !constantTimeEqual(token, await createCsrfToken(origin, await sessionDigest(nonce),
+          new TextEncoder().encode(secret)))) return c.body(null, 403);
+    const body = await readJsonBody(req);
+    if (!body.ok || !body.value || typeof body.value !== "object" || Array.isArray(body.value))
+      return c.body(null, 400);
+    const input = body.value as Record<string, unknown>;
+    const binding = action.endsWith("-binding");
+    const session = sessionCookieName(cookies) === STAGING_SESSION_COOKIE
+      ? sessionCookieToken(cookies) ?? undefined : undefined;
+    if (binding && !session) return c.body(null, 403);
+    const proof = { access, ip, session, csrfVerified: true };
+    const service = pilotRecovery(env.DB, recovery, now);
+    const purpose = binding ? "bind" : "rotate";
+    if (action === "start-binding" || action === "request") {
+      if (binding ? input.consent !== true || Object.keys(input).length !== 1 : Object.keys(input).length !== 0)
+        return c.body(null, 400);
+      const receipt = await service.start(proof, purpose);
+      return c.json({ id: receipt.id }, 202);
+    }
+    if (Object.keys(input).length !== 2 || typeof input.id !== "string" ||
+        input.id.length !== 36 || typeof input.code !== "string") return c.body(null, 400);
+    const result = await service.confirm(proof, purpose, input.id, input.code);
+    return result ? c.json(result) : c.body(null, 400);
   });
 
   application.get("/health", (context) => {

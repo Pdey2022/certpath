@@ -60,9 +60,11 @@ test("offers Google sign-in on the staging origin and keeps the synthetic learne
   });
   assert.equal(google.getAttribute("href"), "/api/auth/google/start");
   assert.ok(screen.getByLabelText("Email address"));
+  assert.equal(screen.queryByText("Recover my pilot password"), null);
   assert.deepEqual(paths.slice().sort(), [
     "/api/auth/google/preflight",
     "/api/auth/staging/preflight",
+    "/api/auth/staging/recovery/status",
   ]);
   assert.equal(
     screen.queryByRole("link", { name: "Open the synthetic local test inbox" }),

@@ -1,3 +1,4 @@
+import { PilotRecovery } from "../components/pilot-recovery";
 import { useEffect, useState, type FormEvent } from "react";
 import type { Route } from "./+types/learner-sign-in";
 import { Link, useNavigate, useSearchParams } from "react-router";
@@ -154,7 +155,7 @@ function LearnerSignInContent() {
       setPassword(account.password);
       setIssued(true);
       setVisible(false);
-      setMessage("Account created. Save the email and password in your password manager before signing in. Pilot accounts have no email recovery.");
+      setMessage("Account created. Save the email and password in your password manager before signing in. Keep these credentials safe. Your generated address cannot receive email.");
     } catch {
       setError("Could not create a pilot account. Please try again later.");
     } finally {
@@ -327,6 +328,7 @@ function LearnerSignInContent() {
                 )}
               </div>
             </form>
+            {pilot && <PilotRecovery bind={false} />}
             {pilot && (
               <details>
                 <summary>Having trouble signing back in?</summary>
