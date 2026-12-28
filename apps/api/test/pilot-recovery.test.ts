@@ -134,7 +134,7 @@ it("requires signed identity, explicit consent and CSRF before private HTTP reco
       headers, method: data ? "POST" : "GET", body: JSON.stringify(data),
     }), runtime);
   expect((await call("status", undefined, app)).status).toBe(404);
-  runtime.recoveryIdentity = { ...proof.access, subject: "different" };
+  runtime.recoveryIdentity = { ...proof.access, subject: crypto.randomUUID() };
   expect((await call("status")).status).toBe(404);
   runtime.recoveryIdentity = proof.access;
   expect((await call("status")).status).toBe(200);
