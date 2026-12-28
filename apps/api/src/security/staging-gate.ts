@@ -1,4 +1,4 @@
-import { usesStagingAdminAccess } from "./admin-gate.ts";
+import { stagingAdminGate, stagingAdminSurface } from "./admin-gate.ts";
 
 export const sandboxOrigin = "https://learner-auth-staging.certpath.workers.dev";
 
@@ -6,6 +6,7 @@ export interface StagingGateBindings {
   PUBLIC_SITE_ORIGIN?: string;
   STAGING_STUDENT_MOBILITY?: string;
   STAGING_ADMIN_ACCESS?: string;
+  ADMIN_TESTER_IPS?: string;
   // Request-local marker supplied by the staging Worker, never an HTTP header.
   verifiedPilotAccess?: boolean;
   STAGING_GENERATED_ACCOUNTS?: string;
@@ -70,12 +71,9 @@ export function stagingTesterGate(
   request: { headers: Headers; method?: string; url?: string },
   bindings: StagingGateBindings,
 ): Response | null {
-  if (request.url && usesStagingAdminAccess(new URL(request.url), bindings)) {
-    if (bindings.verifiedPilotAccess === true) return null;
-    return new Response("Staff Access verification failed (CP-403-STAFF).", {
-      status: 403,
-      headers: { "Cache-Control": "no-store", "X-Robots-Tag": "noindex, nofollow" },
-    });
+  if (request.url) {
+    const url = new URL(request.url);
+    if (stagingAdminSurface(url)) return stagingAdminGate(url, request.headers, bindings);
   }
   if (studentMobility(bindings) && request.url &&
     studentRoute(new URL(request.url), request.method)) {
