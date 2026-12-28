@@ -2,6 +2,10 @@
 
 **Start every session with the [CertPath Constitution](../CONSTITUTION.md).** The pilot evolves into the production application. Carry forward beta improvements into shared modules. [14B](https://github.com/Pdey2022/certpath/pull/307) is in review. Check CI and the [recovery boundaries](../CERTPATH_BETA_MASTER_PLAN.md#14b--returning-learner-continuity) first. Password reset tests use synthetic local mail. Generated staging accounts have no recovery inbox. Verify private sign-in and saved progress before release. No deployment or public intake change. The numbered milestones below are historical where they conflict with the [current roadmap](../CERTPATH_BETA_MASTER_PLAN.md). No release or data change is implied.
 
+## 15C.3D · Private recovery interface
+
+#319, stacked on #322. Reuse learner dashboard and sign-in, signed Access claims, staging CSRF and the 0033 service. Only synthetic tests inject the delivery configuration. The default API returns unavailable and the UI remains hidden. No provider, provisioning, migration or public access change. Revert this slice as a unit to disconnect the interface. Before any activation review recipient isolation, private browser behaviour, rollback and retention. See the candidate PR for CI evidence.
+
 ## 15C.3C · Simulated pilot recovery
 
 #319. Reuse the generated credential verifier and existing sessions. Migration 0033 adds binding and challenge records. Only the isolated Worker tests construct the service. No registered HTTP route or live email. Tests supply synthetic verified identity and CSRF evidence. A live adapter must verify subject and issuer, enforce same-origin CSRF and explicit consent, and restrict the mailbox before activation. Never accept client-supplied proof. Review retention and cleanup before deployment. Keep the previous Worker available and leave additive tables intact on rollback. Check the candidate PR for CI evidence. No live migration approved.
