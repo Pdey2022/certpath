@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { generateKeyPair, SignJWT } from "jose";
-import { verifyPilotAccess } from "../workers/pilot-access";
+import { verifyPilotAccess, verifiedRecoveryIdentity } from "../workers/pilot-access";
 
 test("only the staging Access application can authenticate a pilot request", async () => {
   const aud = "e5e3f522222d765034187a003181d75a152d23b68a2f96e6671720fed4970f32";
@@ -17,6 +17,9 @@ test("only the staging Access application can authenticate a pilot request", asy
   const resolve = async () => publicKey;
   assert.equal(await verifyPilotAccess(req(), aud), true);
   const valid = await sign();
+  assert.deepEqual(await verifiedRecoveryIdentity(req(valid), resolve), { issuer: iss, subject: "test" });
+  assert.equal(await verifiedRecoveryIdentity(req(), resolve), null);
+  assert.equal(await verifiedRecoveryIdentity(req(await sign({ sub: "" })), resolve), null);
   assert.equal(await verifyPilotAccess(req(valid), undefined, resolve), true);
   assert.equal(await verifyPilotAccess(req(valid), "other", resolve), false);
   const wrong = await generateKeyPair("RS256");
