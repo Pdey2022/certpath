@@ -189,12 +189,12 @@ it("restricts the mail envelope and reports only redacted outcomes", async () =>
     await a.deliver(a.destination, "1234abcd", purpose);
   }
   expect(messages).toHaveLength(2);
-  for (const message of messages) {
+  for (const [index, message] of messages.entries()) {
     expect(Object.keys(message).sort()).toEqual(["from", "subject", "text", "to"]);
     expect(message.to).toBe("a@example.test");
     expect(message.from).toBe("recovery@certpath.uk");
     expect(message.text).toContain("1234abcd");
-    expect(message.text).toContain(purpose === "bind" ? "five minutes of signing in" : "10 minutes");
+    expect(message.text).toContain(index === 0 ? "five minutes of signing in" : "10 minutes");
     expect(message.subject).not.toContain("1234abcd");
   }
   expect(messages[0]!.subject).not.toBe(messages[1]!.subject);
@@ -230,8 +230,8 @@ it("expires binding at five minutes from login and keeps the rolling abuse windo
   const loginTime = now();
   advance(240_000);
   const { id } = await service.start(proof, "bind");
-  const read = () => env.DB.prepare("SELECT expires FROM pilot_recovery_challenges WHERE id=?")
-    .bind(id).first<number>("expires");
+  const read = async () => (await env.DB.prepare("SELECT expires FROM pilot_recovery_challenges WHERE id=?")
+    .bind(id).first<{ expires: number }>())?.expires ?? null;
   expect(await read()).toBe(loginTime + 300_000);
   advance(60_000);
   expect(await service.confirm(proof, "bind", id, sent[0]!)).toBeNull();
