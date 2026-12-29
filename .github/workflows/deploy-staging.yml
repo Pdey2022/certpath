@@ -3,7 +3,7 @@ on:
   workflow_dispatch:
     inputs:
       revision:
-        description: Reviewed full commit SHA from PR 336
+        description: Reviewed full commit SHA from PR 338
         required: true
         type: string
       mode:
@@ -12,10 +12,6 @@ on:
         type: choice
         default: dry-run
         options: [dry-run, deploy]
-      initialize_email_key:
-        description: First private email deployment only. Never replace an existing identity key.
-        type: boolean
-        default: false
       confirm:
         description: For deployment only, enter learner-auth-staging
         required: false
@@ -34,7 +30,7 @@ jobs:
       cancel-in-progress: false
     env:
       # Update only through review. Never run arbitrary branch code with deployment secrets.
-      REVIEWED_SHA: 25f12b4c28cdc682a730e5511b2cb1bd0d8d22f3
+      REVIEWED_SHA: 97815a1c9e2be029e403aecc1e9af509cf27c507
       EXPECTED_ACCOUNT_ID: ef67137c4d1556f7f51f1cb3f1f420f3
       WRANGLER_SEND_METRICS: 'false'
     steps:
@@ -105,7 +101,6 @@ jobs:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           DESTINATION: ${{ secrets.CERTPATH_STAGING_MAIL_DESTINATION }}
-          INITIALIZE: ${{ inputs.initialize_email_key }}
         run: |
           set -euo pipefail
           cd apps/web
@@ -134,12 +129,7 @@ jobs:
           for key in PILOT_EMAIL_RECIPIENT PILOT_EMAIL_SUBJECT PILOT_TURNSTILE_SECRET PILOT_TURNSTILE_SITE ADMIN_TESTER_IPS; do
             grep -Fxq "$key" <<< "$names"
           done
-          if ! grep -Fxq PILOT_EMAIL_KEY <<< "$names"; then
-            test "$INITIALIZE" = true
-            node -e 'process.stdout.write(require("node:crypto").randomBytes(48).toString("hex"))' | node "$cli" secret put PILOT_EMAIL_KEY -c wrangler.staging.jsonc
-            names="$(list)"
-            grep -Fxq PILOT_EMAIL_KEY <<< "$names"
-          fi
+          grep -Fxq PILOT_EMAIL_KEY <<< "$names"
       - name: Publish only learner-auth-staging
         if: success() && inputs.mode == 'deploy'
         env:
