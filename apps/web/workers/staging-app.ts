@@ -127,7 +127,9 @@ export default {
         site: env.PILOT_TURNSTILE_SITE, mail: env.PILOT_MAIL,
         check: async (token:string, ip:string) => {
           const response = await fetch("https://challenges.cloudflare.com/turnstile/v0/siteverify", {
-            method:"POST", redirect:"error", signal:AbortSignal.timeout(8000),
+            // The staging compatibility date rejects redirect "error" before sending.
+            // Never forward proof or secret to a redirect target. Reject 3xx below.
+            method:"POST", redirect:"manual", signal:AbortSignal.timeout(8000),
             headers:{"Content-Type":"application/json"},
             body:JSON.stringify({secret:env.PILOT_TURNSTILE_SECRET!,response:token,remoteip:ip}),
           });
