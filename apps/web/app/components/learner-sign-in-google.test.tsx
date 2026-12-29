@@ -154,3 +154,56 @@ test("creates a pilot account with CSRF and keeps the generated password masked"
   fireEvent.click(screen.getByRole("button", { name: "Show password" }));
   assert.equal(field.type, "text");
 });
+
+
+test("private email verification requires a challenge and returns a masked credential", async () => {
+  const {fireEvent,waitFor}=await import("@testing-library/react");
+  const original=globalThis.FormData;
+  const email="private@example.org", password="x".repeat(43);
+  const actions:string[]=[];
+  Object.defineProperty(browser,"turnstile",{configurable:true,value:{
+    render:(_:unknown,opts:{callback:(token:string)=>void})=>{opts.callback("challenge");return "test";},
+    remove:()=>{},
+  }});
+  try {
+    globalThis.FormData=browser.FormData as unknown as typeof FormData;
+    globalThis.fetch=async(input,init)=>{
+      const path=new URL(String(input),browser.location.href).pathname;
+      if(path.endsWith("/csrf"))return Response.json({csrfToken:"nonce"});
+      if(!path.endsWith("/staging/email"))return preflightResponse();
+      if(!init?.body)return Response.json({site:"test"});
+      const body=JSON.parse(String(init.body));
+      assert.equal(body.email,email);
+      assert.equal(body.consent,true);
+      assert.equal(new Headers(init.headers).get("X-CSRF-Token"),"nonce");
+      actions.push(body.action);
+      if(body.action==="start"){
+        assert.equal(body.challenge,"challenge");
+        return Response.json({issued:123});
+      }
+      assert.equal(body.issued,123);
+      assert.equal(body.code,"sample");
+      return Response.json({email,password},{status:201});
+    };
+    const router=createMemoryRouter([{id:"signin",path:"/sign-in",element:createElement(LearnerSignInRoute)}],
+      {initialEntries:["/sign-in"],hydrationData:{loaderData:{signin:{emailMode:true}}}});
+    render(createElement(RouterProvider,{router}));
+    const field=await screen.findByLabelText("Invited email");
+    assert.equal(screen.queryByText("Create pilot account"),null);
+    fireEvent.change(field,{target:{value:email}});
+    fireEvent.click(screen.getByRole("checkbox"));
+    const send=screen.getByRole("button",{name:"Send verification code"}) as HTMLButtonElement;
+    await waitFor(()=>assert.equal(send.disabled,false));
+    fireEvent.click(send);
+    fireEvent.change(await screen.findByLabelText("Email code"),{target:{value:"sample"}});
+    fireEvent.click(screen.getByRole("button",{name:"Verify email"}));
+    await screen.findByText(/Email verified/);
+    const result=screen.getByLabelText("Password") as HTMLInputElement;
+    assert.equal(result.type,"password");
+    assert.equal(result.value,password);
+    assert.deepEqual(actions,["start","confirm"]);
+  } finally {
+    globalThis.FormData=original;
+    Reflect.deleteProperty(browser,"turnstile");
+  }
+});

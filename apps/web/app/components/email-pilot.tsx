@@ -1,0 +1,82 @@
+import { useEffect, useRef, useState } from "react";
+
+type Widget = { render:(el:HTMLElement, options:Record<string,unknown>)=>string;
+  remove:(id:string)=>void };
+
+export function EmailPilot({onReady}:{onReady:(address:string,password:string)=>void}) {
+  const [purpose,choose]=useState("register");
+  const [address,setAddress]=useState("");
+  const [busy,setBusy]=useState(false);
+  const [error,fail]=useState("");
+  const [proof,setProof]=useState<{issued:number;csrf:string} | null>(null);
+  const [challenge,verify]=useState("");
+  const [attempt,restart]=useState(0);
+  const holder=useRef<HTMLDivElement>(null);
+  const root="/api/auth/staging/email";
+  useEffect(()=>{
+    if(proof) return;
+    let active=true, id:string|undefined;
+    const widget=()=> (window as Window & {turnstile?:Widget}).turnstile;
+    const script=document.createElement("script");
+    const unavailable=()=>{if(active) fail("Verification is unavailable. Try again later.");};
+    const render=async()=>{
+      const res=await fetch(root,{cache:"no-store"});
+      if(!res.ok) throw Error();
+      const {site}=await res.json() as {site:string};
+      const mount=()=>{
+        if(!active || !holder.current) return;
+        id=widget()?.render(holder.current,{sitekey:site,action:"pilot_email",
+          callback:(token:string)=>{if(active) verify(token);},
+          "expired-callback":()=>verify(""),"error-callback":()=>{verify("");unavailable();}});
+      };
+      if(!active) return;
+      if(widget()) return mount();
+      script.src="https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit";
+      script.onload=mount;
+      script.onerror=unavailable;
+      document.head.appendChild(script);
+    };
+    void render().catch(unavailable);
+    return ()=>{active=false;if(id) widget()?.remove(id);script.remove();};
+  },[attempt,proof]);
+  function again(){setProof(null);verify("");restart(n=>n+1);}
+  return <form className="editor-form" onSubmit={async event=>{
+    event.preventDefault();
+    if(busy) return;
+    const code=new FormData(event.currentTarget).get("code");
+    setBusy(true);fail("");
+    try {
+      const csrf=proof?.csrf ?? (await (await fetch("/api/auth/staging/csrf",{cache:"no-store"})).json() as {csrfToken:string}).csrfToken;
+      const data=proof?{action:"confirm",issued:proof.issued,code:String(code).trim()}:{action:"start",challenge};
+      const res=await fetch(root,{method:"POST",cache:"no-store",headers:{"Content-Type":"application/json","X-CSRF-Token":csrf},
+        body:JSON.stringify({...data,email:address,purpose,consent:true})});
+      if(!res.ok) {
+        if(!proof) again();
+        fail(res.status===429?"Too many requests. Please try later.":"Unable to verify. Check your address and code or start again.");
+        return;
+      }
+      if(!proof) {
+        const result=await res.json() as {issued:number};
+        setProof({issued:result.issued,csrf});
+      } else {
+        const result=await res.json() as {email:string;password:string};
+        onReady(result.email,result.password);
+      }
+    } catch {if(!proof) again();fail("Could not confirm the request. Check your connection and try again.");}
+    finally {setBusy(false);}
+  }}>
+    <h2>Private learner access</h2>
+    <label>Action<select disabled={busy||!!proof} value={purpose} onChange={e=>choose(e.target.value)}>
+      <option value="register">Create an account</option><option value="reset">Reset password</option>
+    </select></label>
+    <label>Invited email<input required type="email" autoComplete="email" disabled={busy||!!proof}
+      value={address} onChange={e=>setAddress(e.target.value)} /></label>
+    {proof?<><p>If eligible, you’ll receive a code. Enter it here within ten minutes.</p>
+      <label>Email code<input name="code" autoComplete="one-time-code" required /></label>
+      <button type="button" disabled={busy} onClick={()=>{again();fail("");}}>Start again</button></>:
+      <><label><input type="checkbox" required /> {purpose==="register"?"Use my email for my private learner account and recovery.":"Replace my password and sign out all sessions."}</label>
+      <div ref={holder} /></>}
+    {error && <p role="alert">{error}</p>}
+    <button className="button-primary" disabled={busy||(!proof&&!challenge)}>{proof?"Verify email":"Send verification code"}</button>
+  </form>;
+}

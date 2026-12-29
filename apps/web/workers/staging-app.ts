@@ -1,6 +1,6 @@
 import { staffSession } from "./staff-session";
 import { expireStaleCheckouts } from "@certpath/api/commerce/expire";
-import { verifyStaffAccess, verifyPilotAccess, verifiedRecoveryIdentity } from "./pilot-access";
+import { verifiedPilotMailbox, verifyStaffAccess, verifyPilotAccess, verifiedRecoveryIdentity } from "./pilot-access";
 import { WorkerEntrypoint } from "cloudflare:workers";
 import { isAdminSurfacePath, pruneRecoveryChallenges, api, stagingTesterGate, activeStudentPage, studentMobility } from "@certpath/api";
 import app from "./app";
@@ -8,6 +8,13 @@ import { schedulePilotEventRetention } from "./pilot-events-retention-schedule";
 
 type StagingEnv = Env & {
   STAGING_STAFF_ACCESS_AUD?: string;
+  PILOT_EMAIL_MODE?: string;
+  PILOT_EMAIL_RECIPIENT?: string;
+  PILOT_EMAIL_SUBJECT?: string;
+  PILOT_EMAIL_KEY?: string;
+  PILOT_TURNSTILE_SITE?: string;
+  PILOT_TURNSTILE_SECRET?: string;
+  PILOT_MAIL?: {send(message:{from:string;to:string;subject:string;text:string}):Promise<{messageId:string}>};
   COMMERCE_ENABLED?: string;
   PAYMENT_PROVIDER?: string;
   STAGING_TESTER_IPS?: string;
@@ -110,7 +117,27 @@ export default {
       });
     }
     if (webhook) return api.fetch(request, scoped, ctx);
+    const emailMode = env.PILOT_EMAIL_MODE === "private";
+    const identity = emailMode && scoped.verifiedPilotAccess && pathname.startsWith("/api/auth/staging/")
+      ? await verifiedPilotMailbox(request) : null;
+    const emailPilot = identity && identity.subject === env.PILOT_EMAIL_SUBJECT &&
+      identity.email === env.PILOT_EMAIL_RECIPIENT && env.PILOT_EMAIL_KEY && env.PILOT_EMAIL_KEY.length >= 32 &&
+      env.PILOT_TURNSTILE_SITE && env.PILOT_TURNSTILE_SECRET && env.PILOT_MAIL ? {
+        email: identity.email, subject: identity.subject, key: env.PILOT_EMAIL_KEY,
+        site: env.PILOT_TURNSTILE_SITE, mail: env.PILOT_MAIL,
+        check: async (token:string, ip:string) => {
+          const response = await fetch("https://challenges.cloudflare.com/turnstile/v0/siteverify", {
+            method:"POST", redirect:"error", signal:AbortSignal.timeout(8000),
+            body:new URLSearchParams({secret:env.PILOT_TURNSTILE_SECRET!,response:token,remoteip:ip}),
+          });
+          if (!response.ok) return false;
+          const result = await response.json() as {success?:boolean;hostname?:string;action?:string};
+          return result.success === true && result.hostname === "learner-auth-staging.certpath.workers.dev" &&
+            result.action === "pilot_email";
+        },
+      } : undefined;
     const studentEnv = {
+      emailPilot,
       ...env, verifiedStaffAccess, verifiedPilotAccess: scoped.verifiedPilotAccess,
       recoveryIdentity: pathname.startsWith("/api/auth/staging/recovery/") && scoped.verifiedPilotAccess
         ? await verifiedRecoveryIdentity(request) : null,

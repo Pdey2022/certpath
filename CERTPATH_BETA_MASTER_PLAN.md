@@ -268,3 +268,7 @@ Next rehearse a single version, eight domains and reviewed topic mappings using 
 ## 15D.7 — Eligibility and verified registration (29 December 2026)
 
 Keep generated accounts confined to private staging. Use the existing Cognito flow for real learners. Confirm verified identity, recovery, session revocation and continuity into the shared learner dashboard before opening the public offer. The pilot dashboard should show redemption only when an available CISSP campaign can be claimed. Recheck eligibility atomically on submission. See the handover for release gates.
+
+## 15D.9A — Private email rehearsal
+
+Use the active staging pilot, shared grant and session paths and the existing student record. Supersedes the proposed retired beta deployment in 15D.7. Never restore retired resources. A dedicated verified Access subject and mailbox may rehearse registration, verification and reset only after private enablement. No public signup or billing change.
