@@ -143,6 +143,10 @@ export function pilotRegistrationLimit(raw?: string): number | null {
   return /^(?:0|[1-9][0-9]?|100)$/.test(value) ? Number(value) : null;
 }
 
+async function mailboxSubject(email:string, subject:string, key:Uint8Array) {
+  return "email:" + await createCsrfToken("pilot-email-identity",JSON.stringify([email,subject]),key);
+}
+
 function privateEmail(env: LocalAuthBindings) {
   const cfg = env.emailPilot;
   return env.PILOT_EMAIL_MODE === "private" && env.verifiedPilotAccess === true &&
@@ -293,7 +297,8 @@ function registerSignInRoute(
     if (isResponse(input)) return input;
     const email = normalizeEmail(input.email);
     const generated = isStaging && generatedAccounts(context.env);
-    const emailAccount = generated && privateEmail(context.env)?.email === email;
+    const mailbox = generated ? privateEmail(context.env) : null;
+    const emailAccount = mailbox?.email === email;
     const lookupEmail = emailAccount ? email : generated
       ? /^pilot-[a-f0-9-]{36}@example[.]test$/.test(email) ? email : null
       : isStaging
@@ -319,7 +324,7 @@ function registerSignInRoute(
     const row = lookupEmail
       ? await context.env.DB
           .prepare(
-            `SELECT c.user_id, c.password_hash, c.updated_at,
+            `SELECT c.user_id, c.subject, c.password_hash, c.updated_at,
                     c.email_verified_at, u.status,
                     EXISTS (
                       SELECT 1 FROM staff_roles
@@ -336,6 +341,7 @@ function registerSignInRoute(
           .bind(issuer, lookupEmail)
           .first<{
             user_id: string;
+            subject: string;
             password_hash: string | null;
             updated_at: number;
             email_verified_at: number | null;
@@ -381,7 +387,8 @@ function registerSignInRoute(
       throw error;
     }
 
-    const accountMatches = !isStaging || email === lookupEmail;
+    const accountMatches = !isStaging || (email === lookupEmail &&
+      (!emailAccount || (mailbox && row?.subject === await mailboxSubject(email,mailbox.subject,new TextEncoder().encode(mailbox.key)))));
     if (
       !row ||
       !accountMatches ||
@@ -1096,7 +1103,7 @@ export function createStagingLearnerAuthApi(
     if ((purpose !== "register" && purpose !== "reset") || typeof input.email !== "string" ||
       normalizeEmail(input.email) !== cfg.email || input.consent !== true) return c.body(null,403);
     const time = now(), email = cfg.email, key = new TextEncoder().encode(cfg.key);
-    const subject = "email:" + await createCsrfToken("pilot-email-identity",JSON.stringify([email,cfg.subject]),key);
+    const subject = await mailboxSubject(email,cfg.subject,key);
     const row = await env.DB.prepare(`SELECT c.user_id,c.password_hash FROM learner_password_credentials c
       JOIN users u ON u.id=c.user_id AND u.status='active'
       JOIN auth_identities a ON a.user_id=u.id AND a.subject=c.subject AND a.issuer=?

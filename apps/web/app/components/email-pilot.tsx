@@ -34,7 +34,7 @@ export function EmailPilot({onReady}:{onReady:(address:string,password:string)=>
       script.src="https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit";
       script.onload=mount;
       script.onerror=unavailable;
-      document.head.append(script);
+      document.head.appendChild(script);
     };
     void render().catch(unavailable);
     return ()=>{active=false;if(id) widget()?.remove(id);script.remove();};

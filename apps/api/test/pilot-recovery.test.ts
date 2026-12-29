@@ -279,6 +279,8 @@ it("verifies the invited mailbox once and resets the same learner without a new 
   const account=await created.json() as {email:string;password:string};
   expect(account.email).toBe(email);
   await csrf();
+  expect((await call("sign-in",account,{...privateEnv,emailPilot:{...emailPilot,subject:crypto.randomUUID()}})).status).toBe(401);
+  await csrf();
   const signed=await call("sign-in",account);
   expect(signed.status).toBe(200);
   const cookie=signed.headers.get("set-cookie")!.split(";")[0]!;
