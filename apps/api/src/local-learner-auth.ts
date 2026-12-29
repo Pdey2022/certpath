@@ -58,7 +58,7 @@ type LocalAuthBindings = {
   emailPilot?: {
     email:string; subject:string; key:string; site:string;
     mail:Parameters<typeof recoveryMail>[0];
-    check:(token:string, ip:string)=>Promise<boolean>;
+    check:(token:string, ip:string)=>Promise<boolean|"provider"|"configuration"|"challenge"|"hostname"|"action">;
   };
   DB: SecurityDatabase;
   PUBLIC_SITE_ORIGIN?: string;
@@ -1095,13 +1095,13 @@ export function createStagingLearnerAuthApi(
     const csrf = req.headers.get("X-CSRF-Token");
     if (!ip || !nonce || !csrf || !validRequestOrigin(req,origin,true) ||
       !constantTimeEqual(csrf,await createCsrfToken(origin,await sessionDigest(nonce),new TextEncoder().encode(secret))))
-      return c.body(null,403);
+      return c.json({reason:"session"},403);
     const body = await readJsonBody(req);
     if (!body.ok || !body.value || typeof body.value !== "object") return c.body(null,400);
     const input = body.value as Record<string,unknown>;
     const purpose = input.purpose;
     if ((purpose !== "register" && purpose !== "reset") || typeof input.email !== "string" ||
-      normalizeEmail(input.email) !== cfg.email || input.consent !== true) return c.body(null,403);
+      normalizeEmail(input.email) !== cfg.email || input.consent !== true) return c.json({reason:"invite"},403);
     const time = now(), email = cfg.email, key = new TextEncoder().encode(cfg.key);
     const subject = await mailboxSubject(email,cfg.subject,key);
     const row = await env.DB.prepare(`SELECT c.user_id,c.password_hash FROM learner_password_credentials c
@@ -1113,8 +1113,10 @@ export function createStagingLearnerAuthApi(
     const proof = async (issued:number) => (await createCsrfToken("pilot-email-proof-v1",
       JSON.stringify([purpose,subject,nonce,issued,row?.password_hash ?? null]),key)).slice(3,27);
     if (input.action === "start") {
-      if (typeof input.challenge !== "string" || !input.challenge || input.challenge.length>2048 ||
-        !await cfg.check(input.challenge,ip).catch(()=>false)) return c.body(null,403);
+      if (typeof input.challenge !== "string" || !input.challenge || input.challenge.length>2048)
+        return c.json({reason:"challenge"},403);
+      const verified=await cfg.check(input.challenge,ip).catch(()=>"provider" as const);
+      if (verified!==true) return c.json({reason:verified||"challenge"},403);
       if (!await consumeLocalRateLimit(env.DB,rate,purpose==="register"?"registration":"recovery",req,email,time))
         return c.body(null,429);
       if (purpose==="register" ? !row : !!row) {
@@ -1122,7 +1124,7 @@ export function createStagingLearnerAuthApi(
           const signing = await crypto.subtle.importKey("raw",key,{name:"HMAC",hash:"SHA-256"},false,["sign"]);
           const mailbox = await recoveryMail(cfg.mail,email,signing,()=>{});
           await mailbox.accountCode(await proof(time),purpose==="register"?"bind":"rotate");
-        } catch { return c.body(null,503); }
+        } catch { return c.json({reason:"delivery"},503); }
       }
       return c.json({issued:time});
     }

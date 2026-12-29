@@ -46,13 +46,31 @@ export function EmailPilot({onReady}:{onReady:(address:string,password:string)=>
     const code=new FormData(event.currentTarget).get("code");
     setBusy(true);fail("");
     try {
-      const csrf=proof?.csrf ?? (await (await fetch("/api/auth/staging/csrf",{cache:"no-store"})).json() as {csrfToken:string}).csrfToken;
+      let csrf=proof?.csrf;
+      if(!csrf) {
+        const session=await fetch("/api/auth/staging/csrf",{cache:"no-store"});
+        if(!session.ok) { again();fail("Your sign-in session is unavailable. Reload the page.");return; }
+        csrf=(await session.json() as {csrfToken:string}).csrfToken;
+      }
       const data=proof?{action:"confirm",issued:proof.issued,code:String(code).trim()}:{action:"start",challenge};
       const res=await fetch(root,{method:"POST",cache:"no-store",headers:{"Content-Type":"application/json","X-CSRF-Token":csrf},
         body:JSON.stringify({...data,email:address,purpose,consent:true})});
       if(!res.ok) {
         if(!proof) again();
-        fail(res.status===429?"Too many requests. Please try later.":"Unable to verify. Check your address and code or start again.");
+        const messages = new Map([
+          ["invite","Use the same invited email address you used for Cloudflare Access."],
+          ["session","Your sign-in session changed. Reload the page."],
+          ["provider","The verification service could not be reached."],
+          ["configuration","The verification service needs a new server key."],
+          ["hostname","The verification service rejected this hostname."],
+          ["action","The verification service rejected this action."],
+          ["challenge","The security check was rejected. Complete the new check."],
+          ["delivery","The mail service could not confirm delivery. Check your inbox before retrying."],
+        ]);
+        const detail=await res.json().catch(()=>null) as {reason?:string}|null;
+        fail(messages.get(detail?.reason??"") ?? (res.status===429?"Too many requests. Please try later.":
+          res.status===409?"Registration is full or this account already exists.":
+          proof?"The verification code is invalid or expired.":"Registration service unavailable ("+res.status+")."));
         return;
       }
       if(!proof) {

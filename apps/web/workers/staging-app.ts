@@ -128,12 +128,18 @@ export default {
         check: async (token:string, ip:string) => {
           const response = await fetch("https://challenges.cloudflare.com/turnstile/v0/siteverify", {
             method:"POST", redirect:"error", signal:AbortSignal.timeout(8000),
-            body:new URLSearchParams({secret:env.PILOT_TURNSTILE_SECRET!,response:token,remoteip:ip}),
+            headers:{"Content-Type":"application/json"},
+            body:JSON.stringify({secret:env.PILOT_TURNSTILE_SECRET!,response:token,remoteip:ip}),
           });
-          if (!response.ok) return false;
-          const result = await response.json() as {success?:boolean;hostname?:string;action?:string};
-          return result.success === true && result.hostname === "learner-auth-staging.certpath.workers.dev" &&
-            result.action === "pilot_email";
+          if (!response.ok) return "provider" as const;
+          const result = await response.json() as {success?:boolean;hostname?:string;action?:string;"error-codes"?:string[]};
+          if (result.success !== true) {
+            if (result["error-codes"]?.includes("invalid-input-secret")) return "configuration" as const;
+            return "challenge" as const;
+          }
+          if (result.hostname !== "learner-auth-staging.certpath.workers.dev") return "hostname" as const;
+          if (result.action !== "pilot_email") return "action" as const;
+          return true as const;
         },
       } : undefined;
     const studentEnv = {

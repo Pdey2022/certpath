@@ -265,7 +265,11 @@ it("verifies the invited mailbox once and resets the same learner without a new 
   expect((await call("register-pilot",{})).status).toBe(404);
   expect((await call("email",start,{...privateEnv,PILOT_EMAIL_MODE:"off"})).status).toBe(404);
   expect((await call("email",{...start,email:"different@example.org"})).status).toBe(403);
-  expect((await call("email",{...start,challenge:"bad"})).status).toBe(403);
+  const rejected=await call("email",{...start,challenge:"bad"});
+  expect(rejected.status).toBe(403);
+  expect(await rejected.json()).toEqual({reason:"challenge"});
+  const outage=await call("email",start,{...privateEnv,emailPilot:{...emailPilot,check:async()=>{throw Error("private");}}});
+  expect(await outage.json()).toEqual({reason:"provider"});
   expect(code).toBe("");
   const request=await call("email",start);
   expect(request.status).toBe(200);
