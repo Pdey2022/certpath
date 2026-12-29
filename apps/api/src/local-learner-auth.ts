@@ -1,3 +1,4 @@
+import { recoveryMail } from "./security/recovery-mail.ts";
 import {holdUntil} from "./security/student-hold.ts";
 import { Hono, type Context } from "hono";
 import {
@@ -52,6 +53,13 @@ import {
 import { studentMobility, isStagingLocalTestOrigin } from "./security/staging-gate.ts";
 
 type LocalAuthBindings = {
+  verifiedPilotAccess?: boolean;
+  PILOT_EMAIL_MODE?: string;
+  emailPilot?: {
+    email:string; subject:string; key:string; site:string;
+    mail:Parameters<typeof recoveryMail>[0];
+    check:(token:string, ip:string)=>Promise<boolean>;
+  };
   DB: SecurityDatabase;
   PUBLIC_SITE_ORIGIN?: string;
   CSRF_HMAC_SECRET?: string;
@@ -133,6 +141,14 @@ function localAuthIsConfigured(
 export function pilotRegistrationLimit(raw?: string): number | null {
   const value = raw ?? "25";
   return /^(?:0|[1-9][0-9]?|100)$/.test(value) ? Number(value) : null;
+}
+
+function privateEmail(env: LocalAuthBindings) {
+  const cfg = env.emailPilot;
+  return env.PILOT_EMAIL_MODE === "private" && env.verifiedPilotAccess === true &&
+    generatedAccounts(env) && stagingAuthIsConfigured(env) && cfg && cfg.key.length >= 32 &&
+    cfg.subject && cfg.site && cfg.email === normalizeEmail(cfg.email) &&
+    !cfg.email.endsWith("@example.test") ? cfg : null;
 }
 
 function generatedAccounts(env: LocalAuthBindings) {
@@ -277,7 +293,8 @@ function registerSignInRoute(
     if (isResponse(input)) return input;
     const email = normalizeEmail(input.email);
     const generated = isStaging && generatedAccounts(context.env);
-    const lookupEmail = generated
+    const emailAccount = generated && privateEmail(context.env)?.email === email;
+    const lookupEmail = emailAccount ? email : generated
       ? /^pilot-[a-f0-9-]{36}@example[.]test$/.test(email) ? email : null
       : isStaging
       ? normalizeEmail(context.env.STAGING_LEARNER_EMAIL ?? "")
@@ -291,7 +308,7 @@ function registerSignInRoute(
         rateSecret,
         "sign_in",
         context.req.raw,
-        isSyntheticEmail(email) ? email : null,
+        emailAccount || isSyntheticEmail(email) ? email : null,
         timestamp,
       ))
     ) {
@@ -1025,7 +1042,110 @@ export function createStagingLearnerAuthApi(
     return context.json({ csrfToken });
   });
 
+  async function issueAccount(context: LocalAuthContext, email: string, subject: string, timestamp: number) {
+    const env = context.env;
+    const id = crypto.randomUUID();
+    const password = createOpaqueToken();
+    // Count generated identities independently of coupon claims. The conditional
+    // insert and all dependent writes share one D1 transaction.
+    const limit = pilotRegistrationLimit(env.PILOT_REGISTRATION_LIMIT);
+    if (limit === null)
+      return jsonResponseError(context, 503, "service_unavailable");
+    const created = await env.DB.batch([
+      env.DB.prepare(`INSERT INTO users (id,status,created_at,updated_at)
+        SELECT ?, 'active', ?, ? WHERE (
+          SELECT COUNT(*) FROM auth_identities WHERE issuer=?
+        ) < ? AND NOT EXISTS(SELECT 1 FROM learner_password_credentials WHERE email_normalized=?)`).bind(id, timestamp, timestamp, stagingPasswordIssuer, limit, email),
+      env.DB.prepare(`INSERT INTO auth_identities (issuer,subject,user_id,created_at)
+        SELECT ?,?,id,? FROM users WHERE id=?`)
+        .bind(stagingPasswordIssuer, subject, timestamp, id),
+      env.DB.prepare(`INSERT INTO learner_password_credentials
+        (user_id,email,email_normalized,subject,password_hash,email_verified_at,created_at,updated_at)
+        SELECT id,?,?,?,?,?,?,? FROM users WHERE id=?`).bind(email, email, subject, await pilotDigest(password),
+          timestamp, timestamp, timestamp, id),
+      env.DB.prepare(`INSERT INTO audit_events
+        (operation_id,actor_user_id,actor_ref,action,subject_type,subject_id,certification_id,reason,occurred_at)
+        SELECT ?,NULL,'learner-self-registration','learner_registered','user',id,NULL,'Private pilot registration',?
+        FROM users WHERE id=?`).bind(crypto.randomUUID(), timestamp, id),
+    ]);
+    if (created[0]?.meta.changes !== 1) return jsonResponseError(context, 409, "pilot_full");
+    context.header("Set-Cookie", clearSignInCsrfCookie());
+    return context.json({ email, password }, 201);
+  }
+
+  router.get("/email", c => {
+    const cfg = privateEmail(c.env);
+    return cfg ? c.json({site:cfg.site}) : c.body(null,404);
+  });
+
+  router.post("/email", async c => {
+    const env = c.env, cfg = privateEmail(env), req = c.req.raw;
+    const origin = stagingLearnerAuthOrigin;
+    const secret = env.CSRF_HMAC_SECRET, rate = stagingRateKey(env);
+    if (!cfg || !secret || !rate || new URL(req.url).origin !== origin) return c.body(null,404);
+    const ip = req.headers.get("CF-Connecting-IP");
+    const nonce = opaqueCookieToken(req.headers.get("cookie"), stagingSignInCsrfCookie);
+    const csrf = req.headers.get("X-CSRF-Token");
+    if (!ip || !nonce || !csrf || !validRequestOrigin(req,origin,true) ||
+      !constantTimeEqual(csrf,await createCsrfToken(origin,await sessionDigest(nonce),new TextEncoder().encode(secret))))
+      return c.body(null,403);
+    const body = await readJsonBody(req);
+    if (!body.ok || !body.value || typeof body.value !== "object") return c.body(null,400);
+    const input = body.value as Record<string,unknown>;
+    const purpose = input.purpose;
+    if ((purpose !== "register" && purpose !== "reset") || typeof input.email !== "string" ||
+      normalizeEmail(input.email) !== cfg.email || input.consent !== true) return c.body(null,403);
+    const time = now(), email = cfg.email, key = new TextEncoder().encode(cfg.key);
+    const subject = "email:" + await createCsrfToken("pilot-email-identity",JSON.stringify([email,cfg.subject]),key);
+    const row = await env.DB.prepare(`SELECT c.user_id,c.password_hash FROM learner_password_credentials c
+      JOIN users u ON u.id=c.user_id AND u.status='active'
+      JOIN auth_identities a ON a.user_id=u.id AND a.subject=c.subject AND a.issuer=?
+      WHERE c.email_normalized=? AND c.subject=? AND c.email_verified_at IS NOT NULL
+      AND NOT EXISTS(SELECT 1 FROM staff_roles WHERE user_id=u.id) AND ${holdUntil("u.id")}<=?`)
+      .bind(stagingPasswordIssuer,email,subject,time).first<{user_id:string;password_hash:string}>();
+    const proof = async (issued:number) => (await createCsrfToken("pilot-email-proof-v1",
+      JSON.stringify([purpose,subject,nonce,issued,row?.password_hash ?? null]),key)).slice(3,27);
+    if (input.action === "start") {
+      if (typeof input.challenge !== "string" || !input.challenge || input.challenge.length>2048 ||
+        !await cfg.check(input.challenge,ip).catch(()=>false)) return c.body(null,403);
+      if (!await consumeLocalRateLimit(env.DB,rate,purpose==="register"?"registration":"recovery",req,email,time))
+        return c.body(null,429);
+      if (purpose==="register" ? !row : !!row) {
+        try {
+          const signing = await crypto.subtle.importKey("raw",key,{name:"HMAC",hash:"SHA-256"},false,["sign"]);
+          const mailbox = await recoveryMail(cfg.mail,email,signing,()=>{});
+          await mailbox.accountCode(await proof(time),purpose==="register"?"bind":"rotate");
+        } catch { return c.body(null,503); }
+      }
+      return c.json({issued:time});
+    }
+    const issued = input.issued;
+    if (input.action !== "confirm" || typeof issued !== "number" || !Number.isSafeInteger(issued) ||
+      issued>time || time-issued>=600000 || typeof input.code !== "string" || input.code.length!==24 ||
+      !constantTimeEqual(input.code,await proof(issued))) return c.body(null,403);
+    if (purpose==="register") return issueAccount(c,email,subject,time);
+    if (!row) return c.body(null,403);
+    const password=createOpaqueToken(), hash=await pilotDigest(password);
+    const match="(SELECT user_id FROM learner_password_credentials WHERE user_id=? AND password_hash=?)";
+    const [updated]=await env.DB.batch([
+      env.DB.prepare(`UPDATE learner_password_credentials SET password_hash=?,updated_at=?
+        WHERE user_id=? AND password_hash=? AND subject=? AND EXISTS(SELECT 1 FROM users u WHERE u.id=? AND u.status='active'
+        AND NOT EXISTS(SELECT 1 FROM staff_roles WHERE user_id=u.id) AND ${holdUntil("u.id")}<=?)`)
+        .bind(hash,time,row.user_id,row.password_hash,subject,row.user_id,time),
+      env.DB.prepare(`UPDATE app_sessions SET revoked_at=?,revoked_by_user_id=user_id,
+        revocation_operation_id='password-reset:' || lower(hex(randomblob(16)))
+        WHERE revoked_at IS NULL AND user_id=${match}`).bind(time,row.user_id,hash),
+      env.DB.prepare(`INSERT INTO audit_events(operation_id,actor_user_id,action,subject_type,subject_id,reason,occurred_at)
+        SELECT ?,id,'learner_password_reset','user',id,'Verified private email reset',? FROM users WHERE id=${match}`)
+        .bind(crypto.randomUUID(),time,row.user_id,hash),
+    ]);
+    if (updated?.meta.changes!==1) return c.body(null,403);
+    c.header("Set-Cookie",clearSignInCsrfCookie());
+    return c.json({email,password});
+  });
+
   router.post("/register-pilot", async (context) => {
+    if (context.env.PILOT_EMAIL_MODE === "private") return context.body(null,404);
     const env = context.env;
     const req = context.req.raw;
     const secret = env.CSRF_HMAC_SECRET;
@@ -1047,34 +1167,7 @@ export function createStagingLearnerAuthApi(
     if (!await consumeLocalRateLimit(env.DB, rateKey, "registration", req, email, timestamp)) {
       return jsonResponseError(context, 429, "rate_limited");
     }
-    const id = crypto.randomUUID();
-    const subject = crypto.randomUUID();
-    const password = createOpaqueToken();
-    // Count generated identities independently of coupon claims. The conditional
-    // insert and all dependent writes share one D1 transaction.
-    const limit = pilotRegistrationLimit(env.PILOT_REGISTRATION_LIMIT);
-    if (limit === null)
-      return jsonResponseError(context, 503, "service_unavailable");
-    const created = await env.DB.batch([
-      env.DB.prepare(`INSERT INTO users (id,status,created_at,updated_at)
-        SELECT ?, 'active', ?, ? WHERE (
-          SELECT COUNT(*) FROM auth_identities WHERE issuer=?
-        ) < ?`).bind(id, timestamp, timestamp, stagingPasswordIssuer, limit),
-      env.DB.prepare(`INSERT INTO auth_identities (issuer,subject,user_id,created_at)
-        SELECT ?,?,id,? FROM users WHERE id=?`)
-        .bind(stagingPasswordIssuer, subject, timestamp, id),
-      env.DB.prepare(`INSERT INTO learner_password_credentials
-        (user_id,email,email_normalized,subject,password_hash,email_verified_at,created_at,updated_at)
-        SELECT id,?,?,?,?,?,?,? FROM users WHERE id=?`).bind(email, email, subject, await pilotDigest(password),
-          timestamp, timestamp, timestamp, id),
-      env.DB.prepare(`INSERT INTO audit_events
-        (operation_id,actor_user_id,actor_ref,action,subject_type,subject_id,certification_id,reason,occurred_at)
-        SELECT ?,NULL,'learner-self-registration','learner_registered','user',id,NULL,'Private pilot registration',?
-        FROM users WHERE id=?`).bind(crypto.randomUUID(), timestamp, id),
-    ]);
-    if (created[0]?.meta.changes !== 1) return jsonResponseError(context, 409, "pilot_full");
-    context.header("Set-Cookie", clearSignInCsrfCookie());
-    return context.json({ email, password }, 201);
+    return issueAccount(context, email, crypto.randomUUID(), timestamp);
   });
 
   registerSignInRoute(router, now, "staging", verifyPassword);

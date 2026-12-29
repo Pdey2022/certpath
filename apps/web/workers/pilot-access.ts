@@ -17,6 +17,11 @@ export async function verifyPilotAccess(
 
 // Audience alone identifies an application, never a learner.
 export async function verifiedRecoveryIdentity(request: Request, resolveKey: JWTVerifyGetKey = keys) {
+  const identity = await verifiedPilotMailbox(request, resolveKey);
+  return identity && { issuer: identity.issuer, subject: identity.subject };
+}
+
+export async function verifiedPilotMailbox(request: Request, resolveKey: JWTVerifyGetKey = keys) {
   if (new URL(request.url).origin !== "https://learner-auth-staging.certpath.workers.dev") return null;
   const assertion = request.headers.get("Cf-Access-Jwt-Assertion");
   if (!assertion) return null;
@@ -26,7 +31,7 @@ export async function verifiedRecoveryIdentity(request: Request, resolveKey: JWT
     });
     return payload.type === "app" && typeof payload.email === "string" && !!payload.email &&
       typeof payload.sub === "string" && payload.sub.trim().length > 0
-      ? { issuer, subject: payload.sub } : null;
+      ? { issuer, subject: payload.sub, email: payload.email.trim().toLowerCase() } : null;
   } catch {
     // Never log the assertion, claims or signing-key errors.
     return null;

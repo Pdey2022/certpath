@@ -242,3 +242,64 @@ it("expires binding at five minutes from login and keeps the rolling abuse windo
   await pruneRecoveryChallenges(env.DB, now() + 3_540_000);
   expect(await read()).toBeNull();
 });
+
+
+it("verifies the invited mailbox once and resets the same learner without a new account", async () => {
+  const {app,bindings,headers,csrf,advance}=await fixture();
+  const email="invited@example.org";
+  let code="";
+  const emailPilot={
+    email,site:"test",subject:crypto.randomUUID(),key:crypto.randomUUID(),
+    check:async (token:string)=>token==="test-token",
+    mail:{async send(message:{text:string;to:string}){
+      expect(message.to).toBe(email);
+      code=message.text.split("\n\n")[1]!;
+      return {messageId:"test"};
+    }},
+  };
+  const privateEnv={...bindings,PILOT_EMAIL_MODE:"private",emailPilot};
+  const call=(path:string,body:unknown,config=privateEnv)=>app.fetch(new Request(
+    stagingLearnerAuthOrigin+"/api/auth/staging/"+path,{headers,method:"POST",body:JSON.stringify(body)}),config);
+  await csrf();
+  const start={action:"start",email,purpose:"register",consent:true,challenge:"test-token"};
+  expect((await call("register-pilot",{})).status).toBe(404);
+  expect((await call("email",start,{...privateEnv,PILOT_EMAIL_MODE:"off"})).status).toBe(404);
+  expect((await call("email",{...start,email:"different@example.org"})).status).toBe(403);
+  expect((await call("email",{...start,challenge:"bad"})).status).toBe(403);
+  expect(code).toBe("");
+  const request=await call("email",start);
+  expect(request.status).toBe(200);
+  const {issued}=await request.json() as {issued:number};
+  expect(code).toHaveLength(24);
+  const confirm={...start,action:"confirm",issued,code};
+  expect((await call("email",{...confirm,code:"A".repeat(24)})).status).toBe(403);
+  const created=await call("email",confirm);
+  expect(created.status).toBe(201);
+  expect((await call("email",confirm)).status).toBe(403);
+  const account=await created.json() as {email:string;password:string};
+  expect(account.email).toBe(email);
+  await csrf();
+  const signed=await call("sign-in",account);
+  expect(signed.status).toBe(200);
+  const cookie=signed.headers.get("set-cookie")!.split(";")[0]!;
+  expect(await activeStudentPage(env.DB,cookie)).toBe(true);
+  await csrf();
+  const reset={...start,purpose:"reset"};
+  const expired=await call("email",reset);
+  const old=await expired.json() as {issued:number};
+  advance(600001);
+  expect((await call("email",{...reset,...old,action:"confirm",code})).status).toBe(403);
+  await csrf();
+  const next=await call("email",reset);
+  const finish={...reset,...await next.json() as {issued:number},action:"confirm",code};
+  const rotated=await call("email",finish);
+  expect(rotated.status).toBe(200);
+  expect((await call("email",finish)).status).toBe(403);
+  expect(await activeStudentPage(env.DB,cookie)).toBe(false);
+  await csrf();
+  expect((await call("sign-in",account)).status).toBe(401);
+  await csrf();
+  expect((await call("sign-in",await rotated.json())).status).toBe(200);
+  expect((await env.DB.prepare("SELECT count(*) n FROM learner_password_credentials WHERE email_normalized=?")
+    .bind(email).first<{n:number}>())?.n).toBe(1);
+});

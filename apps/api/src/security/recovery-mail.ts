@@ -24,11 +24,11 @@ export async function recoveryMail(
     byte => byte.toString(16).padStart(2, "0")).join("");
   if (destination.length !== 64) throw Error("Expected HMAC-SHA-256");
 
-  async function deliver(reference: string, code: string, purpose: Purpose) {
+  async function sendCode(reference: string, code: string, purpose: Purpose, account: boolean) {
     const report = (outcome: Outcome) => {
       try { record({ purpose, outcome }); } catch { /* Metrics cannot trigger a resend. */ }
     };
-    if (reference !== destination || !/^[0-9a-f]{8}$/.test(code) ||
+    if (reference !== destination || !(account ? /^[A-Za-z0-9_-]{24}$/ : /^[0-9a-f]{8}$/).test(code) ||
         (purpose !== "bind" && purpose !== "rotate")) {
       report("refused");
       throw Error("Recovery mail unavailable");
@@ -37,12 +37,12 @@ export async function recoveryMail(
     const message = {
       from: "recovery@certpath.uk",
       to: recipient,
-      subject: enrol ? "Verify your CertPath recovery email" : "Confirm your CertPath password reset",
+      subject: account && enrol ? "Verify your CertPath registration" : enrol ? "Verify your CertPath recovery email" : "Confirm your CertPath password reset",
       text: [
-        enrol ? "Enter this code on your CertPath dashboard to verify this recovery mailbox."
+        account && enrol ? "Enter this code on the CertPath sign-in page to create your private learner account." : enrol ? "Enter this code on your CertPath dashboard to verify this recovery mailbox."
           : "Enter this code on the CertPath sign-in page to replace your pilot password and end all sessions.",
         code,
-        enrol ? "Use this code in the same session within five minutes of signing in. Never share it, including with support." :
+        enrol && !account ? "Use this code in the same session within five minutes of signing in. Never share it, including with support." :
         "The code expires 10 minutes after your request. Never share it, including with support.",
         "If you did not request this, ignore this email. No change is made without confirmation.",
       ].join("\n\n"),
@@ -65,5 +65,8 @@ export async function recoveryMail(
     }
     report("accepted");
   }
-  return { destination, deliver };
+  return { destination,
+    deliver: (reference:string, code:string, purpose:Purpose) => sendCode(reference,code,purpose,false),
+    accountCode: (code:string, purpose:Purpose) => sendCode(destination,code,purpose,true),
+  };
 }

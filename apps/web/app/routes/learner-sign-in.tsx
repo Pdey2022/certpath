@@ -1,3 +1,6 @@
+import { EmailPilot } from "../components/email-pilot";
+import { cloudflareContext } from "../lib/cloudflare-context";
+import { useLoaderData } from "react-router";
 import { PilotRecovery } from "../components/pilot-recovery";
 import { useEffect, useState, type FormEvent } from "react";
 import type { Route } from "./+types/learner-sign-in";
@@ -15,6 +18,12 @@ import {
   PublicLayout,
   useLearnerSignInAvailability,
 } from "../components/public-layout";
+
+export function loader({ request,context }: Route.LoaderArgs) {
+  const env = context.get(cloudflareContext).env as {PILOT_EMAIL_MODE?:string};
+  return {emailMode: new URL(request.url).origin === "https://learner-auth-staging.certpath.workers.dev" &&
+    env.PILOT_EMAIL_MODE === "private"};
+}
 
 export function headers() {
   return {
@@ -90,6 +99,7 @@ function useGoogleSignInAvailability(enabled: boolean): GoogleAvailability {
 }
 
 function LearnerSignInContent() {
+  const emailMode = useLoaderData<typeof loader>()?.emailMode === true;
   const availability = useLearnerSignInAvailability();
   const passwordAvailability = availability.password;
   const emailLinkAvailability = availability.emailLink;
@@ -220,13 +230,20 @@ function LearnerSignInContent() {
             <p className="intro">
               {mode === "email_link"
                 ? "This pilot is invite-only. Enter the address provisioned for your account and we will send a short-lived, single-use sign-in link. Only synthetic addresses ending in @example.test are accepted locally, and email is delivered only to the local test inbox."
-                : pilot
+                : pilot && emailMode ? "Use your invited email address. Existing learners can still sign in below." : pilot
                   ? "New to the private pilot? Create a test account to get a generated email and password. Returning learners can sign in below."
                   : isStaging
                   ? "Sign in with the pre-provisioned synthetic staging learner. Passwords are verified by the isolated staging service."
                   : "This local proof accepts synthetic addresses ending in @example.test. Passwords are verified by CertPath in the local Worker; email is delivered only to the local test inbox. Choose a password when you verify your email."}
             </p>
-            {pilot && !issued && (
+            {pilot && emailMode && !issued && <EmailPilot onReady={(address,secret)=>{
+              setEmail(address);
+              setPassword(secret);
+              setVisible(false);
+              setIssued(true);
+              setMessage("Email verified. Save the new password in your password manager, then sign in below.");
+            }} />}
+            {pilot && !emailMode && !issued && (
               <button type="button" className="button-secondary" disabled={busy} onClick={createPilotAccount}>
                 Create pilot account
               </button>
@@ -328,12 +345,12 @@ function LearnerSignInContent() {
                 )}
               </div>
             </form>
-            {pilot && <PilotRecovery bind={false} />}
+            {pilot && !emailMode && <PilotRecovery bind={false} />}
             {pilot && (
               <details>
                 <summary>Having trouble signing back in?</summary>
                 <p>
-                  Check your password manager for your generated pilot address and password.
+                  Check your password manager for your learner address and password.
                   That address cannot receive reset emails. Creating another account will
                   start a separate study history.
                 </p>
