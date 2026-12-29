@@ -3,7 +3,7 @@ on:
   workflow_dispatch:
     inputs:
       revision:
-        description: Reviewed full commit SHA from PR 329
+        description: Reviewed full commit SHA from PR 331
         required: true
         type: string
       mode:
@@ -30,7 +30,7 @@ jobs:
       cancel-in-progress: false
     env:
       # Update only through review. Never run arbitrary branch code with deployment secrets.
-      REVIEWED_SHA: 7e7dd973678ce22e9689516b4e520948006496d4
+      REVIEWED_SHA: 40981ebf332759c7c0995571196581ecf4eeefde
       EXPECTED_ACCOUNT_ID: ef67137c4d1556f7f51f1cb3f1f420f3
       WRANGLER_SEND_METRICS: 'false'
     steps:
