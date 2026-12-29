@@ -341,3 +341,16 @@ Help a learner answer three questions on every visit. What improved? What needs 
 - Standard could include the full bank, timed mocks, analytics and smart revision. Test £19.99 for 30 days or £39.99 for 90 days. Premium could add adaptive simulations and advanced strategy at £59.99 for 90 days. No pricing change was made.
 - Proposed founding programme offers 30 complimentary Standard days, no card or auto-renewal, progress retained, optional feedback and a possible first-purchase discount. Aim for 10, then 25, then 65 additional learners. Confirm actual campaign capacity and enforcement at each step. Publish a coupon only when approved.
 - Experimental targets, not industry benchmarks, are 75% registration to first answer, 60% diagnostic completion, 40% return within 24 hours, 25% day-seven retention, 20% free completion, 15% upgrade page views and 5% paid conversion. Define cohort denominators and observation windows before measurement. Small pilots provide qualitative evidence first.
+
+
+## 15D.7 — 29 December 2026
+
+Staging release 40981ebf from #331 passed simultaneous learner and staff use, independent staff logout and a fresh synthetic redemption with automatic dashboard refresh. Practice and timed mock setup opened. Returning to the dashboard incorrectly restored the redemption form.
+
+Draft #333 shares the promotion SQL between the eligibility read and the atomic grant. A missing or failed eligibility read hides only the offer. The read returns a boolean and no codes. Verify an eligible learner, an already redeemed learner after navigation, conflicting grants, checkout holds and paused campaigns before promoting. No migration is required over the current staging schema. Roll back by restoring the prior staging pin and redeploying it.
+
+Public launch remains blocked. The app.certpath.uk sign-in hostname did not resolve in the review browser. The tracked beta configuration is private with registration and redemption closed. Public pages still advertise an inactive founding offer. Keep production and staging campaign data separate.
+
+1. Confirm the intended restricted beta Worker, dedicated database, DNS and Cognito callback before changing routing. Retain private Access and closed public admission.
+2. With a controlled mailbox, rehearse sign-up, verification, unverified rejection, password reset and prior session revocation. Check challenge enforcement, per-IP and per-account throttles, policy approval, admission capacity and emergency pause.
+3. Verify that the same identity reaches shared practice and mock history with the correct entitlement. Review public policy wording and confirm the approved offer and capacity separately before opening registration. Do not expose staging or promote synthetic data.

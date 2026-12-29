@@ -109,6 +109,11 @@ test("managed sign-in, challenge, signed callback, replay protection and logout"
   });
   env.BETA_INSIGHTS="live";
   env.BETA_GOOGLE="on";
+  const openPage=await (await betaRequest(request("/sign-in"),env,send)).text();
+  assert.match(openPage,/Verify your email/);
+  const closedPage=await (await betaRequest(request("/sign-in"),{...env,BETA_REGISTRATION:"closed"},send)).text();
+  assert.doesNotMatch(closedPage,/New learner\?/);
+  assert.match(closedPage,/Forgot your password/);
   const post="method=google&policy=v1&cf-turnstile-response=test&measure=yes";
   const start=()=>request("/identity/start","",post);
   assert.equal((await betaRequest(start(),{...env,BETA_ENABLED:"false"},send)).status,503);

@@ -263,3 +263,8 @@ STAFF_BETA_EDITOR is absent by default. When explicitly enabled on the protected
 Private CertPath-13H3-Offline-Drafts.zip holds 115 pending proposals in twelve batches, checksums and 114 distinct domain/topic suggestions. All scope identifiers are placeholders. Reconcile these suggestions to a controlled taxonomy rather than creating 114 topics automatically. The provisional Foundation, Applied and Analysis labels map to easy, medium and hard for rehearsal only. Never upload the placeholder files. Confirm editorial decisions and rebuild accepted rows after checking existing keys. Use the existing revision workflow for collisions. Import of new keys needs a separately authorised path.
 
 Next rehearse a single version, eight domains and reviewed topic mappings using synthetic data. Test disabled and enabled navigation, editor access after MFA, empty bank, draft save, stale write, scoped review, blocked publication and audit trail before requesting live changes. No staff release or content migration in this step.
+
+
+## 15D.7 — Eligibility and verified registration (29 December 2026)
+
+Keep generated accounts confined to private staging. Use the existing Cognito flow for real learners. Confirm verified identity, recovery, session revocation and continuity into the shared learner dashboard before opening the public offer. The pilot dashboard should show redemption only when an available CISSP campaign can be claimed. Recheck eligibility atomically on submission. See the handover for release gates.
