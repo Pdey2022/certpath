@@ -74,10 +74,6 @@ test("CISSP admission is atomic and pausing preserves existing accounts",async()
   const {env,db}=setup();
   const add=(n:number)=>enrol(env,String(n),n+"@example.test","v1",Date.now());
   const first=await add(0);
-  assert.equal(await canRedeemPilotCoupon(store,digest(0),now),false);
-  assert.ok(await changeCampaign(store,"owner",digest(99),{action:"create",revision:0,code:"TESTPILOT"},now,true));
-  assert.equal(await canRedeemPilotCoupon(store,digest(0),now),true);
-  assert.equal(await canRedeemPilotCoupon(store,digest(99),now),false);
 
   assert.ok(first);
   await assert.rejects(enrol(env,"other","0@EXAMPLE.TEST","v1",Date.now()));
@@ -298,6 +294,10 @@ test("coupons enforce global staff, expiry, access conflicts, one claim and capa
   };
   const claim=(i:number,t=now)=>redeem(store,digest(i)," founding100 ",t);
   const first=await add(0);
+  assert.equal(await canRedeemPilotCoupon(store,digest(0),now),false);
+  assert.ok(await changeCampaign(store,"owner",digest(99),{action:"create",revision:0,code:"TESTPILOT"},now,true));
+  assert.equal(await canRedeemPilotCoupon(store,digest(0),now),true);
+  assert.equal(await canRedeemPilotCoupon(store,digest(99),now),false);
   const toggle=(paused:boolean,revision:number,token=digest(99))=>
     brake(store,token,"owner",{allowedMethods:["totp"],maxAgeMs:60000},now,paused,revision);
   assert.equal(await toggle(true,0,digest(0)),false);
