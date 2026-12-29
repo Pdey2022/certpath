@@ -116,7 +116,8 @@ export default {
         ? await verifiedRecoveryIdentity(request) : null,
     };
     if (isAdminSurfacePath(pathname) && new URL(request.url).origin === "https://learner-auth-staging.certpath.workers.dev") {
-      return staffSession(request, async input => app.fetch(input, studentEnv, ctx));
+      // The adapter clones this incoming Worker request, preserving its CF metadata.
+      return staffSession(request, async input => app.fetch(input as typeof request, studentEnv, ctx));
     }
     return app.fetch(request, studentEnv, ctx);
   },
