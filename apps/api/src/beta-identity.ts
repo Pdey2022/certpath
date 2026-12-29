@@ -204,7 +204,8 @@ async function handle(req: Request, env: BetaEnv, send: typeof fetch) {
         data-callback="verified" data-expired-callback="expired" data-error-callback="failed" data-timeout-callback="expired"></div>
       <button disabled name="method" value="email">Continue with email</button>
       ${env.BETA_GOOGLE==="on"?'<button disabled name="method" value="google">Continue with Google</button>':""}
-      </form><p>Choose email to reset a forgotten password.</p>
+      </form>${accepting && !rehearsal ? '<p>New learner? Choose Continue with email, then Sign up. Verify your email before returning to CertPath.</p>' : ''}
+      <p>Forgot your password? Choose Continue with email, then Forgot your password on the sign-in page.</p>
       <script nonce="${scriptNonce}">
       (function(){
         const status=document.getElementById("verification");

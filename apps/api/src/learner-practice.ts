@@ -1,4 +1,4 @@
-import { couponCode, redeem } from "./promotions.ts";
+import { canRedeemPilotCoupon, couponCode, redeem } from "./promotions.ts";
 import { planScope, planInput, planView } from "@certpath/contracts";
 import { studyPlan } from "./security/practice.ts";
 import {studyDeviceCommand} from "@certpath/contracts";
@@ -366,7 +366,10 @@ api.get("/dashboard", async (context) => {
     principal.tokenDigest,
     Date.now(),
   );
-  return context.json(learnerDashboardResponseSchema.parse(result));
+  const couponAvailable = context.env.PILOT_COUPONS_ENABLED === "true"
+    ? await canRedeemPilotCoupon(context.env.DB, principal.tokenDigest, Date.now()).catch(() => false)
+    : undefined;
+  return context.json(learnerDashboardResponseSchema.parse({ ...result, couponAvailable }));
 });
 
 api.get("/attempts", async (context) => {

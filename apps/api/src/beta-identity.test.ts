@@ -10,7 +10,7 @@ import {comparePlans,flag} from "./beta-membership.ts";
 import {activityCard,domainSummary,schedule,topics,studyWeek} from "./beta-plan.ts";
 import { access, dashboard, membership, save, study, bookmark, revisionPage, reflection, retry, nextReview } from "./beta-membership.ts";
 import { samples } from "./beta-samples.ts";
-import { changeCampaign, campaignReport, redeem } from "./promotions.ts";
+import { canRedeemPilotCoupon, changeCampaign, campaignReport, redeem } from "./promotions.ts";
 import assert from "node:assert/strict";
 import test from "node:test";
 import { readFileSync,readdirSync } from "node:fs";
@@ -74,6 +74,10 @@ test("CISSP admission is atomic and pausing preserves existing accounts",async()
   const {env,db}=setup();
   const add=(n:number)=>enrol(env,String(n),n+"@example.test","v1",Date.now());
   const first=await add(0);
+  assert.equal(await canRedeemPilotCoupon(store,digest(0),now),false);
+  assert.ok(await changeCampaign(store,"owner",digest(99),{action:"create",revision:0,code:"TESTPILOT"},now,true));
+  assert.equal(await canRedeemPilotCoupon(store,digest(0),now),true);
+  assert.equal(await canRedeemPilotCoupon(store,digest(99),now),false);
 
   assert.ok(first);
   await assert.rejects(enrol(env,"other","0@EXAMPLE.TEST","v1",Date.now()));
@@ -319,6 +323,7 @@ test("coupons enforce global staff, expiry, access conflicts, one claim and capa
   assert.equal(await edit("resume",1),false);
   assert.equal(await edit("resume",2),true);
   assert.equal(await claim(0),true);
+  assert.equal(await canRedeemPilotCoupon(store,digest(0),now),false);
   assert.equal(await claim(0,now+31*day),false);
   assert.equal(db.prepare("SELECT expires_at FROM learner_access_grants WHERE user_id=? AND feature='standard' AND source='grant'").get(first)?.expires_at,now+30*day);
   assert.match(membership(await snapshot(now),now),/30 days/);

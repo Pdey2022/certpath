@@ -300,6 +300,7 @@ export const learnerDashboardGroupSchema = z
 export const learnerDashboardResponseSchema = z
   .object({
     groups: z.array(learnerDashboardGroupSchema).max(200),
+    couponAvailable: z.boolean().optional(),
   })
   .strict();
 
