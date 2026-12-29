@@ -3,7 +3,7 @@ on:
   workflow_dispatch:
     inputs:
       revision:
-        description: Reviewed full commit SHA from PR 326
+        description: Reviewed full commit SHA from PR 329
         required: true
         type: string
       mode:
@@ -30,7 +30,7 @@ jobs:
       cancel-in-progress: false
     env:
       # Update only through review. Never run arbitrary branch code with deployment secrets.
-      REVIEWED_SHA: 73d5b770e041e64b5448071c32fa416b80524b87
+      REVIEWED_SHA: 7e7dd973678ce22e9689516b4e520948006496d4
       EXPECTED_ACCOUNT_ID: ef67137c4d1556f7f51f1cb3f1f420f3
       WRANGLER_SEND_METRICS: 'false'
     steps:
@@ -67,6 +67,19 @@ jobs:
           npm run build:staging
           DEPLOYED_COMMIT="${REVIEWED_SHA:0:7}" node apps/web/scripts/stamp-deployed-commit.mjs apps/web/build/server/wrangler.json
           cd apps/web
+          # Bind the dedicated Access audience and retain the two private pilot switches.
+          node <<'NODE'
+          const fs = require('node:fs');
+          const file = 'build/server/wrangler.json';
+          const config = JSON.parse(fs.readFileSync(file, 'utf8'));
+          if (config.name !== 'learner-auth-staging' || config.vars.STAGING_ADMIN_ACCESS !== 'true') process.exit(1);
+          Object.assign(config.vars, {
+            STAGING_STAFF_ACCESS_AUD: '07bb5e0115e1feefb4e61a57eea30d7642afb2d820b5c036c389063c4ca54277',
+            PILOT_CAMPAIGN_ADMIN: 'true',
+            PILOT_COUPONS_ENABLED: 'true'
+          });
+          fs.writeFileSync(file, JSON.stringify(config));
+          NODE
           node -e 'const c=require("./build/server/wrangler.json"); if(c.name!=="learner-auth-staging" || c.d1_databases.length!==1 || c.d1_databases[0].database_id!=="c52e398f-4280-40a6-8244-854186dc6ef2" || c.routes?.length || c.route) process.exit(1)'
           CLOUDFLARE_ACCOUNT_ID="$EXPECTED_ACCOUNT_ID" node scripts/staging-command.mjs dry-run --expect-account "$EXPECTED_ACCOUNT_ID"
       - name: Check remote schema and record rollback version
