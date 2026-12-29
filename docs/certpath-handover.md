@@ -354,3 +354,9 @@ Public launch remains blocked. The app.certpath.uk sign-in hostname did not reso
 1. Confirm the intended restricted beta Worker, dedicated database, DNS and Cognito callback before changing routing. Retain private Access and closed public admission.
 2. With a controlled mailbox, rehearse sign-up, verification, unverified rejection, password reset and prior session revocation. Check challenge enforcement, per-IP and per-account throttles, policy approval, admission capacity and emergency pause.
 3. Verify that the same identity reaches shared practice and mock history with the correct entitlement. Review public policy wording and confirm the approved offer and capacity separately before opening registration. Do not expose staging or promote synthetic data.
+
+## 15D.8 — Private dashboard connection
+
+Use the existing Cognito callback, session, account logout, study bundle and learner dashboard API. BETA_PRIVATE_DASHBOARD=preview only applies in the restricted private configuration. The switch is absent by default. No migrations. No grant is created. Sessions with unrevoked grants are excluded from this first rehearsal. Remove the switch to roll back.
+
+On an approved isolated beta deployment verify the named subject, account link, empty dashboard, return to account and logout. Revisit the dashboard after logout and confirm denial. Public admission, redemption, study routes and Google must remain closed. Automated provider responses do not establish live email delivery or password recovery.

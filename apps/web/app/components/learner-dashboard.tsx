@@ -472,7 +472,7 @@ function StudySnapshot({ group }: { group: ExamGroup }) {
   );
 }
 
-export function LearnerDashboard({ coupons = false, shop = false, couponForm }: { coupons?: boolean; couponForm?: React.ReactNode; shop?: boolean }) {
+export function LearnerDashboard({ coupons = false, shop = false, couponForm, managedAccount = false }: { managedAccount?: boolean; coupons?: boolean; couponForm?: React.ReactNode; shop?: boolean }) {
   const navigate = useNavigate();
   const [dashboard, setDashboard] = useState<LearnerDashboard | null>(null);
   const [loading, setLoading] = useState(true);
@@ -518,14 +518,14 @@ export function LearnerDashboard({ coupons = false, shop = false, couponForm }: 
         Resume saved attempts or review your recent results by certification and
         exam version.
       </p>
-      <button
+      {managedAccount ? <a className="button-secondary" href="/account">Account and sign out</a> : <button
         className="button-secondary"
         type="button"
         onClick={() => void signOut()}
         disabled={signingOut}
       >
         {signingOut ? "Signing out…" : "Sign out"}
-      </button>
+      </button>}
       {signOutError && (
         <p className="form-errors" role="alert">
           {signOutError}
