@@ -3,7 +3,7 @@ on:
   workflow_dispatch:
     inputs:
       revision:
-        description: Reviewed full commit SHA from PR 333
+        description: Reviewed full commit SHA from PR 336
         required: true
         type: string
       mode:
@@ -12,6 +12,10 @@ on:
         type: choice
         default: dry-run
         options: [dry-run, deploy]
+      initialize_email_key:
+        description: First private email deployment only. Never replace an existing identity key.
+        type: boolean
+        default: false
       confirm:
         description: For deployment only, enter learner-auth-staging
         required: false
@@ -30,7 +34,7 @@ jobs:
       cancel-in-progress: false
     env:
       # Update only through review. Never run arbitrary branch code with deployment secrets.
-      REVIEWED_SHA: 096da0f965beae62d9e86368c103efc2eba4e650
+      REVIEWED_SHA: 25f12b4c28cdc682a730e5511b2cb1bd0d8d22f3
       EXPECTED_ACCOUNT_ID: ef67137c4d1556f7f51f1cb3f1f420f3
       WRANGLER_SEND_METRICS: 'false'
     steps:
@@ -95,6 +99,47 @@ jobs:
           cd apps/web
           node ../../node_modules/wrangler/bin/wrangler.js deployments status -c wrangler.staging.jsonc
           node ../../node_modules/wrangler/bin/wrangler.js secret list -c wrangler.staging.jsonc --format json | node -e 'const secrets=JSON.parse(require("fs").readFileSync(0,"utf8")); if(!secrets.some(s=>s.name==="ADMIN_TESTER_IPS")) throw Error("Missing staff allowlist")'
+      - name: Restrict private pilot mail and verify encrypted settings
+        if: success() && inputs.mode == 'deploy'
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          DESTINATION: ${{ secrets.CERTPATH_STAGING_MAIL_DESTINATION }}
+          INITIALIZE: ${{ inputs.initialize_email_key }}
+        run: |
+          set -euo pipefail
+          cd apps/web
+          test "$CLOUDFLARE_ACCOUNT_ID" = "$EXPECTED_ACCOUNT_ID"
+          node <<'NODE'
+          const fs = require('node:fs');
+          const file = 'build/server/wrangler.json';
+          const config = JSON.parse(fs.readFileSync(file, 'utf8'));
+          const recipient = process.env.DESTINATION;
+          if (!recipient || !/^[a-z0-9._+-]+@[a-z0-9.-]+\.[a-z]{2,}$/.test(recipient) ||
+              config.name !== 'learner-auth-staging' || config.send_email?.length ||
+              config.vars.PUBLIC_SITE_ORIGIN !== 'https://learner-auth-staging.certpath.workers.dev')
+            throw Error('Invalid private mail scope');
+          config.send_email = [{name:'PILOT_MAIL', allowed_sender_addresses:['recovery@certpath.uk'],
+            allowed_destination_addresses:[recipient]}];
+          config.vars.PILOT_EMAIL_MODE = 'private';
+          fs.writeFileSync(file, JSON.stringify(config));
+          NODE
+          unset DESTINATION
+          node scripts/staging-command.mjs dry-run --expect-account "$EXPECTED_ACCOUNT_ID"
+          cli=../../node_modules/wrangler/bin/wrangler.js
+          list() {
+            node "$cli" secret list -c wrangler.staging.jsonc --format json | node -e 'const a=JSON.parse(require("fs").readFileSync(0,"utf8"));if(!Array.isArray(a))process.exit(1);for(const v of a)console.log(v.name)'
+          }
+          names="$(list)"
+          for key in PILOT_EMAIL_RECIPIENT PILOT_EMAIL_SUBJECT PILOT_TURNSTILE_SECRET PILOT_TURNSTILE_SITE ADMIN_TESTER_IPS; do
+            grep -Fxq "$key" <<< "$names"
+          done
+          if ! grep -Fxq PILOT_EMAIL_KEY <<< "$names"; then
+            test "$INITIALIZE" = true
+            node -e 'process.stdout.write(require("node:crypto").randomBytes(48).toString("hex"))' | node "$cli" secret put PILOT_EMAIL_KEY -c wrangler.staging.jsonc
+            names="$(list)"
+            grep -Fxq PILOT_EMAIL_KEY <<< "$names"
+          fi
       - name: Publish only learner-auth-staging
         if: success() && inputs.mode == 'deploy'
         env:
