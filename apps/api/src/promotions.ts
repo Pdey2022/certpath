@@ -12,19 +12,15 @@ export function couponCode(raw: unknown) {
     ? raw.trim().toUpperCase() : null;
 }
 
-export async function redeem(db: SecurityDatabase, digest: string, raw: unknown, now: number, pilot = false) {
+// Only fixed SQL fragments vary. Redemption rechecks all conditions atomically.
+function eligibleCampaigns(pilot: boolean, specific: boolean) {
   const { campaigns, claims } = tables(pilot);
-  const code = couponCode(raw);
-  if (!code) return false;
-  const grant = await db.prepare(`
-    INSERT INTO learner_access_grants
-      (id,user_id,certification_id,feature,starts_at,expires_at,created_at,sku,source,operation_id)
-    SELECT ?1,u.id,c.id,'standard',?2,?3,?2,'${pilot ? 'PILOT:' : 'BETA:'}'||p.code,'grant',?4
+  return `
     FROM app_sessions s JOIN users u ON u.id=s.user_id
     ${pilot ? "" : "JOIN beta_members b ON b.user_id=u.id"}
     JOIN certifications c ON c.slug='cissp'
-    JOIN ${campaigns} p ON p.code=?5
-    WHERE s.token_digest=?6 AND s.revoked_at IS NULL AND s.expires_at>?2
+    JOIN ${campaigns} p ON ${specific ? "p.code=?5" : "1=1"}
+    WHERE s.token_digest=${specific ? "?6" : "?1"} AND s.revoked_at IS NULL AND s.expires_at>?2
       AND u.status='active' AND ${pilot ? "1" : "b.exam='CISSP'"} AND ${holdUntil("u.id")}<=?2
       AND NOT EXISTS(SELECT 1 FROM staff_roles WHERE user_id=u.id)
       ${pilot ? `AND NOT EXISTS(SELECT 1 FROM commerce_checkouts x
@@ -35,7 +31,22 @@ export async function redeem(db: SecurityDatabase, digest: string, raw: unknown,
       AND NOT EXISTS(SELECT 1 FROM ${claims} WHERE user_id=u.id)
       AND NOT EXISTS(SELECT 1 FROM learner_access_grants g
         WHERE g.user_id=u.id AND g.certification_id=c.id
-        AND g.revoked_at IS NULL AND g.expires_at>?2 AND g.starts_at<?3)
+        AND g.revoked_at IS NULL AND g.expires_at>?2 AND g.starts_at<?3)`;
+}
+
+export async function canRedeemPilotCoupon(db: SecurityDatabase, digest: string, now: number) {
+  return !!await db.prepare(`SELECT 1 ${eligibleCampaigns(true, false)} LIMIT 1`)
+    .bind(digest, now, now + 30 * day).first();
+}
+
+export async function redeem(db: SecurityDatabase, digest: string, raw: unknown, now: number, pilot = false) {
+  const code = couponCode(raw);
+  if (!code) return false;
+  const grant = await db.prepare(`
+    INSERT INTO learner_access_grants
+      (id,user_id,certification_id,feature,starts_at,expires_at,created_at,sku,source,operation_id)
+    SELECT ?1,u.id,c.id,'standard',?2,?3,?2,'${pilot ? 'PILOT:' : 'BETA:'}'||p.code,'grant',?4
+    ${eligibleCampaigns(pilot, true)}
     RETURNING id`).bind(crypto.randomUUID(),now,now+30*day,
       (pilot ? "pilot:" : "beta:")+crypto.randomUUID(),code,digest).first();
   return !!grant;

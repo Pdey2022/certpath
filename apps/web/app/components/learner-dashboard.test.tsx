@@ -393,7 +393,7 @@ test("mobile workspace focuses the current destination and Escape restores the t
 
 test("membership shortcuts match enabled pilot options with no current access", async () => {
   for (const coupons of [true, false]) {
-    installDashboardFetch(jsonResponse({ groups: [] }));
+    installDashboardFetch(jsonResponse({ groups: [], couponAvailable: true }));
     renderDashboard({ coupons, shop: !coupons });
     await screen.findByText("No active exam access");
     assert.equal(screen.queryByText("Redeem a Standard code")?.getAttribute("href"), coupons ? "#pilot-coupon" : undefined);
@@ -411,7 +411,7 @@ test("confirmed coupon refreshes dashboard once, rejected coupon keeps the form"
     const path = new URL(String(input), browser.location.href).pathname;
     if (path === "/api/practice/dashboard") {
       reads++;
-      return jsonResponse({ groups: accept ? [{
+      return jsonResponse({ couponAvailable: !accept, groups: accept ? [{
         certificationId: "cert-1", certificationName: "Synthetic certification",
         examVersionId: "version-1", versionKey: "v1", examVersionTitle: "Synthetic exam",
         access: { state: "active", endsAt: 900, graceEndsAt: null, graceDaysRemaining: 0 },
@@ -441,6 +441,12 @@ test("confirmed coupon refreshes dashboard once, rejected coupon keeps the form"
     assert.equal(screen.queryByText("No active exam access"), null);
     assert.equal(reads, 2);
     assert.equal(screen.queryByText("Redeem code"), null);
+    cleanup();
+    render(createElement(RouterProvider, { router }));
+    await screen.findByText(/Synthetic certification/);
+    assert.equal(reads, 3);
+    assert.equal(screen.queryByText("Redeem a Standard code"), null);
+    assert.equal(screen.queryByLabelText("Coupon code"), null);
   } finally {
     globalThis.FormData = original;
   }

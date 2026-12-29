@@ -10,7 +10,7 @@ import {comparePlans,flag} from "./beta-membership.ts";
 import {activityCard,domainSummary,schedule,topics,studyWeek} from "./beta-plan.ts";
 import { access, dashboard, membership, save, study, bookmark, revisionPage, reflection, retry, nextReview } from "./beta-membership.ts";
 import { samples } from "./beta-samples.ts";
-import { changeCampaign, campaignReport, redeem } from "./promotions.ts";
+import { canRedeemPilotCoupon, changeCampaign, campaignReport, redeem } from "./promotions.ts";
 import assert from "node:assert/strict";
 import test from "node:test";
 import { readFileSync,readdirSync } from "node:fs";
@@ -109,6 +109,11 @@ test("managed sign-in, challenge, signed callback, replay protection and logout"
   });
   env.BETA_INSIGHTS="live";
   env.BETA_GOOGLE="on";
+  const openPage=await (await betaRequest(request("/sign-in"),env,send)).text();
+  assert.match(openPage,/Verify your email/);
+  const closedPage=await (await betaRequest(request("/sign-in"),{...env,BETA_REGISTRATION:"closed"},send)).text();
+  assert.doesNotMatch(closedPage,/New learner\?/);
+  assert.match(closedPage,/Forgot your password/);
   const post="method=google&policy=v1&cf-turnstile-response=test&measure=yes";
   const start=()=>request("/identity/start","",post);
   assert.equal((await betaRequest(start(),{...env,BETA_ENABLED:"false"},send)).status,503);
@@ -264,6 +269,39 @@ test("managed sign-in, challenge, signed callback, replay protection and logout"
     assert.equal((await get("/api/practice/csrf")).status,403);
     assert.equal((await betaRequest(request("/account",session),env)).status,403);
   }
+  db.close();
+});
+
+test("pilot eligibility checks active campaigns, staff, claims and expiry",async()=>{
+  const {db,env}=setup();
+  const store=env.BETA_DB,now=Date.now(),day=86400000;
+  const digest=(i:number)=>i.toString(16).padStart(64,"0");
+  db.exec(`
+    INSERT INTO users(id,status,created_at,updated_at) VALUES ('owner','active',1,1);
+    INSERT INTO staff_roles(user_id,role,active,changed_by_ref,operation_id,reason,changed_at)
+      VALUES('owner','global_admin',1,'fixture','role','test',1);
+    INSERT INTO certifications(id,slug,display_name,created_by_user_id,created_operation_id,created_at)
+      VALUES ('exam','cissp','CISSP','owner','exam-op',1);
+  `);
+  db.prepare("INSERT INTO app_sessions(token_digest,user_id,created_at,expires_at,mfa_method,mfa_verified_at) VALUES (?,'owner',?,?, 'totp',?)")
+    .run(digest(99),now,now+60*day,now);
+  const add=async(i:number)=>{
+    const id=await enrol(env,String(i),i+"@example.test","v1",now);
+    assert.ok(id);
+    db.prepare("INSERT INTO app_sessions(token_digest,user_id,created_at,expires_at) VALUES (?,?,?,?)")
+      .run(digest(i),id,now,now+60*day);
+    return id;
+  };
+  const claim=(i:number,t=now)=>redeem(store,digest(i)," founding100 ",t);
+  await add(0);
+  assert.equal(await canRedeemPilotCoupon(store,digest(0),now),false);
+  assert.ok(await changeCampaign(store,"owner",digest(99),{action:"create",revision:0,code:"TESTPILOT"},now,true));
+  assert.equal(await canRedeemPilotCoupon(store,digest(0),now),true);
+  assert.equal(await canRedeemPilotCoupon(store,digest(99),now),false);
+  assert.equal(await canRedeemPilotCoupon(store,digest(0),now+46*day),false);
+  assert.equal(await redeem(store,digest(0),"TESTPILOT",now,true),true);
+  assert.equal(await canRedeemPilotCoupon(store,digest(0),now),false);
+  assert.equal(await canRedeemPilotCoupon(store,digest(0),now+31*day),false);
   db.close();
 });
 

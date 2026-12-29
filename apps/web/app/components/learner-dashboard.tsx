@@ -472,7 +472,7 @@ function StudySnapshot({ group }: { group: ExamGroup }) {
   );
 }
 
-export function LearnerDashboard({ coupons = false, shop = false }: { coupons?: boolean; shop?: boolean }) {
+export function LearnerDashboard({ coupons = false, shop = false, couponForm }: { coupons?: boolean; couponForm?: React.ReactNode; shop?: boolean }) {
   const navigate = useNavigate();
   const [dashboard, setDashboard] = useState<LearnerDashboard | null>(null);
   const [loading, setLoading] = useState(true);
@@ -553,7 +553,7 @@ export function LearnerDashboard({ coupons = false, shop = false }: { coupons?: 
 
       {!loading && !error && dashboard && (
         <nav className="study-actions" aria-label="Membership and help">
-          {coupons && <a href="#pilot-coupon">Redeem a Standard code</a>}
+          {coupons && dashboard.couponAvailable && <a href="#pilot-coupon">Redeem a Standard code</a>}
           {shop && <a href="#pilot-shop">Compare test plans</a>}
           <a href="mailto:support@certpath.uk">Get study support</a>
         </nav>
@@ -628,6 +628,7 @@ export function LearnerDashboard({ coupons = false, shop = false }: { coupons?: 
           ))}
         </div>
       )}
+      {!loading && !error && coupons && dashboard?.couponAvailable && couponForm}
     </section>
   );
 }

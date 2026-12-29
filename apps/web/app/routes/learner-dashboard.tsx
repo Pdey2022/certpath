@@ -44,8 +44,10 @@ export default function LearnerDashboardRoute({
       mobileNavigation="learner"
       links={links}
     >
-      <LearnerDashboard key={String(activated)} coupons={loaderData.coupons && !activated} shop={"staging" in loaderData && loaderData.staging === true} />
-      {loaderData.coupons && <div id="pilot-coupon" tabIndex={-1}><PilotCoupon onActivated={() => setActivated(true)} /></div>}
+      <LearnerDashboard key={String(activated)} coupons={loaderData.coupons && !activated}
+        shop={"staging" in loaderData && loaderData.staging === true}
+        couponForm={<div id="pilot-coupon" tabIndex={-1}><PilotCoupon onActivated={() => setActivated(true)} /></div>} />
+      {activated && <p role="status">Standard access activated.</p>}
       <PilotRecovery bind />
       <StudyDevices />
       {"staging" in loaderData && loaderData.staging === true ? (
@@ -96,11 +98,11 @@ export function loader({ request, context }: Route.LoaderArgs) {
 function PilotCoupon({ onActivated }: { onActivated: () => void }) {
   const [busy, setBusy] = useState(false);
   const [message, report] = useState("");
-  const [done, setDone] = useState(false);
+
   return <section className="card">
     <h2>CISSP pilot offer</h2>
     <p>Redeem one code per account for 30 days of Standard access. No card or automatic renewal. Your study history stays with this account.</p>
-    {!done && <form onSubmit={async event => {
+    <form onSubmit={async event => {
       event.preventDefault();
       if (busy) return;
       const code = String(new FormData(event.currentTarget).get("code")).trim();
@@ -121,15 +123,13 @@ function PilotCoupon({ onActivated }: { onActivated: () => void }) {
         const confirmation: unknown = await result.json();
         if (!result.ok || !confirmation || typeof confirmation !== "object" ||
             !("redeemed" in confirmation) || confirmation.redeemed !== true) throw Error();
-        setDone(true);
         onActivated();
-        report("Standard access activated.");
       } catch { report("We could not confirm activation. Refresh and check your access before retrying."); }
       finally { setBusy(false); }
     }}>
       <label>Coupon code <input name="code" required minLength={4} maxLength={32} autoComplete="off" /></label>{" "}
       <button className="button-primary" disabled={busy}>{busy ? "Checking…" : "Redeem code"}</button>
-    </form>}
+    </form>
     <p role="status">{message}</p>
 
   </section>;
