@@ -272,6 +272,39 @@ test("managed sign-in, challenge, signed callback, replay protection and logout"
   db.close();
 });
 
+test("pilot eligibility checks active campaigns, staff, claims and expiry",async()=>{
+  const {db,env}=setup();
+  const store=env.BETA_DB,now=Date.now(),day=86400000;
+  const digest=(i:number)=>i.toString(16).padStart(64,"0");
+  db.exec(`
+    INSERT INTO users(id,status,created_at,updated_at) VALUES ('owner','active',1,1);
+    INSERT INTO staff_roles(user_id,role,active,changed_by_ref,operation_id,reason,changed_at)
+      VALUES('owner','global_admin',1,'fixture','role','test',1);
+    INSERT INTO certifications(id,slug,display_name,created_by_user_id,created_operation_id,created_at)
+      VALUES ('exam','cissp','CISSP','owner','exam-op',1);
+  `);
+  db.prepare("INSERT INTO app_sessions(token_digest,user_id,created_at,expires_at,mfa_method,mfa_verified_at) VALUES (?,'owner',?,?, 'totp',?)")
+    .run(digest(99),now,now+60*day,now);
+  const add=async(i:number)=>{
+    const id=await enrol(env,String(i),i+"@example.test","v1",now);
+    assert.ok(id);
+    db.prepare("INSERT INTO app_sessions(token_digest,user_id,created_at,expires_at) VALUES (?,?,?,?)")
+      .run(digest(i),id,now,now+60*day);
+    return id;
+  };
+  const claim=(i:number,t=now)=>redeem(store,digest(i)," founding100 ",t);
+  await add(0);
+  assert.equal(await canRedeemPilotCoupon(store,digest(0),now),false);
+  assert.ok(await changeCampaign(store,"owner",digest(99),{action:"create",revision:0,code:"TESTPILOT"},now,true));
+  assert.equal(await canRedeemPilotCoupon(store,digest(0),now),true);
+  assert.equal(await canRedeemPilotCoupon(store,digest(99),now),false);
+  assert.equal(await canRedeemPilotCoupon(store,digest(0),now+46*day),false);
+  assert.equal(await redeem(store,digest(0),"TESTPILOT",now,true),true);
+  assert.equal(await canRedeemPilotCoupon(store,digest(0),now),false);
+  assert.equal(await canRedeemPilotCoupon(store,digest(0),now+31*day),false);
+  db.close();
+});
+
 test("coupons enforce global staff, expiry, access conflicts, one claim and capacity",async()=>{
   const {db,env}=setup();
   const store=env.BETA_DB,now=Date.now(),day=86400000;
@@ -299,10 +332,6 @@ test("coupons enforce global staff, expiry, access conflicts, one claim and capa
   };
   const claim=(i:number,t=now)=>redeem(store,digest(i)," founding100 ",t);
   const first=await add(0);
-  assert.equal(await canRedeemPilotCoupon(store,digest(0),now),false);
-  assert.ok(await changeCampaign(store,"owner",digest(99),{action:"create",revision:0,code:"TESTPILOT"},now,true));
-  assert.equal(await canRedeemPilotCoupon(store,digest(0),now),true);
-  assert.equal(await canRedeemPilotCoupon(store,digest(99),now),false);
   const toggle=(paused:boolean,revision:number,token=digest(99))=>
     brake(store,token,"owner",{allowedMethods:["totp"],maxAgeMs:60000},now,paused,revision);
   assert.equal(await toggle(true,0,digest(0)),false);
@@ -328,7 +357,6 @@ test("coupons enforce global staff, expiry, access conflicts, one claim and capa
   assert.equal(await edit("resume",1),false);
   assert.equal(await edit("resume",2),true);
   assert.equal(await claim(0),true);
-  assert.equal(await canRedeemPilotCoupon(store,digest(0),now),false);
   assert.equal(await claim(0,now+31*day),false);
   assert.equal(db.prepare("SELECT expires_at FROM learner_access_grants WHERE user_id=? AND feature='standard' AND source='grant'").get(first)?.expires_at,now+30*day);
   assert.match(membership(await snapshot(now),now),/30 days/);
