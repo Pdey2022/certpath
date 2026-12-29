@@ -402,3 +402,46 @@ test("membership shortcuts match enabled pilot options with no current access", 
     cleanup();
   }
 });
+
+test("confirmed coupon refreshes dashboard once, rejected coupon keeps the form", async () => {
+  const { default: Home } = await import("../routes/learner-dashboard");
+  let reads = 0;
+  let accept = false;
+  globalThis.fetch = async input => {
+    const path = new URL(String(input), browser.location.href).pathname;
+    if (path === "/api/practice/dashboard") {
+      reads++;
+      return jsonResponse({ groups: accept ? [{
+        certificationId: "cert-1", certificationName: "Synthetic certification",
+        examVersionId: "version-1", versionKey: "v1", examVersionTitle: "Synthetic exam",
+        access: { state: "active", endsAt: 900, graceEndsAt: null, graceDaysRemaining: 0 },
+        readiness: null, resumable: [], completed: [],
+      }] : [] });
+    }
+    if (path === "/api/practice/csrf") return jsonResponse({ csrfToken: "v1." + "x".repeat(43) });
+    if (path === "/api/practice/coupon") return jsonResponse({ redeemed: accept }, accept ? 200 : 409);
+    return jsonResponse({}, 503);
+  };
+  const original = globalThis.FormData;
+  try {
+    globalThis.FormData = browser.FormData as unknown as typeof FormData;
+    const router = createMemoryRouter([{ path: "*", element: createElement(Home, {
+      loaderData: { coupons: true, sandboxExam: null },
+    } as React.ComponentProps<typeof Home>) }], { initialEntries: ["/app/home"] });
+    render(createElement(RouterProvider, { router }));
+    await screen.findByText("No active exam access");
+    fireEvent.change(screen.getByLabelText("Coupon code"), {target: {value: "TEST"}});
+    fireEvent.click(screen.getByText("Redeem code"));
+    await screen.findByText(/Offer unavailable/);
+    assert.equal(reads, 1);
+    accept = true;
+    fireEvent.click(screen.getByText("Redeem code"));
+    await screen.findByText("Standard access activated.");
+    await screen.findByText(/Synthetic certification/);
+    assert.equal(screen.queryByText("No active exam access"), null);
+    assert.equal(reads, 2);
+    assert.equal(screen.queryByText("Redeem code"), null);
+  } finally {
+    globalThis.FormData = original;
+  }
+});
