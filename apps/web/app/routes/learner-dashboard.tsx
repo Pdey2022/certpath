@@ -37,14 +37,15 @@ const links = [
 export default function LearnerDashboardRoute({
   loaderData,
 }: Route.ComponentProps) {
+  const [activated, setActivated] = useState(false);
   return (
     <WorkspaceShell
       title="Learner dashboard"
       mobileNavigation="learner"
       links={links}
     >
-      <LearnerDashboard coupons={loaderData.coupons} shop={"staging" in loaderData && loaderData.staging === true} />
-      {loaderData.coupons && <div id="pilot-coupon" tabIndex={-1}><PilotCoupon /></div>}
+      <LearnerDashboard key={String(activated)} coupons={loaderData.coupons && !activated} shop={"staging" in loaderData && loaderData.staging === true} />
+      {loaderData.coupons && <div id="pilot-coupon" tabIndex={-1}><PilotCoupon onActivated={() => setActivated(true)} /></div>}
       <PilotRecovery bind />
       <StudyDevices />
       {"staging" in loaderData && loaderData.staging === true ? (
@@ -92,7 +93,7 @@ export function loader({ request, context }: Route.LoaderArgs) {
   };
 }
 
-function PilotCoupon() {
+function PilotCoupon({ onActivated }: { onActivated: () => void }) {
   const [busy, setBusy] = useState(false);
   const [message, report] = useState("");
   const [done, setDone] = useState(false);
@@ -121,7 +122,8 @@ function PilotCoupon() {
         if (!result.ok || !confirmation || typeof confirmation !== "object" ||
             !("redeemed" in confirmation) || confirmation.redeemed !== true) throw Error();
         setDone(true);
-        report("Standard access activated. Refresh your dashboard to see the change.");
+        onActivated();
+        report("Standard access activated.");
       } catch { report("We could not confirm activation. Refresh and check your access before retrying."); }
       finally { setBusy(false); }
     }}>
@@ -129,7 +131,7 @@ function PilotCoupon() {
       <button className="button-primary" disabled={busy}>{busy ? "Checking…" : "Redeem code"}</button>
     </form>}
     <p role="status">{message}</p>
-    {done && <a href="/app/home">Refresh dashboard</a>}
+
   </section>;
 }
 

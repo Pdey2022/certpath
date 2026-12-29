@@ -1,3 +1,4 @@
+import { staffSession } from "./staff-session";
 import { expireStaleCheckouts } from "@certpath/api/commerce/expire";
 import { verifyStaffAccess, verifyPilotAccess, verifiedRecoveryIdentity } from "./pilot-access";
 import { WorkerEntrypoint } from "cloudflare:workers";
@@ -114,6 +115,10 @@ export default {
       recoveryIdentity: pathname.startsWith("/api/auth/staging/recovery/") && scoped.verifiedPilotAccess
         ? await verifiedRecoveryIdentity(request) : null,
     };
+    if (isAdminSurfacePath(pathname) && new URL(request.url).origin === "https://learner-auth-staging.certpath.workers.dev") {
+      // The adapter clones this incoming Worker request, preserving its CF metadata.
+      return staffSession(request, async input => app.fetch(input as typeof request, studentEnv, ctx));
+    }
     return app.fetch(request, studentEnv, ctx);
   },
   scheduled(_controller, env, ctx) {

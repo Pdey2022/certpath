@@ -1,3 +1,4 @@
+import { staffSession } from "../workers/staff-session";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { generateKeyPair, SignJWT } from "jose";
@@ -38,5 +39,38 @@ test("only the staging Access application can authenticate a pilot request", asy
   for (const token of ["", "malformed", await sign({aud:"other"}), await sign({iss:"other"}),
     await sign({exp:1}), await sign({type:"org"}), await sign({email:""})]) {
     assert.equal(await verifyPilotAccess(req(token), undefined, resolve), false);
+  }
+});
+
+test("staff login ignores learner credentials and preserves cookie attributes", async () => {
+  const request = new Request("https://example.test/api/admin/auth/sign-in", {
+    headers: { Cookie: "certpath_session=legacy; __Host-certpath_session=learner; other=1" },
+  });
+  const response = await staffSession(request, async input => {
+    assert.equal(input.headers.get("cookie"), "other=1");
+    return new Response(null, { headers: [
+      ["Set-Cookie", "__Host-certpath_session=new; Secure; HttpOnly; Path=/; SameSite=Strict"],
+      ["Set-Cookie", "other=2"],
+    ] });
+  });
+  assert.deepEqual(response.headers.getSetCookie(), [
+    "__Host-certpath_staff_session=new; Secure; HttpOnly; Path=/; SameSite=Strict", "other=2",
+  ]);
+  assert.ok(request.headers.get("cookie")?.includes("learner"));
+});
+
+test("staff CSRF and logout use only staff credentials and clear only staff", async () => {
+  for (const action of ["csrf", "logout"]) {
+    const method = action === "csrf" ? "GET" : "POST";
+    const response = await staffSession(new Request("https://example.test/api/admin/staff-session/" + action, {
+      method, headers: { Cookie: "__Host-certpath_session=learner; __Host-certpath_staff_session=staff" },
+    }), async input => {
+      assert.equal(input.method, method);
+      assert.equal(new URL(input.url).pathname, "/api/auth/session/" + action);
+      assert.equal(input.headers.get("cookie"), "__Host-certpath_session=staff");
+      return new Response(null, { status: 204, headers: { "Set-Cookie": "__Host-certpath_session=; Max-Age=0; Secure; Path=/" } });
+    });
+    assert.equal(response.status, 204);
+    assert.equal(response.headers.get("set-cookie"), "__Host-certpath_staff_session=; Max-Age=0; Secure; Path=/");
   }
 });

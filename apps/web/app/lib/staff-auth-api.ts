@@ -11,7 +11,7 @@ import {
 
 const adminAuthRoot = "/api/admin/auth";
 const adminRoot = "/api/admin";
-const sessionRoot = "/api/auth/session";
+
 
 export class StaffAuthApiError extends Error {
   constructor(
@@ -88,6 +88,8 @@ export function signInStaff(email: string, password: string) {
 }
 
 export async function signOutStaff() {
+  const sessionRoot = typeof window !== "undefined" && window.location.origin === "https://learner-auth-staging.certpath.workers.dev"
+    ? "/api/admin/staff-session" : "/api/auth/session";
   const { csrfToken } = await requestJson(
     sessionRoot,
     "/csrf",
