@@ -24,6 +24,7 @@ const callback = origin + "/identity/callback";
 const binding = "__Host-certpath_beta";
 export interface BetaEnv {
   BETA_DIAGNOSTIC?:string;
+  BETA_PRIVATE_DASHBOARD?:string;
   BETA_DB: SecurityDatabase;
   BETA_ENABLED: string;
   BETA_TEST_SUBJECT?: string;
@@ -160,19 +161,26 @@ async function handle(req: Request, env: BetaEnv, send: typeof fetch) {
     return reply(429,"Too many attempts. Please try again shortly.",new Headers({"Retry-After":"60"}));
   };
   const standard=env.BETA_STANDARD_ENABLED==="true";
-  const screen=path==="/app/practice/live" || path==="/app/mock/live";
+  const privateDashboard=rehearsal && env.BETA_PRIVATE_DASHBOARD==="preview";
+  const home=privateDashboard && path==="/app/home";
+  const screen=home || path==="/app/practice/live" || path==="/app/mock/live";
   const asset=path==="/study.js" || path==="/study.css";
   if(screen || asset || path.startsWith("/api/practice/")){
     const endpoint=path.slice("/api/practice".length);
     const allowed=req.method==="GET" ? screen || asset ||
       /^\/(csrf|scopes|devices|(?:attempts|mocks)(?:\/[\w-]+)?)$/.test(endpoint)
       : req.method==="POST" && /^\/(devices|attempts|mocks|attempts\/[\w-]+\/answers|mocks\/[\w-]+\/(answers|position|submit))$/.test(endpoint);
-    if(!standard || !allowed)return reply(404,"Not found");
+    const previewRead=privateDashboard && req.method==="GET" &&
+      (home || asset || endpoint==="/dashboard");
+    if(!previewRead && (!standard || !allowed))return reply(404,"Not found");
     const address=req.headers.get("CF-Connecting-IP");
     if(!address || !(await env.BETA_STUDY_LIMIT.limit({key:"study-ip:"+address})).success)return throttled("study_limit");
     const token=opaqueCookieToken(cookie,hostCookie);
     const learner=token && await access(db,await sessionDigest(token),now);
-    if(!learner || !learner.until)return denied();
+    if(!learner || (!previewRead && !learner.until))return denied();
+    // Rehearse identity continuity only. No access grants or study permissions.
+    if(previewRead && await db.prepare("SELECT 1 FROM learner_access_grants WHERE user_id=? AND revoked_at IS NULL LIMIT 1")
+      .bind(learner.user_id).first())return denied();
     const key=await createCsrfToken("study-rate",learner.user_id,secret);
     if(!(await env.BETA_STUDY_LIMIT.limit({key})).success)return throttled("study_limit");
     if(await db.prepare(`SELECT 1 FROM learner_access_grants g JOIN certifications c ON c.id=g.certification_id
@@ -182,7 +190,7 @@ async function handle(req: Request, env: BetaEnv, send: typeof fetch) {
     const js=path==="/study.js";
     const content=asset ? (js ? (typeof __BETA_JS__==="string" && __BETA_JS__) :
       (typeof __BETA_CSS__==="string" && __BETA_CSS__)) :
-      '<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>CISSP Standard | CertPath</title><link rel="stylesheet" href="/study.css"><nav><a href="/account">My account</a><a href="/app/practice/live">Practice</a><a href="/app/mock/live">Timed mock</a></nav><main id="study">Loading CISSP study tools…</main><script defer src="/study.js"></script></html>';
+      '<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>CISSP Standard | CertPath</title><link rel="stylesheet" href="/study.css"><nav><a href="/account">My account</a>'+(home?'':'<a href="/app/practice/live">Practice</a><a href="/app/mock/live">Timed mock</a>')+'</nav><main id="study">Loading CISSP study tools…</main><script defer src="/study.js"></script></html>';
     if(!content)return paused();
     return new Response(content,{headers:{
       "Content-Type":(screen?"text/html":js?"text/javascript":"text/css")+"; charset=utf-8",
@@ -359,7 +367,7 @@ async function handle(req: Request, env: BetaEnv, send: typeof fetch) {
     const baseline=preview?await diagnosticAnswers(db,learner.user_id):[];
     const offer=standard && env.BETA_REDEMPTION==="open" && !learner.claimed && !learner.until && await intake(db) ?
       '<form method="post" action="/redeem" id="coupon" class="offer"><h2>30 days of CISSP Standard</h2><p>No card required. No automatic renewal.</p><label>Coupon code <input name="code" autocomplete="off" value="FOUNDING100" required maxlength="32"></label><button>Redeem free access</button></form>'+ (measuring?'<p><a href="/feedback">Passing for now? Share why (optional)</a></p>':'') : "";
-    return page(await dashboard(db,learner,now,(preview?diagnosticCard(baseline.length):"")+await planCard(db,learner.user_id,now),rows=>domainSummary(rows,baseline,!learner.until),!!offer)+offer+(standard && learner.until?'<p><a href="/app/practice/live">Standard practice</a> · <a href="/app/mock/live">Timed mock</a></p>':"")+'<p><a href="/devices">Manage study devices</a> · <a href="/privacy">Privacy and data</a></p>'+(measuring?'<p><a href="/feedback">Feedback and privacy</a></p>':"")+'<form method="post" action="/logout"><button>Sign out</button></form>');
+    return page(await dashboard(db,learner,now,(preview?diagnosticCard(baseline.length):"")+await planCard(db,learner.user_id,now),rows=>domainSummary(rows,baseline,!learner.until),!!offer)+(privateDashboard?'<p><a href="/app/home">Open learning dashboard</a></p>':"")+offer+(standard && learner.until?'<p><a href="/app/practice/live">Standard practice</a> · <a href="/app/mock/live">Timed mock</a></p>':"")+'<p><a href="/devices">Manage study devices</a> · <a href="/privacy">Privacy and data</a></p>'+(measuring?'<p><a href="/feedback">Feedback and privacy</a></p>':"")+'<form method="post" action="/logout"><button>Sign out</button></form>');
   }
   if (path==="/redeem" && req.method==="POST") {
     const token=opaqueCookieToken(cookie,hostCookie);

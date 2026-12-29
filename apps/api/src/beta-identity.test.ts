@@ -816,6 +816,18 @@ test("private rehearsal binds the verified Cognito subject and closes public int
   const path="/sample/diagnostic";
   assert.equal((await betaRequest(request(path,session),env)).status,404);
   const preview={...env,BETA_DIAGNOSTIC:"preview"};
+  const bridge={...env,BETA_PRIVATE_DASHBOARD:"preview"};
+  const progress="/api/practice/dashboard";
+  assert.equal((await betaRequest(request(progress,session),env)).status,404);
+  assert.equal((await betaRequest(request(progress),bridge)).status,403);
+  assert.equal((await betaRequest(request(progress,session),{...bridge,BETA_TEST_SUBJECT:crypto.randomUUID()})).status,403);
+  assert.match(await (await betaRequest(request("/account",session),bridge)).text(),/Open learning dashboard/);
+  const data=await betaRequest(request(progress,session),bridge);
+  assert.equal(data.status,200);
+  assert.deepEqual(await data.json(),{groups:[]});
+  for(const blocked of ["/api/practice/scopes","/app/mock/live","/app/practice/live"])
+    assert.equal((await betaRequest(request(blocked,session),bridge)).status,404);
+  assert.equal((await betaRequest(request(progress,session,"x"),bridge)).status,404);
   const home=async()=> (await betaRequest(request("/account",session),preview)).text();
   assert.match(await home(),/Start diagnostic/);
   assert.equal((await betaRequest(request(path,session),preview)).status,409);
@@ -850,6 +862,7 @@ test("private rehearsal binds the verified Cognito subject and closes public int
   assert.equal((await betaRequest(request("/redeem",session,"code=FOUNDING100"),env)).status,403);
   assert.equal((await betaRequest(request("/logout",session,"logout"),env)).status,303);
   assert.equal((await betaRequest(request("/account",session),env)).status,403);
+  assert.equal((await betaRequest(request(progress,session),bridge)).status,403);
   assert.equal((await login()).status,303);
   assert.equal(db.prepare("SELECT count(*) n FROM beta_members").get()?.n,1);
   db.close();

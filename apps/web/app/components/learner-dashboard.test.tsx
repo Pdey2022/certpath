@@ -45,7 +45,7 @@ function installDashboardFetch(response: Response, plan?: Response) {
   return paths;
 }
 
-function renderDashboard(options: { coupons?: boolean; shop?: boolean } = {}) {
+function renderDashboard(options: { managedAccount?: boolean; coupons?: boolean; shop?: boolean } = {}) {
   const router = createMemoryRouter(
     [{ path: "*", element: createElement(LearnerDashboard, options) }],
     { initialEntries: ["/app/home"] },
@@ -450,4 +450,13 @@ test("confirmed coupon refreshes dashboard once, rejected coupon keeps the form"
   } finally {
     globalThis.FormData = original;
   }
+});
+
+test("private managed learners return to their existing account for logout", async () => {
+  installDashboardFetch(jsonResponse({groups: []}));
+  renderDashboard({managedAccount: true});
+  await screen.findByText("No active exam access");
+  assert.equal(screen.getByText("Account and sign out").getAttribute("href"), "/account");
+  assert.equal(screen.queryByRole("button", {name:"Sign out"}), null);
+  assert.equal(screen.queryByText("Redeem a Standard code"), null);
 });
