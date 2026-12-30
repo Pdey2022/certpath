@@ -7,6 +7,14 @@ const tables = (pilot: boolean) => pilot
   : { campaigns: "beta_campaigns", claims: "beta_redemptions" };
 
 const day = 86400000;
+// Legacy campaign rows store a 45-day ceiling. Apply the shorter founding
+// window consistently to eligibility, the atomic grant, staff actions and reports.
+function redemptionEnd(pilot: boolean, prefix: "" | "p.") {
+  const end = prefix + "ends_at";
+  return pilot
+    ? `CASE WHEN ${prefix}code='FOUNDING100' THEN MIN(${end},${prefix}starts_at+${30 * day}) ELSE ${end} END`
+    : end;
+}
 export function couponCode(raw: unknown) {
   return typeof raw === "string" && /^[a-zA-Z0-9_-]{4,32}$/.test(raw.trim())
     ? raw.trim().toUpperCase() : null;
@@ -26,7 +34,7 @@ function eligibleCampaigns(pilot: boolean, specific: boolean) {
       ${pilot ? `AND NOT EXISTS(SELECT 1 FROM commerce_checkouts x
         WHERE x.user_id=u.id AND x.certification_id=c.id AND x.status IN ('pending','needs_support'))`
         : "AND EXISTS(SELECT 1 FROM beta_brake WHERE id=1 AND paused=0)"}
-      AND p.paused=0 AND p.action!='expire' AND p.starts_at<=?2 AND p.ends_at>?2
+      AND p.paused=0 AND p.action!='expire' AND p.starts_at<=?2 AND ${redemptionEnd(pilot,"p.")}>?2
       AND (SELECT COUNT(*) FROM ${claims} WHERE code=p.code)<p.capacity
       AND NOT EXISTS(SELECT 1 FROM ${claims} WHERE user_id=u.id)
       AND NOT EXISTS(SELECT 1 FROM learner_access_grants g
@@ -88,16 +96,16 @@ export async function changeCampaign(db:SecurityDatabase,actor:string,digest:str
     actor=?1,changed_at=?3,operation=?4,revision=revision+1,action=?6,
     paused=CASE WHEN ?6='pause' THEN 1 WHEN ?6='resume' THEN 0 ELSE paused END,
     capacity=CASE WHEN ?6='expand' THEN 100 ELSE capacity END
-    WHERE code=?5 AND revision=?7 AND ends_at>?3 AND action!='expire' AND ${authorised}
+    WHERE code=?5 AND revision=?7 AND ${redemptionEnd(pilot,"")}>?3 AND action!='expire' AND ${authorised}
       AND ((?6='pause' AND paused=0) OR (?6='resume' AND paused=1)
-        OR (?6='expand' AND capacity=25) OR ?6='expire')
+        OR (?6='expand' AND capacity=25 ${pilot ? "AND code!='FOUNDING100'" : ""}) OR ?6='expire')
     RETURNING code`).bind(...args,action,revision).first();
 }
 
 export async function campaignReport(db:SecurityDatabase,now:number,pilot=false) {
   const { campaigns: campaignTable, claims } = tables(pilot);
-  const campaigns=await db.prepare(`SELECT p.code,p.revision,p.capacity,p.starts_at,p.ends_at,
-    CASE WHEN p.action='expire' OR p.ends_at<=? THEN 'expired'
+  const campaigns=await db.prepare(`SELECT p.code,p.revision,p.capacity,p.starts_at,${redemptionEnd(pilot,"p.")} AS ends_at,
+    CASE WHEN p.action='expire' OR ${redemptionEnd(pilot,"p.")}<=? THEN 'expired'
       WHEN p.paused THEN 'paused' WHEN count(r.user_id)>=p.capacity THEN 'full'
       ELSE 'open' END status,count(r.user_id) used
     FROM ${campaignTable} p LEFT JOIN ${claims} r ON r.code=p.code
