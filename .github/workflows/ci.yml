@@ -32,7 +32,6 @@ jobs:
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           D1_TEMP: ${{ secrets.CERTPATH_D1_15D13C_TEMP }}
-          TURN_SITE: ${{ secrets.CERTPATH_PILOT_TURNSTILE_SITE }}
           TURN_SECRET: ${{ secrets.CERTPATH_PILOT_TURNSTILE_SECRET }}
           MAILBOX: ${{ secrets.CERTPATH_STAGING_MAIL_DESTINATION }}
         run: |
@@ -56,8 +55,7 @@ jobs:
           env.TURN_SITE=(env.TURN_SITE||'').trim();
           env.TURN_SECRET=(env.TURN_SECRET||'').trim();
           const expectedSite='0x4AAAAAAHJtwxCqSpKf-noW';
-          if(env.TURN_SECRET===expectedSite && env.TURN_SITE!==expectedSite) [env.TURN_SECRET,env.TURN_SITE]=[env.TURN_SITE,env.TURN_SECRET];
-          if(env.TURN_SITE!==expectedSite) throw Error('Pilot site key mismatch');
+          env.TURN_SITE=expectedSite;
           if(!/^0x[A-Za-z0-9_-]{24,}$/.test(env.TURN_SECRET)) throw Error('Pilot secret key format mismatch');
           if(!env.MAILBOX) throw Error('No mailbox');
           const inputs=closedPilotInputs({recipient:env.MAILBOX,site:env.TURN_SITE,secret:env.TURN_SECRET});
