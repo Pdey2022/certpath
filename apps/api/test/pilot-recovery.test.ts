@@ -309,3 +309,86 @@ it("verifies the invited mailbox once and resets the same learner without a new 
   expect((await env.DB.prepare("SELECT count(*) n FROM learner_password_credentials WHERE email_normalized=?")
     .bind(email).first<{n:number}>())?.n).toBe(1);
 });
+
+it("isolates public registration, enforces supersession and releases only the reset learner's lease",async()=>{
+  const origin="https://app.certpath.uk";
+  let time=Date.now();
+  const app=createApi(fetch,()=>time);
+  const pending:Promise<void>[]=[];
+  const messages=new Map<string,string>();
+  const service={
+    registration:true,recovery:true,key:crypto.randomUUID(),site:"test",
+    check:async(token:string)=>token==="passed",
+    defer:(task:Promise<void>)=>{pending.push(task);},
+    mail:{async send(m:{text:string;to:string}){
+      messages.set(m.to,m.text.split("\n\n")[1]!);
+      return {messageId:"accepted"};
+    }}
+  };
+  const config={DB:env.DB,PUBLIC_SITE_ORIGIN:origin,CSRF_HMAC_SECRET:crypto.randomUUID(),
+    PILOT_EMAIL_MODE:"public",publicLearner:service};
+  const headers=new Headers({Origin:origin,"cf-connecting-ip":"198.51.100.105","content-type":"application/json"});
+  const call=(path:string,body?:unknown)=>app.fetch(new Request(origin+"/api/auth/learner/"+path,
+    {headers,method:body?"POST":"GET",body:body?JSON.stringify(body):undefined}),config);
+  const csrf=async()=>{
+    const res=await call("csrf");
+    expect(res.status).toBe(200);
+    headers.set("Cookie",res.headers.get("set-cookie")!.split(";")[0]!);
+    headers.set("X-CSRF-Token",(await res.json() as {csrfToken:string}).csrfToken);
+  };
+  const email="one@example.org";
+  const start={email,action:"start",purpose:"register",consent:true,challenge:"passed"};
+  config.PILOT_EMAIL_MODE="off";
+  expect((await call("csrf")).status).toBe(404);
+  config.PILOT_EMAIL_MODE="public";
+  expect((await call("email",start)).status).toBe(403);
+  await csrf();
+  expect((await call("register-pilot",{})).status).toBe(404);
+  expect((await call("email",{...start,challenge:"wrong"})).status).toBe(403);
+  expect((await call("email",{...start,email:"bad@example.test"})).status).toBe(400);
+  const request=async(address:string,purpose="register")=>{
+    time++;
+    const data={...start,email:address,purpose};
+    const res=await call("email",data);
+    expect(res.status).toBe(200);
+    await Promise.all(pending);
+    const {issued}=await res.json() as {issued:number};
+    return {...data,issued,action:"confirm",code:messages.get(address)};
+  };
+  const stale=await request(email);
+  const valid=await request(email);
+  expect((await call("email",stale)).status).toBe(403);
+  const created=await call("email",valid);
+  expect(created.status).toBe(201);
+  const account=await created.json() as {email:string;password:string};
+  expect((await call("email",valid)).status).toBe(403);
+  await csrf();
+  const other=await request("two@example.org");
+  expect((await call("email",other)).status).toBe(201);
+  service.registration=false;
+  expect((await call("email",start)).status).toBe(404);
+  const cookies:string[]=[];
+  for(let i=0;i<2;i++){
+    await csrf();
+    const login=await call("sign-in",account);
+    expect(login.status).toBe(200);
+    cookies.push(login.headers.get("set-cookie")!.split(";")[0]!);
+  }
+  const uid=await env.DB.prepare("SELECT user_id FROM learner_password_credentials WHERE email=?").bind(email).first<string>("user_id");
+  expect(uid).toBeTruthy();
+  const state={devices:[{id:"existing"}],lease:{id:"previous"}};
+  await env.DB.prepare(`INSERT INTO audit_events(operation_id,actor_user_id,subject_type,subject_id,action,reason,details_json,occurred_at)
+    VALUES(?,?,'study_device',?,'study_register','Learner device management',?,?)`)
+    .bind(crypto.randomUUID(),uid,uid,JSON.stringify(state),time).run();
+  await csrf();
+  const reset=await request(email,"reset");
+  const result=await call("email",reset);
+  expect(result.status).toBe(200);
+  for (const cookie of cookies) expect(await activeStudentPage(env.DB,cookie)).toBe(false);
+  const saved=await env.DB.prepare("SELECT details_json FROM audit_events WHERE subject_type='study_device' AND subject_id=? ORDER BY rowid DESC LIMIT 1").bind(uid).first<string>("details_json");
+  expect(JSON.parse(saved!)).toEqual({...state,lease:null});
+  await csrf();
+  expect((await call("sign-in",account)).status).toBe(401);
+  await csrf();
+  expect((await call("sign-in",await result.json())).status).toBe(200);
+});
