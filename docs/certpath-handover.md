@@ -481,3 +481,9 @@ Reuse the reviewed pilot build, deployment assertions, closed mail inputs and D1
 ### Phase 15D.14 — protected rehearsal
 
 Reuse the staging signed mailbox verifier with a dedicated application audience and the existing pilot email flow. Deny requests before D1 when identity, host or audience fails. Keep the root site and staging separate. Confirm anonymous Access interception before enabling the single-mailbox journey. The current route set excludes coupon redemption and live practice. Verify those separately after approved content and entitlement setup.
+
+### 15D.15 — private Standard rehearsal
+
+Reuse the existing dashboard form, coupon grant transaction, study device checks and practice attempt API behind signed Access. PILOT_COUPONS_ENABLED and PILOT_PRACTICE_ENABLED default off. No checkout, mock or adaptive routes are added. The protected registration and reset rehearsal succeeded, including a redirect from the previous dashboard after reset and successful new sign-in.
+
+The approved private plan uses FOUNDING100 with 25 places, a 30-day redemption window from activation and 30 days of CISSP Standard per claim. The owner's test uses one place. Only numbered published CISSP questions without pending drafts qualify for private preparation. Exclude both additional records and any learner data. Reconcile the pilot content and campaign before enabling the switches. Public release still requires separate editorial and delivery checks.
