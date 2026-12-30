@@ -67,3 +67,12 @@ export async function verifyStaffAccess(request: Request, staffAudience: string,
     return false;
   }
 }
+
+export const pilotStaffOrigin = "https://staff.certpath.uk";
+const pilotStaffAudience = "f63739fec9e4dd5c9b03d593147a42eb43bc063e8cdf7125a1a78f59ecfa48c1";
+
+export async function verifyPilotStaff(request:Request, owner:string|undefined, resolveKey:JWTVerifyGetKey=keys) {
+  if (!owner || new URL(request.url).origin !== pilotStaffOrigin) return false;
+  const identity=await signedMailbox(request,pilotStaffAudience,resolveKey);
+  return !!identity && identity.email===owner;
+}
