@@ -175,3 +175,33 @@ test("staff host requires its own signed application token and owner",async()=>{
       await sign({aud:["74176a4dac426de50703333a77868858c5673201c50292e756b594acab6c934e"]})])
     assert.equal(await verifyPilotStaff(req(jwt),owner,resolve),false);
 });
+
+test("owner setup form retains same-origin POST headers in Chromium", async t=>{
+  const {readFileSync,existsSync}=await import("node:fs");
+  const {createServer}=await import("node:http");
+  const {execFile}=await import("node:child_process");
+  const {promisify}=await import("node:util");
+  const worker=readFileSync(new URL("../workers/pilot.ts",import.meta.url),"utf8");
+  const policy=worker.match(/"Referrer-Policy":request.method==="GET"\?"([^"]+)":"no-referrer"/)?.[1];
+  assert.equal(policy,"same-origin");
+  if(!existsSync("/usr/bin/google-chrome"))return t.skip("Chrome unavailable");
+  const observed:string[][]=[];
+  const server=createServer((req,res)=>{
+    res.setHeader("Content-Type","text/html");
+    if(req.method==="POST"){
+      observed.push([String(req.headers.origin),String(req.headers["sec-fetch-site"])]);
+      res.end("received");
+    }else{
+      res.setHeader("Referrer-Policy",policy!);
+      res.end('<form method="post"></form><script>document.forms[0].submit()</script>');
+    }
+  });
+  await new Promise<void>(resolve=>server.listen(0,"127.0.0.1",resolve));
+  try {
+    const addr=server.address();
+    assert.ok(addr && typeof addr!=="string");
+    const origin="http://127.0.0.1:"+addr.port;
+    await promisify(execFile)("/usr/bin/google-chrome",["--headless","--disable-gpu","--dump-dom",origin+"/first-owner"],{timeout:20000});
+    assert.deepEqual(observed,[[origin,"same-origin"]]);
+  }finally{server.close();}
+});
