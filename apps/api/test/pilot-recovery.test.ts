@@ -312,7 +312,7 @@ it("verifies the invited mailbox once and resets the same learner without a new 
 
 it("isolates public registration, enforces supersession and releases only the reset learner's lease",async()=>{
   const origin="https://app.certpath.uk";
-  let time=Date.now();
+  let time=Math.ceil(Date.now()/3600000)*3600000;
   const app=createApi(fetch,()=>time);
   const pending:Promise<void>[]=[];
   const messages=new Map<string,string>();
@@ -365,6 +365,18 @@ it("isolates public registration, enforces supersession and releases only the re
   await csrf();
   const other=await request("two@example.org");
   expect((await call("email",other)).status).toBe(201);
+  const third=await request("three@example.org");
+  for(let i=0;i<5;i++) expect((await call("email",{...third,code:"!".repeat(24)})).status).toBe(403);
+  expect((await call("email",third)).status).toBe(403);
+  const expiring=await request("late@example.org");
+  time+=600001;
+  expect((await call("email",expiring)).status).toBe(403);
+  const duplicate=await request(email);
+  expect((await call("email",duplicate)).status).toBe(403);
+  expect((await call("email",start)).status).toBe(429);
+  service.recovery=false;
+  expect((await call("email",{...start,purpose:"reset"})).status).toBe(404);
+  service.recovery=true;
   service.registration=false;
   expect((await call("email",start)).status).toBe(404);
   const cookies:string[]=[];
@@ -374,7 +386,7 @@ it("isolates public registration, enforces supersession and releases only the re
     expect(login.status).toBe(200);
     cookies.push(login.headers.get("set-cookie")!.split(";")[0]!);
   }
-  const uid=await env.DB.prepare("SELECT user_id FROM learner_password_credentials WHERE email=?").bind(email).first<string>("user_id");
+  const uid=(await env.DB.prepare("SELECT user_id FROM learner_password_credentials WHERE email=?").bind(email).first<{user_id:string}>())!.user_id;
   expect(uid).toBeTruthy();
   const state={devices:[{id:"existing"}],lease:{id:"previous"}};
   await env.DB.prepare(`INSERT INTO audit_events(operation_id,actor_user_id,subject_type,subject_id,action,reason,details_json,occurred_at)
@@ -385,8 +397,8 @@ it("isolates public registration, enforces supersession and releases only the re
   const result=await call("email",reset);
   expect(result.status).toBe(200);
   for (const cookie of cookies) expect(await activeStudentPage(env.DB,cookie)).toBe(false);
-  const saved=await env.DB.prepare("SELECT details_json FROM audit_events WHERE subject_type='study_device' AND subject_id=? ORDER BY rowid DESC LIMIT 1").bind(uid).first<string>("details_json");
-  expect(JSON.parse(saved!)).toEqual({...state,lease:null});
+  const saved=await env.DB.prepare("SELECT details_json FROM audit_events WHERE subject_type='study_device' AND subject_id=? ORDER BY rowid DESC LIMIT 1").bind(uid).first<{details_json:string}>();
+  expect(JSON.parse(saved!.details_json)).toEqual({...state,lease:null});
   await csrf();
   expect((await call("sign-in",account)).status).toBe(401);
   await csrf();
