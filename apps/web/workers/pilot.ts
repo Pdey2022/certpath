@@ -46,6 +46,7 @@ export default {
       const url=new URL(request.url);
       const owner=env.STAFF_OWNER;
       if (String(env.PUBLIC_SITE_ORIGIN)!==pilotStaffOrigin || !owner || !env.DB ||
+          String(env.STAFF_MFA_ALLOWED_METHODS)!=="totp" || String(env.STAFF_MFA_MAX_AGE_MS)!=="1800000" ||
           ![env.STAFF_MFA_SEAL_KEY,env.STAFF_RATE_LIMIT_HMAC_SECRET,env.CSRF_HMAC_SECRET].every(v=>v && v.length>=32) ||
           !await verifyPilotStaff(request,owner)) return notFound();
       const path=url.pathname;
@@ -71,7 +72,7 @@ export default {
         } catch {return page('<p>Setup could not complete. Check the existing staff account before trying again.</p>'+login,409);}
       }
       if(!isAdminSurfacePath(path) && !["/__manifest","/api/auth/session/csrf","/api/auth/session/logout"].includes(path))return notFound();
-      const scoped={...env,verifiedPilotStaff:true,STAFF_MFA_ALLOWED_METHODS:"totp",STAFF_MFA_MAX_AGE_MS:"1800000"};
+      const scoped={...env,verifiedPilotStaff:true};
       const result=await staffSession(request,async input=>staffApp.fetch(input as typeof request,scoped,ctx));
       const response=new Response(result.body,result);
       response.headers.set("Cache-Control","private, no-store");
