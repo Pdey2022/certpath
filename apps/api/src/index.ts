@@ -246,3 +246,5 @@ export async function activeStudentPage(db: ApiBindings["DB"], cookie: string | 
 }
 
 export { pruneRecoveryChallenges } from "./security/pilot-recovery.ts";
+
+export { provisionFirstPilotOwner } from "./pilot-owner-provisioning.ts";
