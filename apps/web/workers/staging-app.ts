@@ -1,3 +1,4 @@
+import { emailChallenge } from "./learner-email";
 import { staffSession } from "./staff-session";
 import { expireStaleCheckouts } from "@certpath/api/commerce/expire";
 import { verifiedPilotMailbox, verifyStaffAccess, verifyPilotAccess, verifiedRecoveryIdentity } from "./pilot-access";
@@ -125,24 +126,7 @@ export default {
       env.PILOT_TURNSTILE_SITE && env.PILOT_TURNSTILE_SECRET && env.PILOT_MAIL ? {
         email: identity.email, subject: identity.subject, key: env.PILOT_EMAIL_KEY,
         site: env.PILOT_TURNSTILE_SITE, mail: env.PILOT_MAIL,
-        check: async (token:string, ip:string) => {
-          const response = await fetch("https://challenges.cloudflare.com/turnstile/v0/siteverify", {
-            // The staging compatibility date rejects redirect "error" before sending.
-            // Never forward proof or secret to a redirect target. Reject 3xx below.
-            method:"POST", redirect:"manual", signal:AbortSignal.timeout(8000),
-            headers:{"Content-Type":"application/json"},
-            body:JSON.stringify({secret:env.PILOT_TURNSTILE_SECRET!,response:token,remoteip:ip}),
-          });
-          if (!response.ok) return "provider" as const;
-          const result = await response.json() as {success?:boolean;hostname?:string;action?:string;"error-codes"?:string[]};
-          if (result.success !== true) {
-            if (result["error-codes"]?.includes("invalid-input-secret")) return "configuration" as const;
-            return "challenge" as const;
-          }
-          if (result.hostname !== "learner-auth-staging.certpath.workers.dev") return "hostname" as const;
-          if (result.action !== "pilot_email") return "action" as const;
-          return true as const;
-        },
+        check: emailChallenge(env.PILOT_TURNSTILE_SECRET,"learner-auth-staging.certpath.workers.dev"),
       } : undefined;
     const studentEnv = {
       emailPilot,
