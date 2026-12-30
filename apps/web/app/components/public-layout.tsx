@@ -5,6 +5,7 @@ import {
   getLearnerAuthPreflight,
   getLearnerEmailLinkPreflight,
   isPilotSite,
+  isPublicLearner,
   isStagingLearnerAuth,
 } from "../lib/learner-auth-api";
 import { isPublicReleaseSite } from "../lib/release-mode";
@@ -42,7 +43,7 @@ function emailLinkApplies(): boolean {
   return (
     !isUiPreview &&
     !isPublicReleaseSite &&
-    !isPilotSite() &&
+    !isPublicLearner() && !isPilotSite() &&
     !isStagingLearnerAuth()
   );
 }

@@ -179,6 +179,7 @@ export function createApi(
     "/auth/cognito",
     createCognitoLearnerSandboxApi(fetcher),
   );
+  application.route("/auth/learner", createStagingLearnerAuthApi(now, verifyStagingPassword, true));
   application.route("/auth/local", createLocalLearnerAuthApi(now, localTestMail));
   application.route(
     "/auth/staging",

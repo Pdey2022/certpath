@@ -117,6 +117,7 @@ export async function consumeLocalRateLimit(
   request: Request,
   email: string | null,
   now: number,
+  publicDelivery = false,
 ): Promise<boolean> {
   const policy = ratePolicies[action];
   const windowStartedAt = Math.floor(now / policy.windowMs) * policy.windowMs;
@@ -128,6 +129,10 @@ export async function consumeLocalRateLimit(
   const buckets: Array<{ scope: string; value: string; limit: number }> = [
     { scope: `${action}_ip`, value: ip, limit: policy.maxIp },
   ];
+  if (publicDelivery && (action==="registration" || action==="recovery")) {
+    // Reserve separate hourly budgets so new accounts cannot exhaust recovery mail.
+    buckets.push({scope: action+"_ip", value:"global:learner-delivery", limit:75});
+  }
   if (email && policy.maxEmail) {
     buckets.push({
       scope: `${action}_email`,

@@ -19,6 +19,10 @@ const localStagingAuthOrigin =
 const pilotOrigin = import.meta.env?.VITE_CERTPATH_PILOT_ORIGIN;
 const pilotOriginFallback = "https://certpath-pilot.certpath.workers.dev";
 
+export function isPublicLearner() {
+  return typeof window!=="undefined" && window.location.origin==="https://app.certpath.uk";
+}
+
 export function isStagingLearnerAuth(): boolean {
   return (
     typeof window !== "undefined" &&
@@ -50,6 +54,7 @@ export function startGoogleSignIn(): void {
 }
 
 function authRoot(): string {
+  if (isPublicLearner()) return "/api/auth/learner";
   return isStagingLearnerAuth() ? stagingAuthRoot : localAuthRoot;
 }
 
@@ -139,7 +144,7 @@ export function registerLearner(email: string) {
 }
 
 export async function signInLearner(email: string, password: string) {
-  const headers = isStagingLearnerAuth()
+  const headers = isPublicLearner() || isStagingLearnerAuth()
     ? {
         "X-CSRF-Token": (await requestJson("/csrf", csrfResponseSchema))
           .csrfToken,
