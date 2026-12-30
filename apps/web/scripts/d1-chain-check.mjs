@@ -203,16 +203,20 @@ function checkFreshLearnerState({ configPath, persistPath, databaseName }) {
     "learner_access_grants", "pilot_campaigns", "pilot_redemptions",
     "practice_attempts", "timed_mock_attempts",
   ];
-  const query = tables.map((table) =>
-    `SELECT '${table}=' || count(*) AS name FROM ${table}`
-  ).join(" UNION ALL ");
+  const occupied = tables.map((table) =>
+    `EXISTS (SELECT 1 FROM ${table})`
+  ).join(" OR ");
+  const query = `SELECT CASE WHEN ${occupied} THEN 'occupied' ELSE 'empty' END AS name`;
   const result = runWrangler([
     "d1", "execute", databaseName, "--local", "--persist-to", persistPath,
     "-c", configPath, "--json", "--command", query,
   ]);
-  const counts = result.status === 0 ? parseMigrationNames(result.stdout) : [];
-  if (counts.length !== tables.length ||
-      tables.some((table) => !counts.includes(table + "=0"))) {
+  if (result.status !== 0) {
+    printDiagnostic(result.output);
+    throw new CliError("fresh_learner_query_failed", "Local empty-state query failed", 1);
+  }
+  const counts = parseMigrationNames(result.stdout);
+  if (counts.length !== 1 || counts[0] !== "empty") {
     throw new CliError("fresh_learner_state_invalid",
       "Cannot confirm empty identity, access, campaign and attempt tables", 1);
   }
