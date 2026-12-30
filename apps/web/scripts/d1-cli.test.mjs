@@ -645,7 +645,7 @@ test("pilot rollback preserves legacy user access and restores a pre-upgrade sna
     before = objects(db);
     db.prepare("VACUUM INTO ?").run(snapshot);
     const upgrades = files.filter(name => name >= "0031");
-    assert.deepEqual(upgrades.map(name => name.slice(0,4)), ["0031","0032","0033"]);
+    assert.deepEqual(upgrades.map(name => name.slice(0,4)), ["0031","0032","0033","0034"]);
     upgrades.forEach(apply);
     assert.equal(db.prepare("PRAGMA integrity_check").get().integrity_check, "ok");
     assert.ok(objects(db).length > before.length);
