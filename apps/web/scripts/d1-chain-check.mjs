@@ -192,6 +192,43 @@ function readLedger({ configPath, persistPath, databaseName }) {
   return parseMigrationNames(result.stdout);
 }
 
+// The production rehearsal starts from migrations alone. Never inspect a
+// deployed database or print row contents. Custom fixture chains have their
+// own schemas and are covered by the ledger checks above.
+function checkFreshLearnerState({ configPath, persistPath, databaseName }) {
+  const tables = [
+    "users", "auth_identities", "app_sessions", "staff_roles",
+    "learner_password_credentials", "learner_auth_tokens",
+    "staff_password_credentials", "staff_totp_credentials",
+    "learner_access_grants", "pilot_campaigns", "pilot_redemptions",
+    "practice_attempts", "timed_mock_attempts",
+  ];
+  const query = tables.map((table) =>
+    `SELECT '${table}' AS source, count(*) AS n FROM "${table}"`
+  ).join(" UNION ALL ");
+  const result = runWrangler([
+    "d1", "execute", databaseName, "--local", "--persist-to", persistPath,
+    "-c", configPath, "--json", "--command", query,
+  ]);
+  let rows;
+  if (result.status === 0) {
+    try {
+      const payload = JSON.parse(result.stdout.trim());
+      if (Array.isArray(payload) && payload.length === 1 && payload[0]?.success === true) {
+        rows = payload[0].results;
+      }
+    } catch {
+      // Reject unexpected CLI output without logging database content.
+    }
+  }
+  if (!Array.isArray(rows) || rows.length !== tables.length ||
+      tables.some((table, i) => rows[i]?.source !== table || rows[i]?.n !== 0)) {
+    throw new CliError("fresh_learner_state_invalid",
+      "Cannot confirm empty identity, access, campaign and attempt tables", 1);
+  }
+  console.log(`chain check: ${tables.length} learner and staff tables empty`);
+}
+
 function main() {
   const options = parseArgs(process.argv.slice(2));
   if (options.help) {
@@ -303,6 +340,10 @@ function main() {
         "d1_migrations does not match db/migrations/*.sql",
         1,
       );
+    }
+
+    if (migrationsDir === path.join(repoRoot, "db", "migrations")) {
+      checkFreshLearnerState({ ...work, persistPath });
     }
 
     // 4. A second apply must do nothing at all.
