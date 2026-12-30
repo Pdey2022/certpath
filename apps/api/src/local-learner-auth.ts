@@ -56,6 +56,7 @@ const learnerOrigin = "https://app.certpath.uk";
 const learnerIssuer = learnerOrigin + "/auth/email";
 type LocalAuthBindings = {
   publicLearner?: {
+    recipient?: string;
     key:string; site:string; registration:boolean; recovery:boolean;
     mail:Parameters<typeof recoveryMail>[0];
     check:NonNullable<LocalAuthBindings["emailPilot"]>["check"];
@@ -317,7 +318,7 @@ function registerSignInRoute(
     const live = isStaging && publicAuth(context.env);
     const generated = isStaging && (!!live || generatedAccounts(context.env));
     const mailbox = generated ? privateEmail(context.env) : null;
-    if (live && (isSyntheticEmail(email) || !context.req.header("CF-Connecting-IP")))
+    if (live && ((live.recipient !== undefined && email !== live.recipient) || isSyntheticEmail(email) || !context.req.header("CF-Connecting-IP")))
       return jsonResponseError(context,401,"invalid_credentials");
     const emailAccount = !!live || mailbox?.email === email;
     const lookupEmail = emailAccount ? email : generated
@@ -1131,6 +1132,7 @@ export function createStagingLearnerAuthApi(
     const input = body.value as Record<string,unknown>;
     const purpose = input.purpose;
     if ((purpose !== "register" && purpose !== "reset") || typeof input.email !== "string" ||
+      (live && live.recipient !== undefined && normalizeEmail(input.email) !== live.recipient) ||
       (!live && normalizeEmail(input.email) !== invited?.email) || input.consent !== true) return c.json({reason:"invite"},403);
     if (live && !(purpose==="register"?live.registration:live.recovery)) return c.body(null,404);
     const time = now(), email = normalizeEmail(input.email), key = new TextEncoder().encode(cfg.key);

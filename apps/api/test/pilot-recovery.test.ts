@@ -317,6 +317,7 @@ it("isolates public registration, enforces supersession and releases only the re
   const pending:Promise<void>[]=[];
   const messages=new Map<string,string>();
   const service={
+    recipient:undefined as string | undefined,
     registration:true,recovery:true,key:crypto.randomUUID(),site:"test",
     check:async(token:string)=>token==="passed",
     defer:(task:Promise<void>)=>{pending.push(task);},
@@ -343,6 +344,15 @@ it("isolates public registration, enforces supersession and releases only the re
   config.PILOT_EMAIL_MODE="public";
   expect((await call("email",start)).status).toBe(403);
   await csrf();
+  service.recipient=email;
+  for (const purpose of ["register","reset"]) {
+    for (const action of ["start","confirm"]) {
+      expect((await call("email",{...start,email:"other@example.org",purpose,action})).status).toBe(403);
+    }
+  }
+  expect(pending).toHaveLength(0);
+  expect(messages.size).toBe(0);
+  service.recipient=undefined;
   expect((await call("register-pilot",{})).status).toBe(404);
   expect((await call("email",{...start,challenge:"wrong"})).status).toBe(403);
   expect((await call("email",{...start,email:"bad@example.test"})).status).toBe(400);

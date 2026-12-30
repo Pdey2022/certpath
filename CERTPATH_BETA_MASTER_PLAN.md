@@ -298,3 +298,7 @@ The proposed pilot build pins the isolated production D1 UUID. Keep the entry cl
 ## 15D.13 — Learner email and recovery
 
 Prepare a separate public issuer with shared generated credentials, verification, account limits and study release on password reset. [Controls, rollback and remaining checks](docs/certpath-handover.md#15d13--public-learner-email-adapter-behind-a-closed-entry). Migration 0034 is proposed only. Keep the deployment guard closed. No remote schema change, public admission, campaign activation or email purchase.
+
+### Phase 15D.13B — closed rehearsal
+
+The learner Worker requires one server-only PILOT_EMAIL_RECIPIENT before email entry. Match the restricted PILOT_MAIL destination to that verified mailbox. Registration, recovery and sign-in must reject other addresses. Keep the checked-in entry mode closed, routes absent and campaign inactive. Verify migration 0034 separately before exercising authentication. Workers Free limits delivery to verified destinations. A broader launch needs delivery approval and a separate review of the recipient restriction.

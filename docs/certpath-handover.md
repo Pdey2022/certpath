@@ -465,3 +465,7 @@ Public sign-in maps a random subject under the learner issuer. Passwords must re
 On verified reset, credential rotation, session revocation and a study release snapshot share a batch. Preserve device registrations, grants, history and deadlines. The release only applies after a successful conditional credential update. No user email, credential or code belongs in logs.
 
 Before release, verify real provider eligibility, sender limits and failure monitoring, policy acceptance, capacity reservations, independently controlled inboxes, full practice navigation and managed recovery. Recheck route isolation and rollback in a private environment. Close registration first if needed. Preserve sign-in and recovery for existing members. Avoid dropping challenge state or reverting to a build unable to recognise the public issuer.
+
+### Phase 15D.13B — closed rehearsal
+
+The learner Worker requires one server-only PILOT_EMAIL_RECIPIENT before email entry. Match the restricted PILOT_MAIL destination to that verified mailbox. Registration, recovery and sign-in must reject other addresses. Keep the checked-in entry mode closed, routes absent and campaign inactive. Verify migration 0034 separately before exercising authentication. Workers Free limits delivery to verified destinations. A broader launch needs delivery approval and a separate review of the recipient restriction.

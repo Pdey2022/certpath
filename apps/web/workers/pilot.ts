@@ -28,7 +28,7 @@ function notFound(): Response {
 
 type PilotEnv = Env & { PILOT_ENTRY_MODE?: string; STAGING_TESTER_IPS?: string;
   PILOT_EMAIL_MODE?: string; LEARNER_REGISTRATION?: string; LEARNER_RECOVERY?:string;
-  PILOT_EMAIL_KEY?:string; PILOT_TURNSTILE_SECRET?:string; PILOT_TURNSTILE_SITE?:string;
+  PILOT_EMAIL_RECIPIENT?:string; PILOT_EMAIL_KEY?:string; PILOT_TURNSTILE_SECRET?:string; PILOT_TURNSTILE_SITE?:string;
   PILOT_MAIL?:{send(message:{from:string;to:string;subject:string;text:string}):Promise<{messageId:string}>};
   CSRF_HMAC_SECRET?:string;
 };
@@ -43,6 +43,8 @@ export default {
   async fetch(request, env: PilotEnv, ctx) {
     if (env.PILOT_ENTRY_MODE==="learner-email") {
       const url=new URL(request.url);
+      const recipient=env.PILOT_EMAIL_RECIPIENT?.trim().toLowerCase();
+      if (!recipient || !/^[^\s@,;<>]+@[^\s@,;<>]+[.][^\s@,;<>]+$/.test(recipient)) return notFound();
       const access=publicLearnerPath(request.method,url.pathname);
       if (!access || url.origin!=="https://app.certpath.uk" || String(env.PUBLIC_SITE_ORIGIN)!==url.origin ||
           env.PILOT_EMAIL_MODE!=="public" || !env.PILOT_EMAIL_KEY || env.PILOT_EMAIL_KEY.length<32 ||
@@ -56,6 +58,7 @@ export default {
         DB:env.DB, PUBLIC_SITE_ORIGIN:url.origin, CSRF_HMAC_SECRET:env.CSRF_HMAC_SECRET,
         PILOT_EMAIL_MODE:"public",
         publicLearner:{
+          recipient,
           registration:env.LEARNER_REGISTRATION==="true", recovery:env.LEARNER_RECOVERY==="true",
           key:env.PILOT_EMAIL_KEY,site:env.PILOT_TURNSTILE_SITE,mail:env.PILOT_MAIL,
           check:emailChallenge(env.PILOT_TURNSTILE_SECRET,url.hostname),
