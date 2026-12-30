@@ -412,3 +412,23 @@ Reviewed 30 December 2026 against staging revision `2334a8734b0ad1dee87ca98912d6
 | Operations | Confirm sender approval, bounce handling, delivery budget, support and privacy notices, redacted alerts, reviewed content, database restore rehearsal and a pinned rollback build. |
 
 Pause new admissions and redemption first. Preserve existing grants, identity keys and recovery. For an authentication incident separately suspend affected routes and revoke compromised sessions. Restore a schema-compatible reviewed build and verify a controlled learner before reopening. Never redirect public visitors to staging. Obtain separate owner decisions for mail costs, production resources, cohort rules and launch.
+
+## 15D.12 Isolated production rehearsal
+
+30 December 2026. Read-only inventory in the Certpath Cloudflare account found two D1 databases (learner staging and staff MFA sandbox) and five Workers (site, UI preview, learner staging, Stripe sandbox and staff MFA sandbox). Neither a pilot database nor a pilot Worker was listed. The pilot config has an all-zero database ID and enables workers.dev. It is unsuitable for public cutover. Do not reuse the staging ID. The public site stays on certpath-site.
+
+### What was rehearsed
+
+Reuse the repository db:chain check and the existing remote migration gate. The new check runs only against a fresh local Wrangler database using the canonical migration directory. It rejects missing results and seeded users, credentials, sessions, roles, grants, campaign data and attempts across 13 tables. It must never be used as an emptiness requirement for a populated live service. Separate SQLite rehearsal verified all 33 migration checksums on the 15D.11 base, clean foreign keys and integrity. No remote migration, restore or content import was performed.
+
+### Provisioning sequence for the release operator
+
+1. Reconfirm the account and inventory. After owner approval create one empty D1 named certpath-pilot in the intended production account. Record its actual UUID in the reviewed configuration change and compare it against the dashboard and all non-production bindings. Stop on a collision, existing data, unknown migration history or mismatched account. Keep credentials environment-specific.
+2. Pin the reviewed application revision. Run npm run verify and review the checksum ledger. Before authorising remote writes inspect the pending migration list for that exact target. On first provisioning expect the whole reviewed chain, currently 33 files. Reconcile future additions before applying. No staging exports, fixtures, staff credentials, grants or campaign rows may be promoted.
+3. With separate migration approval, apply the reviewed chain only to that empty database. Compare remote ledger names and order to the pinned files, run the existing migration gate in abort mode and verify integrity, foreign keys and initial zero counts. Stop on any discrepancy. Rehearse backup and recovery against an isolated disposable target before admitting real users.
+4. Keep the existing pilot tester entry point inaccessible publicly. Require the reviewed learner route allowlist, workers.dev and preview URLs disabled, exact HTTPS origin https://app.certpath.uk, dedicated secrets and closed registration, redemption and billing before binding any custom domain. Verify both source and generated deployment configuration. No staging fallback. Check the existing site and staff access independently.
+5. Only after a separate routing decision, confirm TLS, closed registration, protected route rejection, no admin or sandbox endpoints and no private caching. Verify the deployed revision. A push to main can publish the public site. Keep this work off main until release review.
+
+### Stop and recover
+
+On an initial migration error leave the target unbound, preserve the ledger and diagnostics and review a forward fix. Never rerun blindly or delete a database. On a failed first route activation remove only the new binding after approval. On subsequent releases pause admission and redemption, restore the last compatible Worker and retain existing D1, identity keys, session revocations and study history. Reconcile intervening writes before any separately approved data recovery. Confirm staff isolation and learner history before reopening.

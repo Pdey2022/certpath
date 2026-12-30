@@ -192,6 +192,37 @@ function readLedger({ configPath, persistPath, databaseName }) {
   return parseMigrationNames(result.stdout);
 }
 
+// The production rehearsal starts from migrations alone. Never inspect a
+// deployed database or print row contents. Custom fixture chains have their
+// own schemas and are covered by the ledger checks above.
+function checkFreshLearnerState({ configPath, persistPath, databaseName }) {
+  const tables = [
+    "users", "auth_identities", "app_sessions", "staff_roles",
+    "learner_password_credentials", "learner_auth_tokens",
+    "staff_password_credentials", "staff_totp_credentials",
+    "learner_access_grants", "pilot_campaigns", "pilot_redemptions",
+    "practice_attempts", "timed_mock_attempts",
+  ];
+  const occupied = tables.map((table) =>
+    `EXISTS (SELECT 1 FROM ${table})`
+  ).join(" OR ");
+  const query = `SELECT CASE WHEN ${occupied} THEN 'occupied' ELSE 'empty' END AS name`;
+  const result = runWrangler([
+    "d1", "execute", databaseName, "--local", "--persist-to", persistPath,
+    "-c", configPath, "--json", "--command", query,
+  ]);
+  if (result.status !== 0) {
+    printDiagnostic(result.output);
+    throw new CliError("fresh_learner_query_failed", "Local empty-state query failed", 1);
+  }
+  const counts = parseMigrationNames(result.stdout);
+  if (counts.length !== 1 || counts[0] !== "empty") {
+    throw new CliError("fresh_learner_state_invalid",
+      "Cannot confirm empty identity, access, campaign and attempt tables", 1);
+  }
+  console.log(`chain check: ${tables.length} learner and staff tables empty`);
+}
+
 function main() {
   const options = parseArgs(process.argv.slice(2));
   if (options.help) {
@@ -303,6 +334,10 @@ function main() {
         "d1_migrations does not match db/migrations/*.sql",
         1,
       );
+    }
+
+    if (migrationsDir === path.join(repoRoot, "db", "migrations")) {
+      checkFreshLearnerState({ ...work, persistPath });
     }
 
     // 4. A second apply must do nothing at all.
