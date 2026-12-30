@@ -1708,7 +1708,7 @@ it("limits pilot coupons across sessions and preserves the final place under con
   await database.prepare(`INSERT INTO certifications
     (id,slug,display_name,created_by_user_id,created_operation_id,created_at)
     VALUES (?,'cissp','Pilot exam',?,?,?)`).bind(exam,admin.userId,crypto.randomUUID(),clock).run();
-  const code = "PILOT_TEST";
+  let code = "PILOT_TEST";
   const change = (action:string, revision:number, actor=admin) =>
     adminRequest("POST","/admin/promotions",{campaigns:true,cookie:actor.cookie,token:actor.token,body:{code,action,revision}});
   expect((await adminRequest("GET","/admin/promotions",{cookie:admin.cookie})).status).toBe(503);
@@ -1745,6 +1745,19 @@ it("limits pilot coupons across sessions and preserves the final place under con
   expect(await expired.json()).toMatchObject({campaigns:[{status:"expired",used:25}]});
   expect(await database.prepare("SELECT feature, expires_at-starts_at AS duration FROM learner_access_grants WHERE user_id=? AND revoked_at IS NULL")
     .bind(learner.id).first()).toEqual({feature:"standard",duration:30*86400000});
+  code = "FOUNDING100";
+  expect((await change("create",0)).status).toBe(200);
+  expect((await change("expand",1)).status).toBe(409);
+  const start = Date.now()-30*86400000;
+  await database.prepare("UPDATE pilot_campaigns SET starts_at=?,ends_at=?,operation=? WHERE code=?")
+    .bind(start,start+45*86400000,crypto.randomUUID(),code).run();
+  const {canRedeemPilotCoupon,campaignReport}=await import("../src/promotions.ts");
+  const fresh=await account(), cutoff=start+30*86400000;
+  expect(await canRedeemPilotCoupon(database,fresh.tokenDigest,cutoff-1)).toBe(true);
+  expect(await canRedeemPilotCoupon(database,fresh.tokenDigest,cutoff)).toBe(false);
+  expect(await redeem(database,fresh.tokenDigest,code,cutoff,true)).toBe(false);
+  expect((await campaignReport(database,cutoff,true)).campaigns).toContainEqual(
+    expect.objectContaining({code,status:"expired",ends_at:cutoff,capacity:25,used:0}));
 },30000);
 
 it("rechecks MFA and session existence before returning operational alerts", async () => {

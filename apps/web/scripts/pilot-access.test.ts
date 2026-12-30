@@ -136,3 +136,22 @@ test("rehearsal binds the signed mailbox to the isolated application and host", 
     assert.equal(await verifyRehearsal(req(invalid),audience,mailbox,resolve),false);
   }
 });
+
+test("protected Standard switches isolate coupon, attempt and answer routes",()=>{
+  const root="/api/practice/attempts";
+  const attempt=root+"/12345678-abcd-4321-8abc-123456789abc";
+  const coupon="/api/practice/coupon";
+  const practice={practice:true};
+  const both={...practice,coupons:true};
+  assert.equal(publicLearnerPath("POST",coupon,practice),null);
+  assert.equal(publicLearnerPath("POST",coupon,{coupons:true}),"session");
+  assert.equal(publicLearnerPath("GET",coupon,both),null);
+  for(const [verb,path] of [["GET","/app/practice/live"],["GET","/app/practice/live.data"],
+    ["GET",root],["GET",attempt],["POST",root],["POST",attempt+"/answers"]] as const){
+    assert.equal(publicLearnerPath(verb,path,{coupons:true}),null);
+    assert.equal(publicLearnerPath(verb,path,practice),"session");
+  }
+  for(const path of [root+"/bad",attempt+"/answers/",attempt+"%2fanswers","/api/practice/mocks",
+    "/api/practice/adaptive","/api/admin/coupons","/api/commerce/checkout","/admin"])
+    for(const verb of ["GET","POST"]) assert.equal(publicLearnerPath(verb,path,both),null);
+});

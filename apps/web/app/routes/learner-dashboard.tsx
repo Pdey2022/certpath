@@ -64,6 +64,7 @@ export default function LearnerDashboardRoute({
 export function loader({ request, context }: Route.LoaderArgs) {
   const env: {
     PILOT_COUPONS_ENABLED?: string;
+    PILOT_ENTRY_MODE?: string;
     STRIPE_TEST_KEY?: string;
     COMMERCE_WEBHOOK_SECRET?: string;
     PUBLIC_SITE_ORIGIN?: string;
@@ -90,7 +91,8 @@ export function loader({ request, context }: Route.LoaderArgs) {
   return {
     staging,
     coupons: env.PILOT_COUPONS_ENABLED === "true" && env.PUBLIC_SITE_ORIGIN === origin &&
-      origin === "https://learner-auth-staging.certpath.workers.dev",
+      (origin === "https://learner-auth-staging.certpath.workers.dev" ||
+       (origin === "https://app.certpath.uk" && env.PILOT_ENTRY_MODE === "learner-email")),
     sandboxExam: staging ? (env.STAGING_SANDBOX_EXAM ?? null) : null,
   };
 }

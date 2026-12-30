@@ -20,7 +20,15 @@ export function emailChallenge(secret:string, hostname:string) {
   };
 }
 
-export function publicLearnerPath(method:string,path:string) {
+export function publicLearnerPath(method:string,path:string,
+  features: { coupons?: boolean; practice?: boolean } = {}) {
+  if (features.coupons === true && method === "POST" && path === "/api/practice/coupon") return "session";
+  if (features.practice === true) {
+    if (method === "GET" && (path === "/app/practice/live" || path === "/app/practice/live.data" ||
+        /^\/api\/practice\/attempts(?:\/[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})?$/.test(path))) return "session";
+    if (method === "POST" && (path === "/api/practice/attempts" ||
+        /^\/api\/practice\/attempts\/[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}\/answers$/.test(path))) return "session";
+  }
   if (method==="GET") {
     if (["/sign-in","/sign-in.data","/__manifest","/api/auth/learner/preflight",
       "/api/auth/learner/csrf","/api/auth/learner/email"].includes(path)) return "anonymous";
