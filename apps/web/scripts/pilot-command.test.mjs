@@ -25,19 +25,19 @@ import {
 
 const CLI = fileURLToPath(new URL("./pilot-command.mjs", import.meta.url));
 
-// Shaped like the artefact `npm run build:pilot` writes once the pilot database
-// is provisioned: the stamp the publish job adds, the non-indexable flag, the
-// staff MFA policy `wrangler.pilot.jsonc` declares, and a real database id. The
-// real `wrangler.pilot.jsonc` still carries the all-zero placeholder, which is
-// why the guard's placeholder refusal is tested separately below and why
-// `npm run dry-run:pilot` refuses today.
+// Representative closed pilot build with the approved production binding.
 function pilotConfig() {
   return {
     configPath: "C:\\repo\\apps\\web\\wrangler.pilot.jsonc",
     name: "certpath-pilot",
     main: "index.js",
+    workers_dev: false,
+    preview_urls: false,
     compatibility_date: "2026-11-10",
     vars: {
+      PILOT_ENTRY_MODE: "closed",
+      PUBLIC_SITE_ORIGIN: "https://app.certpath.uk",
+      LEARNER_GOOGLE_OIDC_ENABLED: "false",
       INDEXING_ENABLED: "false",
       STAFF_MFA_ALLOWED_METHODS: "totp",
       STAFF_MFA_MAX_AGE_MS: "28800000",
@@ -47,7 +47,7 @@ function pilotConfig() {
       {
         binding: "DB",
         database_name: "certpath-pilot",
-        database_id: "11111111-1111-4111-8111-111111111111",
+        database_id: "e226fc3d-2277-4632-84e7-a7c795ed7131",
       },
     ],
   };
@@ -441,4 +441,27 @@ test("only dry-run carries --dry-run, and only deploy has no guard-free path", (
     parsePilotDeployOptions(["--expect-account", EXPECTED]),
     { expectAccount: EXPECTED },
   );
+});
+
+test("closed pilot refuses uploads even with a valid stamped configuration", (t) => {
+  const result = runCli(workspace(t), ["deploy", "--expect-account", EXPECTED]);
+  assert.equal(result.status, 1, result.output);
+  assert.match(result.output, /pilot_release_closed/);
+});
+
+test("closed pilot refuses alternate bindings, exposure and enabled identity", () => {
+  const c = pilotConfig();
+  for (const patch of [
+    { workers_dev: true }, { workers_dev: undefined }, { preview_urls: true },
+    { route: "app.certpath.uk/*" }, { routes: ["example.org/*"] },
+    { send_email: [{ name: "MAIL" }] },
+    ...[{ PILOT_ENTRY_MODE: "private-tester" }, { PILOT_ENTRY_MODE: undefined },
+      { PUBLIC_SITE_ORIGIN: "https://example.org" }, { LEARNER_GOOGLE_OIDC_ENABLED: "true" }]
+      .map(change => ({ vars: { ...c.vars, ...change } })),
+  ]) assert.throws(() => assertPilotDeployConfig({ ...c, ...patch }), { code: "pilot_exposure" });
+  for (const change of [{ database_id: "11111111-1111-4111-8111-111111111111" },
+    { remote: true }, { preview_database_id: "other" }]) {
+    assert.throws(() => assertPilotDeployConfig({ ...c,
+      d1_databases: [{ ...c.d1_databases[0], ...change }] }), { code: "pilot_database_unapproved" });
+  }
 });
