@@ -3,8 +3,8 @@ import { useEffect, useRef, useState } from "react";
 type Widget = { render:(el:HTMLElement, options:Record<string,unknown>)=>string;
   remove:(id:string)=>void };
 
-export function EmailPilot({onReady}:{onReady:(address:string,password:string)=>void}) {
-  const [purpose,choose]=useState("register");
+export function EmailPilot({onReady,live=false,registration=true,recovery=true}:{live?:boolean;registration?:boolean;recovery?:boolean;onReady:(address:string,password:string)=>void}) {
+  const [purpose,choose]=useState(registration?"register":"reset");
   const [address,setAddress]=useState("");
   const [busy,setBusy]=useState(false);
   const [error,fail]=useState("");
@@ -12,7 +12,8 @@ export function EmailPilot({onReady}:{onReady:(address:string,password:string)=>
   const [challenge,verify]=useState("");
   const [attempt,restart]=useState(0);
   const holder=useRef<HTMLDivElement>(null);
-  const root="/api/auth/staging/email";
+  const base=live?"/api/auth/learner":"/api/auth/staging";
+  const root=base+"/email";
   useEffect(()=>{
     if(proof) return;
     let active=true, id:string|undefined;
@@ -38,7 +39,7 @@ export function EmailPilot({onReady}:{onReady:(address:string,password:string)=>
     };
     void render().catch(unavailable);
     return ()=>{active=false;if(id) widget()?.remove(id);script.remove();};
-  },[attempt,proof]);
+  },[attempt,proof,root]);
   function again(){setProof(null);verify("");restart(n=>n+1);}
   return <form className="editor-form" onSubmit={async event=>{
     event.preventDefault();
@@ -48,7 +49,7 @@ export function EmailPilot({onReady}:{onReady:(address:string,password:string)=>
     try {
       let csrf=proof?.csrf;
       if(!csrf) {
-        const session=await fetch("/api/auth/staging/csrf",{cache:"no-store"});
+        const session=await fetch(base+"/csrf",{cache:"no-store"});
         if(!session.ok) { again();fail("Your sign-in session is unavailable. Reload the page.");return; }
         csrf=(await session.json() as {csrfToken:string}).csrfToken;
       }
@@ -83,17 +84,18 @@ export function EmailPilot({onReady}:{onReady:(address:string,password:string)=>
     } catch {if(!proof) again();fail("Could not confirm the request. Check your connection and try again.");}
     finally {setBusy(false);}
   }}>
-    <h2>Private learner access</h2>
+    <h2>{live?"Learner account":"Private learner access"}</h2>
     <label>Action<select disabled={busy||!!proof} value={purpose} onChange={e=>choose(e.target.value)}>
-      <option value="register">Create an account</option><option value="reset">Reset password</option>
+      {registration&&<option value="register">Create an account</option>}{recovery&&<option value="reset">Reset password</option>}
     </select></label>
-    <label>Invited email<input required type="email" autoComplete="email" disabled={busy||!!proof}
+    <label>{live?"Email address for verification":"Invited email"}<input required type="email" autoComplete="email" disabled={busy||!!proof}
       value={address} onChange={e=>setAddress(e.target.value)} /></label>
     {proof?<><p>If eligible, you’ll receive a code. Enter it here within ten minutes.</p>
-      <label>Email code<input name="code" autoComplete="one-time-code" required /></label>
+      <label>Email code<input autoFocus name="code" maxLength={24} spellCheck={false} autoComplete="one-time-code" required /></label>
       <button type="button" disabled={busy} onClick={()=>{again();fail("");}}>Start again</button></>:
-      <><label><input type="checkbox" required /> {purpose==="register"?"Use my email for my private learner account and recovery.":"Replace my password and sign out all sessions."}</label>
+      <><label><input type="checkbox" required /> {purpose==="register"?(live?"Use my email for my learner account and password recovery.":"Use my email for my private learner account and recovery."):"Replace my password and sign out all sessions."}</label>
       <div ref={holder} /></>}
+    {error && !proof && !busy && <button type="button" onClick={()=>{again();fail("");}}>Retry verification</button>}
     {error && <p role="alert">{error}</p>}
     <button className="button-primary" disabled={busy||(!proof&&!challenge)}>{proof?"Verify email":"Send verification code"}</button>
   </form>;
