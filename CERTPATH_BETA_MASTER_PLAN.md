@@ -302,3 +302,7 @@ Prepare a separate public issuer with shared generated credentials, verification
 ### Phase 15D.13B — closed rehearsal
 
 The learner Worker requires one server-only PILOT_EMAIL_RECIPIENT before email entry. Match the restricted PILOT_MAIL destination to that verified mailbox. Registration, recovery and sign-in must reject other addresses. Keep the checked-in entry mode closed, routes absent and campaign inactive. Verify migration 0034 separately before exercising authentication. Workers Free limits delivery to verified destinations. A broader launch needs delivery approval and a separate review of the recipient restriction.
+
+### 15D.13C — first installation checks
+
+Reuse the reviewed pilot build, deployment assertions, closed mail inputs and D1 migration ledger. Keep routine uploads disabled. Before installation verify the Certpath account, exact pilot UUID, ordered migration names, empty learner state and absence of an existing Worker. A first installation must have no routes, preview URL or workers.dev endpoint. Check encrypted binding names without logging values. Stop on partial installation and inspect before retrying. Installation alone cannot exercise Turnstile or establish email delivery. A separate protected route and explicit activation are required for a live rehearsal.
