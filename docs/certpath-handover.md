@@ -432,3 +432,12 @@ Reuse the repository db:chain check and the existing remote migration gate. The 
 ### Stop and recover
 
 On an initial migration error leave the target unbound, preserve the ledger and diagnostics and review a forward fix. Never rerun blindly or delete a database. On a failed first route activation remove only the new binding after approval. On subsequent releases pause admission and redemption, restore the last compatible Worker and retain existing D1, identity keys, session revocations and study history. Reconcile intervening writes before any separately approved data recovery. Confirm staff isolation and learner history before reopening.
+
+
+## 15D.12B Production D1 evidence
+
+30 December 2026. Cloudflare created certpath-pilot with automatic placement. The dashboard and the pinned initialization job found no application objects. The previous staging and sandbox databases were excluded by account, name and UUID checks. No staging data was imported.
+
+- [Initialization](https://github.com/Pdey2022/certpath/actions/runs/52742113255) checked all 33 checksums and pending names against revision de2b31eeafd6e0c11fa15a8a08b72e57072e1a33. All migrations applied. The run then failed on the remote SQLite integrity_check command. Do not replay initialization.
+- [Verification only](https://github.com/Pdey2022/certpath/actions/runs/52742309570) passed the ordered ledger comparison, schema object name and type comparison, D1 quick_check, foreign_key_check, 13 zero-count checks and migration gate. No migrations remain pending at this revision. The remote quick check is narrower than a full SQLite integrity check.
+- The temporary workflow was retired and the account token revoked. The shared Wrangler grant and normal deployment credential were retained. The pilot configuration still has a placeholder ID. Before any binding, compare the live dashboard UUID with the approved provisioning record, pin the reviewed production configuration and test restore separately. No production Worker, public admission, content import, coupon, billing or DNS change in this step.
