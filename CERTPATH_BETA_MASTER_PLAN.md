@@ -288,3 +288,8 @@ Extend the local D1 chain check with empty-state assertions. [Provisioning and r
 ## 15D.12B — Production D1 initialized
 
 On 30 December 2026 certpath-pilot was provisioned separately from staging. All 33 migrations were applied and the remote gate passed. See [verification evidence](docs/certpath-handover.md#15d12b-production-d1-evidence). Worker binding, recovery rehearsal and public release remain separate decisions.
+
+
+## 15D.12C — Closed learner Worker preparation
+
+The proposed pilot build pins the isolated production D1 UUID. Keep the entry closed, upload blocked, workers.dev and previews disabled and routes absent. [Recovery and release checks](docs/certpath-handover.md#15d12c-closed-pilot-build). Public authentication, remote binding and routing require later review.
