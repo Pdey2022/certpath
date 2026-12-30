@@ -262,15 +262,7 @@ it("verifies the invited mailbox once and resets the same learner without a new 
     stagingLearnerAuthOrigin+"/api/auth/staging/"+path,{headers,method:"POST",body:JSON.stringify(body)}),config);
   await csrf();
   const start={action:"start",email,purpose:"register",consent:true,challenge:"test-token"};
-  service.recipient=email;
-  for (const purpose of ["register","reset"]) {
-    for (const action of ["start","confirm"]) {
-      expect((await call("email",{...start,email:"other@example.org",purpose,action})).status).toBe(403);
-    }
-  }
-  expect(pending).toHaveLength(0);
-  expect(messages.size).toBe(0);
-  service.recipient=undefined;
+;
   expect((await call("register-pilot",{})).status).toBe(404);
   expect((await call("email",start,{...privateEnv,PILOT_EMAIL_MODE:"off"})).status).toBe(404);
   expect((await call("email",{...start,email:"different@example.org"})).status).toBe(403);
@@ -353,6 +345,15 @@ it("isolates public registration, enforces supersession and releases only the re
   config.PILOT_EMAIL_MODE="public";
   expect((await call("email",start)).status).toBe(403);
   await csrf();
+  service.recipient=email;
+  for (const purpose of ["register","reset"]) {
+    for (const action of ["start","confirm"]) {
+      expect((await call("email",{...start,email:"other@example.org",purpose,action})).status).toBe(403);
+    }
+  }
+  expect(pending).toHaveLength(0);
+  expect(messages.size).toBe(0);
+  service.recipient=undefined
   expect((await call("register-pilot",{})).status).toBe(404);
   expect((await call("email",{...start,challenge:"wrong"})).status).toBe(403);
   expect((await call("email",{...start,email:"bad@example.test"})).status).toBe(400);
