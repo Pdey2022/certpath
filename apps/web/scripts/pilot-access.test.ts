@@ -155,3 +155,23 @@ test("protected Standard switches isolate coupon, attempt and answer routes",()=
     "/api/practice/adaptive","/api/admin/coupons","/api/commerce/checkout","/admin"])
     for(const verb of ["GET","POST"]) assert.equal(publicLearnerPath(verb,path,both),null);
 });
+
+test("staff host requires its own signed application token and owner",async()=>{
+  const {verifyPilotStaff}=await import("../workers/pilot-access");
+  const {privateKey,publicKey}=await generateKeyPair("RS256");
+  const resolve=async()=>publicKey;
+  const owner="owner@example.org";
+  const sign=(changes={})=>new SignJWT({iss:"https://royal-wave-d584.cloudflareaccess.com",
+    aud:["f63739fec9e4dd5c9b03d593147a42eb43bc063e8cdf7125a1a78f59ecfa48c1"],
+    exp:Math.floor(Date.now()/1000)+60,sub:"owner",type:"app",email:owner,...changes})
+    .setProtectedHeader({alg:"RS256"}).sign(privateKey);
+  const req=(jwt:string,host="staff.certpath.uk")=>new Request("https://"+host+"/first-owner",
+    {headers:{"Cf-Access-Jwt-Assertion":jwt,"Cf-Access-Authenticated-User-Email":owner}});
+  const good=await sign();
+  assert.equal(await verifyPilotStaff(req(good),owner,resolve),true);
+  assert.equal(await verifyPilotStaff(req(good,"app.certpath.uk"),owner,resolve),false);
+  assert.equal(await verifyPilotStaff(req(good),undefined,resolve),false);
+  for(const jwt of ["",await sign({email:"other@example.org"}),await sign({exp:1}),
+      await sign({aud:["74176a4dac426de50703333a77868858c5673201c50292e756b594acab6c934e"]})])
+    assert.equal(await verifyPilotStaff(req(jwt),owner,resolve),false);
+});
