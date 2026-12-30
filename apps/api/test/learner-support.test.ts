@@ -1772,3 +1772,22 @@ it("rechecks MFA and session existence before returning operational alerts", asy
   await database.prepare("DELETE FROM app_sessions WHERE user_id=?").bind(actor.userId).run();
   expect((await read()).status).toBe(401);
 });
+
+it("provisions only one separate staff owner with an unused MFA ticket",async()=>{
+  const {provisionFirstPilotOwner}=await import("../src/pilot-owner-provisioning.ts");
+  const {sha256Hex}=await import("../src/security/totp.ts");
+  const learner=await createLearner();
+  const email="owner@example.org";
+  const owner=await provisionFirstPilotOwner(database,email,clock);
+  expect(owner.id).not.toBe(learner);
+  expect(owner.ticket).not.toBe(owner.password);
+  expect(await database.prepare(`SELECT r.role,c.email_normalized,t.expires_at
+    FROM staff_roles r JOIN staff_password_credentials c ON c.user_id=r.user_id
+    JOIN staff_mfa_enrolment_tickets t ON t.user_id=r.user_id
+    WHERE r.user_id=? AND t.ticket_digest=? AND t.consumed_at IS NULL AND t.revoked_at IS NULL`)
+    .bind(owner.id,await sha256Hex(owner.ticket)).first()).toEqual({
+      role:"global_admin",email_normalized:email,expires_at:clock+86400000});
+  await expect(provisionFirstPilotOwner(database,"other@example.org",clock)).rejects.toThrow("already provisioned");
+  expect(await database.prepare("SELECT count(*) n FROM users").first()).toEqual({n:2});
+  expect(await database.prepare("SELECT count(*) n FROM audit_events WHERE action='staff_provisioned'").first()).toEqual({n:1});
+});
