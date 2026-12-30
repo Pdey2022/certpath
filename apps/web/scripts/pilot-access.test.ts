@@ -102,3 +102,14 @@ test("closed pilot inputs constrain mail and keep independent secrets", async ()
   assert.throws(() => closedPilotInputs({ ...input, recipient: "a@example.org,b@example.org" }));
   assert.throws(() => closedPilotInputs({ ...input, secret: "" }));
 });
+
+test("first installation accepts only the reviewed ledger prefix", async () => {
+  const { checkLedger, lastMigration } = await import("./lib/first-install.mjs");
+  const before = Array.from({length:33},(_,i)=>String(i)+".sql");
+  const files = [...before,lastMigration];
+  checkLedger(files,before,33);
+  checkLedger(files,files,34);
+  assert.throws(()=>checkLedger(files,files,33));
+  assert.throws(()=>checkLedger(files,before.slice().reverse(),33));
+  assert.throws(()=>checkLedger([...files,"future.sql"],before,33));
+});
