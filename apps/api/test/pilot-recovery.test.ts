@@ -262,6 +262,15 @@ it("verifies the invited mailbox once and resets the same learner without a new 
     stagingLearnerAuthOrigin+"/api/auth/staging/"+path,{headers,method:"POST",body:JSON.stringify(body)}),config);
   await csrf();
   const start={action:"start",email,purpose:"register",consent:true,challenge:"test-token"};
+  service.recipient=email;
+  for (const purpose of ["register","reset"]) {
+    for (const action of ["start","confirm"]) {
+      expect((await call("email",{...start,email:"other@example.org",purpose,action})).status).toBe(403);
+    }
+  }
+  expect(pending).toHaveLength(0);
+  expect(messages.size).toBe(0);
+  service.recipient=undefined;
   expect((await call("register-pilot",{})).status).toBe(404);
   expect((await call("email",start,{...privateEnv,PILOT_EMAIL_MODE:"off"})).status).toBe(404);
   expect((await call("email",{...start,email:"different@example.org"})).status).toBe(403);
@@ -317,6 +326,7 @@ it("isolates public registration, enforces supersession and releases only the re
   const pending:Promise<void>[]=[];
   const messages=new Map<string,string>();
   const service={
+    recipient:undefined as string | undefined,
     registration:true,recovery:true,key:crypto.randomUUID(),site:"test",
     check:async(token:string)=>token==="passed",
     defer:(task:Promise<void>)=>{pending.push(task);},
