@@ -52,6 +52,14 @@ jobs:
           const files=readdirSync('../../db/migrations').filter(x=>x.endsWith('.sql')).sort();
           const token=env.CLOUDFLARE_API_TOKEN;
           const temporary=env.D1_TEMP;
+          env.MAILBOX=(env.MAILBOX||'').trim().toLowerCase();
+          env.TURN_SITE=(env.TURN_SITE||'').trim();
+          env.TURN_SECRET=(env.TURN_SECRET||'').trim();
+          const expectedSite='0x4AAAAAAHJtwxCqSpKf-noW';
+          if(env.TURN_SECRET===expectedSite && env.TURN_SITE!==expectedSite) [env.TURN_SECRET,env.TURN_SITE]=[env.TURN_SITE,env.TURN_SECRET];
+          if(env.TURN_SITE!==expectedSite) throw Error('Pilot site key mismatch');
+          if(!/^0x[A-Za-z0-9_-]{24,}$/.test(env.TURN_SECRET)) throw Error('Pilot secret key format mismatch');
+          if(!env.MAILBOX) throw Error('No mailbox');
           const inputs=closedPilotInputs({recipient:env.MAILBOX,site:env.TURN_SITE,secret:env.TURN_SECRET});
           import {createHash} from 'node:crypto';
           assert(createHash('sha256').update(env.MAILBOX).digest('hex')==='7f3fc56bf56270318a16b9a26b5976d6e45caf26cd68d73ef9f09252276f5155','Mailbox mismatch');
