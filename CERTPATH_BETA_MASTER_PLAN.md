@@ -293,3 +293,8 @@ On 30 December 2026 certpath-pilot was provisioned separately from staging. All 
 ## 15D.12C — Closed learner Worker preparation
 
 The proposed pilot build pins the isolated production D1 UUID. Keep the entry closed, upload blocked, workers.dev and previews disabled and routes absent. [Recovery and release checks](docs/certpath-handover.md#15d12c-closed-pilot-build). Public authentication, remote binding and routing require later review.
+
+
+## 15D.13 — Learner email and recovery
+
+Prepare a separate public issuer with shared generated credentials, verification, account limits and study release on password reset. [Controls, rollback and remaining checks](docs/certpath-handover.md#15d13--public-learner-email-adapter-behind-a-closed-entry). Migration 0034 is proposed only. Keep the deployment guard closed. No remote schema change, public admission, campaign activation or email purchase.
