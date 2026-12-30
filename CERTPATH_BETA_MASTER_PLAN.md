@@ -320,3 +320,7 @@ Reuse the staging signed mailbox verifier with a dedicated application audience 
 Reuse the existing dashboard form, coupon grant transaction, study device checks and practice attempt API behind signed Access. PILOT_COUPONS_ENABLED and PILOT_PRACTICE_ENABLED default off. No checkout, mock or adaptive routes are added. The protected registration and reset rehearsal succeeded, including a redirect from the previous dashboard after reset and successful new sign-in.
 
 The approved private plan uses FOUNDING100 with 25 places, a 30-day redemption window from activation and 30 days of CISSP Standard per claim. The owner's test uses one place. Only numbered published CISSP questions without pending drafts qualify for private preparation. Exclude both additional records and any learner data. Reconcile the pilot content and campaign before enabling the switches. Public release still requires separate editorial and delivery checks.
+
+### 15D.15B — isolated pilot staff
+
+Use the existing staff page guard, staff session adapter, password verifier, MFA enrolment and audited first-owner batch. The separate certpath-pilot-staff Worker binds certpath-pilot and requires a signed staff.certpath.uk Access assertion for the configured owner. Use independent encrypted secrets and 30-minute TOTP assurance. The first-owner page requires an explicit same-origin POST. Save the generated password and 24-hour ticket privately before leaving. Never copy them into a report. No learner Worker update, content import or campaign activation in this step.

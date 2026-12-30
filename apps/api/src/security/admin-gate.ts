@@ -5,6 +5,8 @@ export interface AdminGateBindings {
   verifiedPilotAccess?: boolean;
   STAGING_STAFF_ACCESS_AUD?: string;
   verifiedStaffAccess?: boolean;
+  verifiedPilotStaff?: boolean;
+  STAFF_MFA_ALLOWED_METHODS?: string;
   ADMIN_TESTER_IPS?: string;
   ADMIN_TESTER_LOCAL?: string;
 }
@@ -72,6 +74,11 @@ export function adminTesterGate(
   bindings: AdminGateBindings,
 ): Response | null {
   const url = new URL(request.url);
+  if (url.origin === "https://staff.certpath.uk") {
+    return isAdminSurfacePath(url.pathname) && bindings.PUBLIC_SITE_ORIGIN === url.origin &&
+      bindings.verifiedPilotStaff === true && bindings.STAFF_MFA_ALLOWED_METHODS === "totp"
+      ? null : gateResponse(403);
+  }
   if (stagingAdminSurface(url)) return stagingAdminGate(url, request.headers, bindings);
   return checkAdminIp(request.headers, bindings,
     bindings.ADMIN_TESTER_LOCAL === "true" && isLoopbackRequest(request));

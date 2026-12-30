@@ -155,3 +155,53 @@ test("protected Standard switches isolate coupon, attempt and answer routes",()=
     "/api/practice/adaptive","/api/admin/coupons","/api/commerce/checkout","/admin"])
     for(const verb of ["GET","POST"]) assert.equal(publicLearnerPath(verb,path,both),null);
 });
+
+test("staff host requires its own signed application token and owner",async()=>{
+  const {verifyPilotStaff}=await import("../workers/pilot-access");
+  const {privateKey,publicKey}=await generateKeyPair("RS256");
+  const resolve=async()=>publicKey;
+  const owner="owner@example.org";
+  const sign=(changes={})=>new SignJWT({iss:"https://royal-wave-d584.cloudflareaccess.com",
+    aud:["f63739fec9e4dd5c9b03d593147a42eb43bc063e8cdf7125a1a78f59ecfa48c1"],
+    exp:Math.floor(Date.now()/1000)+60,sub:"owner",type:"app",email:owner,...changes})
+    .setProtectedHeader({alg:"RS256"}).sign(privateKey);
+  const req=(jwt:string,host="staff.certpath.uk")=>new Request("https://"+host+"/first-owner",
+    {headers:{"Cf-Access-Jwt-Assertion":jwt,"Cf-Access-Authenticated-User-Email":owner}});
+  const good=await sign();
+  assert.equal(await verifyPilotStaff(req(good),owner,resolve),true);
+  assert.equal(await verifyPilotStaff(req(good,"app.certpath.uk"),owner,resolve),false);
+  assert.equal(await verifyPilotStaff(req(good),undefined,resolve),false);
+  for(const jwt of ["",await sign({email:"other@example.org"}),await sign({exp:1}),
+      await sign({aud:["74176a4dac426de50703333a77868858c5673201c50292e756b594acab6c934e"]})])
+    assert.equal(await verifyPilotStaff(req(jwt),owner,resolve),false);
+});
+
+test("owner setup form retains same-origin POST headers in Chromium", async t=>{
+  const {readFileSync,existsSync}=await import("node:fs");
+  const {createServer}=await import("node:http");
+  const {execFile}=await import("node:child_process");
+  const {promisify}=await import("node:util");
+  const worker=readFileSync(new URL("../workers/pilot.ts",import.meta.url),"utf8");
+  const policy=worker.match(/"Referrer-Policy":request.method==="GET"\?"([^"]+)":"no-referrer"/)?.[1];
+  assert.equal(policy,"same-origin");
+  if(!existsSync("/usr/bin/google-chrome"))return t.skip("Chrome unavailable");
+  const observed:string[][]=[];
+  const server=createServer((req,res)=>{
+    res.setHeader("Content-Type","text/html");
+    if(req.method==="POST"){
+      observed.push([String(req.headers.origin),String(req.headers["sec-fetch-site"])]);
+      res.end("received");
+    }else{
+      res.setHeader("Referrer-Policy",policy!);
+      res.end('<form method="post"></form><script>document.forms[0].submit()</script>');
+    }
+  });
+  await new Promise<void>(resolve=>server.listen(0,"127.0.0.1",resolve));
+  try {
+    const addr=server.address();
+    assert.ok(addr && typeof addr!=="string");
+    const origin="http://127.0.0.1:"+addr.port;
+    await promisify(execFile)("/usr/bin/google-chrome",["--headless","--disable-gpu","--dump-dom",origin+"/first-owner"],{timeout:20000});
+    assert.deepEqual(observed,[[origin,"same-origin"]]);
+  }finally{server.close();}
+});
