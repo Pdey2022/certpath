@@ -19,7 +19,7 @@ Object.defineProperties(globalThis, {
   IS_REACT_ACT_ENVIRONMENT: { configurable: true, writable: true, value: true },
 });
 
-const { cleanup, render, screen } = await import("@testing-library/react");
+const { cleanup, render, screen, waitFor } = await import("@testing-library/react");
 const { default: LearnerSignInRoute } = await import(
   "../routes/learner-sign-in"
 );
@@ -61,11 +61,11 @@ test("offers Google sign-in on the staging origin and keeps the synthetic learne
   assert.equal(google.getAttribute("href"), "/api/auth/google/start");
   assert.ok(screen.getByLabelText("Email address"));
   assert.equal(screen.queryByText("Recover my pilot password"), null);
-  assert.deepEqual(paths.slice().sort(), [
+  await waitFor(() => assert.deepEqual(paths.slice().sort(), [
     "/api/auth/google/preflight",
     "/api/auth/staging/preflight",
     "/api/auth/staging/recovery/status",
-  ]);
+  ]));
   assert.equal(
     screen.queryByRole("link", { name: "Open the synthetic local test inbox" }),
     null,
