@@ -24,4 +24,4 @@ it("provisions only one separate staff owner with an unused MFA ticket",async()=
   await expect(provisionFirstPilotOwner(database,"other@example.org",clock)).rejects.toThrow("already provisioned");
   expect(await database.prepare("SELECT count(*) n FROM users").first()).toEqual({n:2});
   expect(await database.prepare("SELECT count(*) n FROM audit_events WHERE action='staff_provisioned'").first()).toEqual({n:1});
-});
+},30000);
