@@ -1,3 +1,4 @@
+import { verifyRehearsal } from "./pilot-access";
 import { createRequestHandler, RouterContextProvider } from "react-router";
 import { emailChallenge, publicLearnerPath } from "./learner-email";
 import { api, activeStudentPage, stagingTesterGate } from "@certpath/api";
@@ -28,17 +29,12 @@ function notFound(): Response {
 
 type PilotEnv = Env & { PILOT_ENTRY_MODE?: string; STAGING_TESTER_IPS?: string;
   PILOT_EMAIL_MODE?: string; LEARNER_REGISTRATION?: string; LEARNER_RECOVERY?:string;
-  PILOT_EMAIL_RECIPIENT?:string; PILOT_EMAIL_KEY?:string; PILOT_TURNSTILE_SECRET?:string; PILOT_TURNSTILE_SITE?:string;
+  PILOT_ACCESS_AUD?:string; PILOT_EMAIL_RECIPIENT?:string; PILOT_EMAIL_KEY?:string; PILOT_TURNSTILE_SECRET?:string; PILOT_TURNSTILE_SITE?:string;
   PILOT_MAIL?:{send(message:{from:string;to:string;subject:string;text:string}):Promise<{messageId:string}>};
   CSRF_HMAC_SECRET?:string;
 };
 
-/**
- * Private pilot Worker: one invited Google learner on an isolated D1 database.
- * The tester gate runs before anything else, then password, Cognito, admin, and
- * email paths are closed. Email, password sign-in, and the Lambda verifier are
- * deliberately left unconfigured.
- */
+// The rehearsal requires both signed Access identity and learner authentication for private pages.
 export default {
   async fetch(request, env: PilotEnv, ctx) {
     if (env.PILOT_ENTRY_MODE==="learner-email") {
@@ -50,6 +46,7 @@ export default {
           env.PILOT_EMAIL_MODE!=="public" || !env.PILOT_EMAIL_KEY || env.PILOT_EMAIL_KEY.length<32 ||
           !env.CSRF_HMAC_SECRET || env.CSRF_HMAC_SECRET.length<32 || env.CSRF_HMAC_SECRET===env.PILOT_EMAIL_KEY ||
           !env.PILOT_TURNSTILE_SECRET || !env.PILOT_TURNSTILE_SITE || !env.PILOT_MAIL || !env.DB) return notFound();
+      if (!await verifyRehearsal(request,env.PILOT_ACCESS_AUD,recipient)) return notFound();
       if (access==="session" && !await activeStudentPage(env.DB,request.headers.get("Cookie"))) {
         return new Response(null,{status:url.pathname.startsWith("/api/")?401:302,
           headers:{"Cache-Control":"private, no-store","X-Robots-Tag":"noindex, nofollow",Location:"/sign-in"}});

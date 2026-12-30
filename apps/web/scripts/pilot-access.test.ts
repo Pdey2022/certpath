@@ -2,7 +2,7 @@ import { staffSession } from "../workers/staff-session";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { generateKeyPair, SignJWT } from "jose";
-import { verifyStaffAccess, verifyPilotAccess, verifiedRecoveryIdentity } from "../workers/pilot-access";
+import { verifyRehearsal, verifyStaffAccess, verifyPilotAccess, verifiedRecoveryIdentity } from "../workers/pilot-access";
 
 test("only the staging Access application can authenticate a pilot request", async () => {
   const aud = "e5e3f522222d765034187a003181d75a152d23b68a2f96e6671720fed4970f32";
@@ -112,4 +112,27 @@ test("first installation accepts only the reviewed ledger prefix", async () => {
   assert.throws(()=>checkLedger(files,files,33));
   assert.throws(()=>checkLedger(files,before.slice().reverse(),33));
   assert.throws(()=>checkLedger([...files,"future.sql"],before,33));
+});
+
+test("rehearsal binds the signed mailbox to the isolated application and host", async () => {
+  const { privateKey, publicKey } = await generateKeyPair("RS256");
+  const resolve = async () => publicKey;
+  const audience = "c".repeat(64);
+  const mailbox = "owner@example.org";
+  const sign = (changes = {}) => new SignJWT({
+    iss: "https://royal-wave-d584.cloudflareaccess.com", aud: [audience],
+    sub: "pilot", type: "app", email: mailbox.toUpperCase(),
+    exp: Math.floor(Date.now()/1000)+60, ...changes,
+  }).setProtectedHeader({alg:"RS256"}).sign(privateKey);
+  const req = (token:string, host="app.certpath.uk") => new Request("https://"+host+"/sign-in", {
+    headers: {"Cf-Access-Jwt-Assertion":token,"Cf-Access-Authenticated-User-Email":mailbox},
+  });
+  const token = await sign();
+  assert.equal(await verifyRehearsal(req(token),audience,mailbox,resolve),true);
+  assert.equal(await verifyRehearsal(req(token),undefined,mailbox,resolve),false);
+  assert.equal(await verifyRehearsal(req(token,"certpath.uk"),audience,mailbox,resolve),false);
+  for (const invalid of ["",await sign({email:"else@example.org"}),await sign({aud:"a".repeat(64)}),
+    await sign({exp:1}),await sign({type:"org"}),await sign({iss:"https://example.org"})]) {
+    assert.equal(await verifyRehearsal(req(invalid),audience,mailbox,resolve),false);
+  }
 });

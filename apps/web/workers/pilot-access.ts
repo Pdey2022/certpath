@@ -23,6 +23,19 @@ export async function verifiedRecoveryIdentity(request: Request, resolveKey: JWT
 
 export async function verifiedPilotMailbox(request: Request, resolveKey: JWTVerifyGetKey = keys) {
   if (new URL(request.url).origin !== "https://learner-auth-staging.certpath.workers.dev") return null;
+  return signedMailbox(request, audience, resolveKey);
+}
+
+export async function verifyRehearsal(request: Request, expected: string | undefined,
+  recipient: string, resolveKey: JWTVerifyGetKey = keys) {
+  if (new URL(request.url).origin !== "https://app.certpath.uk" || !expected ||
+      !/^[0-9a-f]{64}$/.test(expected) || expected === audience ||
+      expected === "07bb5e0115e1feefb4e61a57eea30d7642afb2d820b5c036c389063c4ca54277") return false;
+  const identity = await signedMailbox(request, expected, resolveKey);
+  return !!recipient && identity?.email === recipient;
+}
+
+async function signedMailbox(request: Request, audience: string, resolveKey: JWTVerifyGetKey) {
   const assertion = request.headers.get("Cf-Access-Jwt-Assertion");
   if (!assertion) return null;
   try {
