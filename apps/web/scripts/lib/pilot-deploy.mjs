@@ -105,9 +105,7 @@ export function readPilotGeneratedConfig(file) {
  * npm run deploy:pilot` would otherwise ship learner-auth-staging while the
  * operator believes they deployed certpath-pilot.
  *
- * The pilot database is still the all-zero placeholder, so this refuses today.
- * That is the point: there is no provisioned database to deploy against, and
- * the refusal names it rather than shipping a Worker bound to nothing.
+ * A real database is bound for rehearsal. The upload path stays closed.
  */
 export function assertPilotDeployConfig(generatedConfig) {
   if (
@@ -224,6 +222,16 @@ export function assertPilotDeployConfig(generatedConfig) {
       `The generated pilot config carries DEPLOYED_COMMIT ${JSON.stringify(stamp ?? null)}; the publish job stamps the deployed commit (apps/web/scripts/stamp-deployed-commit.mjs) before it deploys, and an artefact without one cannot be tied to a commit`,
       1,
     );
+  }
+
+  if (entry.database_id !== "e226fc3d-2277-4632-84e7-a7c795ed7131" || entry.preview_database_id || entry.remote) {
+    throw new CliError("pilot_database_unapproved", "Only the approved isolated pilot D1 binding is allowed", 1);
+  }
+  if (generatedConfig.workers_dev !== false || generatedConfig.preview_urls !== false ||
+      generatedConfig.route || generatedConfig.routes?.length || generatedConfig.send_email?.length ||
+      vars.PILOT_ENTRY_MODE !== "closed" || vars.PUBLIC_SITE_ORIGIN !== "https://app.certpath.uk" ||
+      vars.LEARNER_GOOGLE_OIDC_ENABLED !== "false") {
+    throw new CliError("pilot_exposure", "Expected closed pilot with no routes, mail or Google sign-in", 1);
   }
 
   return {

@@ -25,7 +25,7 @@ function notFound(): Response {
   );
 }
 
-type PilotEnv = Env & { STAGING_TESTER_IPS?: string };
+type PilotEnv = Env & { PILOT_ENTRY_MODE?: string; STAGING_TESTER_IPS?: string };
 
 /**
  * Private pilot Worker: one invited Google learner on an isolated D1 database.
@@ -35,6 +35,8 @@ type PilotEnv = Env & { STAGING_TESTER_IPS?: string };
  */
 export default {
   async fetch(request, env: PilotEnv, ctx) {
+    // Missing or closed configuration must stop before any session or D1 access.
+    if (env.PILOT_ENTRY_MODE !== "private-tester") return notFound();
     const rejected = stagingTesterGate(request, env);
     if (rejected) return rejected;
 

@@ -771,7 +771,7 @@ test("the schema gate notice names the pending file and says nothing was deploye
   assert.match(aborted.summary, /nothing was deployed/);
 });
 
-test("the schema gate CLI refuses before Wrangler is spawned", () => {
+test("the schema gate CLI refuses before Wrangler is spawned", (t) => {
   // A missing account assertion is a usage error: an unpinned remote read could
   // be about another account entirely.
   const unpinned = runGate([
@@ -842,12 +842,19 @@ test("the schema gate CLI refuses before Wrangler is spawned", () => {
   assert.match(wrongDatabase.output, /error database_mismatch: /);
   assert.doesNotMatch(wrongDatabase.output, /⛅/);
 
-  // The pilot database is still the all-zero placeholder, so there is nothing
-  // to compare: a production deploy is refused rather than shipped blind.
+  // Exercise the placeholder refusal independently of the provisioned pilot.
+  const directory = mkdtempSync(path.join(tmpdir(), "certpath-gate-"));
+  t.after(() => rmSync(directory, { recursive: true, force: true }));
+  const placeholder = path.join(directory, "wrangler.pilot.jsonc");
+  writeFileSync(placeholder, JSON.stringify({ name: "certpath-pilot", d1_databases: [{
+    binding: "DB", database_name: "certpath-pilot",
+    database_id: "00000000-0000-0000-0000-000000000000",
+    migrations_dir: fileURLToPath(new URL("../../../db/migrations", import.meta.url)),
+  }] }));
   const notProvisioned = runGate(
     [
       "--config",
-      "wrangler.pilot.jsonc",
+      placeholder,
       "--database",
       "certpath-pilot",
       "--mode",

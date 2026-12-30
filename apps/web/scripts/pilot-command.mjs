@@ -99,6 +99,9 @@ try {
     console.log(`Verified DEPLOYED_COMMIT=${verified.stamp}`);
     console.log(describeAccountPin(account));
 
+    if (action === "deploy") {
+      throw new CliError("pilot_release_closed", "Production learner release is closed. Only dry-run is available.", 1);
+    }
     const result = spawnSync(
       process.execPath,
       [wranglerBin(), ...pilotWranglerArgs(action)],

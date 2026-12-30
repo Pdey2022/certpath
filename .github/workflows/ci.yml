@@ -58,6 +58,11 @@ jobs:
       - run: npm ci --include=optional
       - run: node --test apps/web/workers/stripe-sandbox.test.mjs
       - run: npm run verify
+      - name: Rehearse closed pilot build without Cloudflare credentials
+        run: |
+          npm run build:pilot
+          DEPLOYED_COMMIT="${GITHUB_SHA:0:7}" node apps/web/scripts/stamp-deployed-commit.mjs apps/web/build/server/wrangler.json
+          npm run dry-run:pilot
       - name: Build isolated staff console without deploying
         env:
           VITE_CERTPATH_STAFF_BETA: "true"
