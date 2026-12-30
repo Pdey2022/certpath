@@ -124,41 +124,21 @@ function writeFixture(
   return { dumpPath, manifest };
 }
 
-test("d1-export refuses an unprovisioned remote target with exit 3 and writes no file", (t) => {
-  const out = path.join(tempDir(t), "out");
-  const result = run("export", ["--target", "pilot", "--out", out]);
-
-  assert.equal(result.status, 3, result.output);
-  assert.match(result.output, /d1_not_provisioned/);
-  assert.deepEqual(existsSync(out) ? readdirSync(out) : [], []);
-});
-
-test("d1-export refuses the staging target while its database_id is the placeholder", (t) => {
-  // The staging config still carries the placeholder (5C has not been run), but
-  // the assertion is written against a temp copy so it keeps proving the guard
-  // after 5C records a real id. Exit 3 happens before any network call.
-  const directory = tempDir(t);
-  const config = JSON.parse(
-    readFileSync(path.join(webRoot, "wrangler.staging.jsonc"), "utf8"),
-  );
-  config.d1_databases[0].database_id = "00000000-0000-0000-0000-000000000000";
-  const configPath = path.join(directory, "wrangler.staging.jsonc");
-  writeFileSync(configPath, JSON.stringify(config, null, 2));
-  const out = path.join(directory, "out");
-
-  const result = run("export", [
-    "--target",
-    "staging",
-    "--out",
-    out,
-    "--wrangler-config",
-    configPath,
-  ]);
-
-  assert.equal(result.status, 3, result.output);
-  assert.match(result.output, /d1_not_provisioned/);
-  assert.deepEqual(existsSync(out) ? readdirSync(out) : [], []);
-});
+for (const target of ["pilot", "staging"]) {
+  test(`d1-export refuses the ${target} placeholder with exit 3 and no file`, (t) => {
+    const directory = tempDir(t);
+    const filename = `wrangler.${target}.jsonc`;
+    const config = JSON.parse(readFileSync(path.join(webRoot, filename), "utf8"));
+    config.d1_databases[0].database_id = "00000000-0000-0000-0000-000000000000";
+    const configPath = path.join(directory, filename);
+    writeFileSync(configPath, JSON.stringify(config));
+    const out = path.join(directory, "out");
+    const result = run("export", ["--target", target, "--out", out, "--wrangler-config", configPath]);
+    assert.equal(result.status, 3, result.output);
+    assert.match(result.output, /d1_not_provisioned/);
+    assert.deepEqual(existsSync(out) ? readdirSync(out) : [], []);
+  });
+}
 
 test("d1-export rejects an unknown target with exit 2 and writes no file", (t) => {
   const out = path.join(tempDir(t), "out");
