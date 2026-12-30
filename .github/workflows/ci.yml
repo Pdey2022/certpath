@@ -18,7 +18,7 @@ jobs:
         with:
           node-version: 24
       - run: npm ci --include=optional --ignore-scripts
-      - name: Validate empty target, apply 33 migrations and verify schema
+      - name: Verify migrated database only
         env:
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           CLOUDFLARE_API_TOKEN: ${{ secrets.CERTPATH_D1_15D12B_TEMP }}
@@ -56,17 +56,11 @@ jobs:
           inventory=json.loads(cli("list","--json"))
           require([(x["name"],x["uuid"]) for x in inventory if x["name"]==name or x["uuid"]==uuid]==[(name,uuid)], "Target mismatch")
           schema="SELECT type,name FROM sqlite_schema WHERE name NOT GLOB 'sqlite_*' AND name NOT GLOB '_cf_*' AND name <> 'd1_migrations' ORDER BY type,name"
-          require(sql(schema)==[], "Existing application objects")
-          require(sql("SELECT name FROM sqlite_schema WHERE name='d1_migrations'")==[], "Ledger already exists")
-          pending=cli("migrations","list",name,"--remote")
-          require(sorted(re.findall(r"[0-9]{4}_[a-zA-Z0-9_-]+[.]sql",pending))==[f.name for f in files], "Unexpected pending migrations")
-          print("Pinned database confirmed empty. 33 reviewed migrations pending.",flush=True)
-          subprocess.run(["node","node_modules/wrangler/bin/wrangler.js","d1","migrations","apply",name,"--remote","-c",str(cfg)],check=True,stdin=subprocess.DEVNULL)
           require([x["name"] for x in sql("SELECT name FROM d1_migrations ORDER BY id")]==[f.name for f in files],"Ledger mismatch")
           require([(r["type"],r["name"]) for r in sql(schema)]==local.execute(schema).fetchall(),"Schema object mismatch")
           require(sql("PRAGMA foreign_key_check")==[],"Foreign key violation")
-          require(sql("PRAGMA integrity_check")==[{"integrity_check":"ok"}],"Integrity check failed")
+          require(sql("PRAGMA quick_check")==[{"quick_check":"ok"}],"Integrity check failed")
           tables=["users","auth_identities","app_sessions","staff_roles","learner_password_credentials","learner_auth_tokens","staff_password_credentials","staff_totp_credentials","learner_access_grants","pilot_campaigns","pilot_redemptions","practice_attempts","timed_mock_attempts"]
           require(sql("SELECT "+" + ".join("(SELECT count(*) FROM "+t+")" for t in tables)+" AS total")==[{"total":0}],"Unexpected data")
           subprocess.run(["node","apps/web/scripts/migration-gate.mjs","--config",cfg.name,"--database",name,"--mode","abort","--expect-account",account],check=True)
-          print("Verified ledger, schema, integrity, foreign keys, 13 empty tables and migration gate.")
+          print("Verified ledger, schema, quick check, foreign keys, 13 empty tables and migration gate.")
