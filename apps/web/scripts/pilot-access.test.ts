@@ -74,3 +74,16 @@ test("staff CSRF and logout use only staff credentials and clear only staff", as
     assert.equal(response.headers.get("set-cookie"), "__Host-certpath_staff_session=; Max-Age=0; Secure; Path=/");
   }
 });
+
+import {publicLearnerPath} from "../workers/learner-email";
+test("learner email entry isolates admin, fixtures, billing and alternate hosts' APIs",()=>{
+  for(const path of ["/admin","/admin.data","/api/admin","/api/auth/staging/email",
+    "/api/auth/local/sign-in","/api/auth/learner/register-pilot","/api/commerce/webhooks/stripe-test",
+    "/api/practice/coupon","/app/home/","/api/auth/learner/email%2f"]) {
+    for(const method of ["GET","POST"]) assert.equal(publicLearnerPath(method,path),null);
+  }
+  assert.equal(publicLearnerPath("POST","/api/auth/learner/email"),"anonymous");
+  assert.equal(publicLearnerPath("GET","/app/home"),"session");
+  assert.equal(publicLearnerPath("GET","/api/practice/dashboard"),"session");
+  assert.equal(publicLearnerPath("GET","/api/auth/learner/sign-in"),null);
+});
