@@ -473,3 +473,7 @@ The learner Worker requires one server-only PILOT_EMAIL_RECIPIENT before email e
 ### 15D.13C — first installation checks
 
 Reuse the reviewed pilot build, deployment assertions, closed mail inputs and D1 migration ledger. Keep routine uploads disabled. Before installation verify the Certpath account, exact pilot UUID, ordered migration names, empty learner state and absence of an existing Worker. A first installation must have no routes, preview URL or workers.dev endpoint. Check encrypted binding names without logging values. Stop on partial installation and inspect before retrying. Installation alone cannot exercise Turnstile or establish email delivery. A separate protected route and explicit activation are required for a live rehearsal.
+
+#### 15D.13C installation evidence — 30 December 2026
+
+[Migration run](https://github.com/Pdey2022/certpath/actions/runs/52798146804) verified the ordered 33-entry ledger and empty learner state, applied only 0034 and checked schema integrity. [Closed installation](https://github.com/Pdey2022/certpath/actions/runs/52798992210) deployed revision a0d6e8e3b72b7b34bb06b20e2a68cfe0878c18ea to certpath-pilot with one verified mail destination. Five secret names were confirmed, workers.dev and previews disabled. The temporary D1 credential was revoked and its GitHub secret removed. The operations branch was restored to normal CI. No public route was added. Registration, recovery and campaign activation remain closed. Real delivery and Turnstile verification still require a protected rehearsal.
