@@ -32,8 +32,8 @@ jobs:
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           D1_TEMP: ${{ secrets.CERTPATH_D1_15D13C_TEMP }}
-          TURN_SECRET: ${{ secrets.CERTPATH_PILOT_TURNSTILE_SECRET }}
-          MAILBOX: ${{ secrets.CERTPATH_STAGING_MAIL_DESTINATION }}
+
+
         run: |
           cat > scripts/first-install.mjs <<'SCRIPT'
           import {readFileSync,readdirSync,writeFileSync} from 'node:fs';
@@ -50,17 +50,17 @@ jobs:
           const config=readPilotGeneratedConfig(cfg);
           const files=readdirSync('../../db/migrations').filter(x=>x.endsWith('.sql')).sort();
           const token=env.CLOUDFLARE_API_TOKEN;
-          const temporary=env.D1_TEMP;
-          env.MAILBOX=(env.MAILBOX||'').trim().toLowerCase();
-          env.TURN_SITE=(env.TURN_SITE||'').trim();
-          env.TURN_SECRET=(env.TURN_SECRET||'').trim();
-          const expectedSite='0x4AAAAAAHJtwxCqSpKf-noW';
-          env.TURN_SITE=expectedSite;
-          if(!/^0x[A-Za-z0-9_-]{24,}$/.test(env.TURN_SECRET)) throw Error('Pilot secret key format mismatch');
-          if(!env.MAILBOX) throw Error('No mailbox');
-          const inputs=closedPilotInputs({recipient:env.MAILBOX,site:env.TURN_SITE,secret:env.TURN_SECRET});
+          const temporary=env.D1_TEMP?.trim();
+
+
+
+
+
+
+
+
           import {createHash} from 'node:crypto';
-          assert(createHash('sha256').update(env.MAILBOX).digest('hex')==='7f3fc56bf56270318a16b9a26b5976d6e45caf26cd68d73ef9f09252276f5155','Mailbox mismatch');
+
           assert(env.CLOUDFLARE_ACCOUNT_ID===account && token && temporary && temporary!==token);
           assert(env.GITHUB_EVENT_NAME==='workflow_dispatch' && env.GITHUB_REF==='refs/heads/ops/15d13c-install' && env.GITHUB_RUN_ATTEMPT==='1');
           for(const key of ['D1_TEMP','TURN_SECRET','TURN_SITE','MAILBOX']) delete env[key];
@@ -101,17 +101,5 @@ jobs:
           assert(query('SELECT count(*) AS n FROM learner_email_challenges')[0].n===0);
           assert(query("SELECT name FROM sqlite_master WHERE type='index' AND name='learner_email_challenge_age'").length===1);
           console.log('Verified migration 0034 and integrity');
-          await absent();
-          config.send_email=inputs.send_email;
-          Object.assign(config.vars,inputs.vars);
-          writeFileSync(cfg,JSON.stringify(config));
-          wrangler(['deploy','-c',cfg],token);
-          console.log('Closed Worker uploaded');
-          wrangler(['secret','bulk','-c',cfg],token,JSON.stringify(inputs.secrets));
-          const names=JSON.parse(wrangler(['secret','list','-c',cfg],token)).map(s=>s.name);
-          assert(names.length===5 && Object.keys(inputs.secrets).every(k=>names.includes(k)));
-          const exposure=await get('/workers/scripts/'+name+'/subdomain');
-          assert(exposure.enabled===false && !exposure.previews_enabled);
-          console.log('Verified five secret names and disabled workers.dev and previews');
           SCRIPT
           node scripts/first-install.mjs
