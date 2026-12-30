@@ -53,6 +53,8 @@ jobs:
           const token=env.CLOUDFLARE_API_TOKEN;
           const temporary=env.D1_TEMP;
           const inputs=closedPilotInputs({recipient:env.MAILBOX,site:env.TURN_SITE,secret:env.TURN_SECRET});
+          import {createHash} from 'node:crypto';
+          assert(createHash('sha256').update(env.MAILBOX).digest('hex')==='7f3fc56bf56270318a16b9a26b5976d6e45caf26cd68d73ef9f09252276f5155','Mailbox mismatch');
           assert(env.CLOUDFLARE_ACCOUNT_ID===account && token && temporary && temporary!==token);
           assert(env.GITHUB_EVENT_NAME==='workflow_dispatch' && env.GITHUB_REF==='refs/heads/ops/15d13c-install' && env.GITHUB_RUN_ATTEMPT==='1');
           for(const key of ['D1_TEMP','TURN_SECRET','TURN_SITE','MAILBOX']) delete env[key];
