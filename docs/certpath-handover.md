@@ -373,7 +373,7 @@ Reviewed 30 December 2026 against staging revision `2334a8734b0ad1dee87ca98912d6
 ### Evidence and limitations
 
 - 15D.9B and 9C on private staging proved delivery to one invited mailbox, verified registration, learner sign-in, coupon activation, and continued CISSP access after refresh. After recovery the earlier practice tab redirected to sign-in. The replacement password worked and the same attempt resumed at question two with one of ten answered. The same browser required an explicit study transfer. Independent devices, old password rejection and expiry at day 30 remain unverified.
-- 15D.10 observed closed registration and an inactive FOUNDING100 offer on the public site. The proposed app hostname failed DNS resolution. The main production workflow requires manual dispatch. Inventory any other release paths before routing traffic.
+- 15D.10 observed closed registration and an inactive FOUNDING100 offer on the public site. The proposed app hostname failed DNS resolution. The dedicated deploy-production.yml workflow requires manual dispatch. Separately, ci.yml on main runs publish-site after verification on a push to main and has a gated staging job. Treat merging into main as a potential public deployment. Keep this proposal on the reviewed feature stack.
 - The 25-place offer is a proposal. Keep it distinct from the test campaign. No payment card, renewal, trial upgrade or Stripe dependency for this grant.
 
 ### Reuse decision
