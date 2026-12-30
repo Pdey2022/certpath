@@ -283,3 +283,8 @@ Keep the existing pilot dashboard, study engines, entitlement checks and staff t
 ## 15D.12 — Isolated production rehearsal
 
 Extend the local D1 chain check with empty-state assertions. [Provisioning and recovery checklist](docs/certpath-handover.md#15d12-isolated-production-rehearsal). Production D1 and Worker remain unprovisioned at inventory. Keep public routes, campaigns and billing closed. Recheck the exact chain after identity changes.
+
+
+## 15D.12B — Production D1 initialized
+
+On 30 December 2026 certpath-pilot was provisioned separately from staging. All 33 migrations were applied and the remote gate passed. See [verification evidence](docs/certpath-handover.md#15d12b-production-d1-evidence). Worker binding, recovery rehearsal and public release remain separate decisions.
