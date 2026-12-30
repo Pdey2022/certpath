@@ -364,3 +364,51 @@ Before enabling, review outbound mail restrictions, verified sender recovery@cer
 ## 15D.9B — Private Siteverify transport
 
 The staging runtime rejected the error redirect mode before dispatch. Use manual mode and require a successful HTTP response before checking hostname, action and success. Leave redirects unfollowed. The staging mail binding and existing identity key must survive redeployment. Confirm real receipt and password recovery separately. No public enrolment.
+
+
+## 15D.11 Public learner authentication proposal
+
+Reviewed 30 December 2026 against staging revision `2334a8734b0ad1dee87ca98912d68de18f6505e7`. This is a design for review. No runtime change.
+
+### Evidence and limitations
+
+- 15D.9B and 9C on private staging proved delivery to one invited mailbox, verified registration, learner sign-in, coupon activation, and continued CISSP access after refresh. After recovery the earlier practice tab redirected to sign-in. The replacement password worked and the same attempt resumed at question two with one of ten answered. The same browser required an explicit study transfer. Independent devices, old password rejection and expiry at day 30 remain unverified.
+- 15D.10 observed closed registration and an inactive FOUNDING100 offer on the public site. The proposed app hostname failed DNS resolution. The main production workflow requires manual dispatch. Inventory any other release paths before routing traffic.
+- The 25-place offer is a proposal. Keep it distinct from the test campaign. No payment card, renewal, trial upgrade or Stripe dependency for this grant.
+
+### Reuse decision
+
+| Existing path | Public decision |
+| --- | --- |
+| apps/web/workers/public-site.ts and pilot.ts | Preserve catalogue isolation. Keep tester gates on their current targets. Compose a learner-only entry point using the existing application handlers. Reject unknown hosts and routes before dispatch. |
+| apps/web/workers/staging-app.ts and pilot-access.ts | Keep the signed Access subject and mailbox gate on staging. Removing Access or widening its recipient list cannot create public registration. |
+| apps/api/src/local-learner-auth.ts | Extract shared challenge validation, credential issuance, reset, revocation and audit operations behind explicit environment adapters. Preserve private mailboxSubject and its key. Never accept a caller-supplied password for pilotDigest. |
+| apps/api/src/beta-identity.ts and beta-identity.test.ts | Carry forward atomic admission, policy evidence, pause and race tests. Retire dependence on Cognito infrastructure for this proposal. Do not enable the retired deployment. |
+| apps/api/src/learner-email-sign-in.ts | Keep the synthetic inbox and local link endpoints unavailable. Reuse request checks and session helpers where applicable. |
+
+### Proposed trust boundaries
+
+1. certpath.uk serves public information. app.certpath.uk serves only the learner routes and required assets, with its own production D1, keys, mail binding and Turnstile hostname. Deny staff pages, data requests, admin APIs, sandbox webhooks, fixture creation and test inboxes on every learner entry point, including alternate Worker hostnames. Keep private responses non-indexable and uncached.
+2. Staff retain separate Access audience enforcement, applicable network restrictions, staff credentials, fresh TOTP and server-side Global Admin or exam-scoped Manager checks. A learner mailbox matching staff confers no staff identity. Never share parent-domain cookies.
+3. Treat missing or inconsistent configuration as closed. Keep sign-in, registration, recovery, campaign redemption and billing independently controlled. Require an explicit production environment and exact origin. Do not fall back to local or generated tester routes.
+
+### Account lifecycle
+
+1. Before sending mail, require exact origin, CSRF protection, current policy acceptance for registration, and server-validated Turnstile success for the expected host and action. Limit sends and guesses by keyed mailbox, trusted client IP and global delivery budget. Start with the private limits of three sends per mailbox and ten per IP per hour, then review shared-network impact. Use neutral responses for existing, unknown and ineligible addresses.
+2. Store a short-lived challenge digest bound to purpose, normalized destination, browser nonce and environment. Expire after ten minutes. Invalidate superseded codes, cap attempts and consume once atomically with the account change. Keep the code box across transient widget errors. Provide an accessible resend control. Never log codes, addresses, passwords, cookies or protected questions.
+3. On verified registration, recheck the admission switch and capacity in the write transaction. Assign an immutable random learner subject under a production-only issuer. Enforce unique normalized mailbox ownership within that learner namespace. Create users, auth_identities, learner credentials, policy evidence and audit together. Never link accounts by matching staff, staging or legacy emails. Review schema constraints and migration needs before implementation.
+4. Retain server-generated high-entropy credentials for parity, with password-manager support. No user-selected passwords under the pilot digest. Require an approved password hashing design before allowing them. Issue a fresh host-only Secure, HttpOnly, SameSite session after sign-in. Check account status, expiry and revocation on every protected request.
+5. Reset only a verified existing learner. Atomically replace the credential, revoke all learner sessions, invalidate pending reset challenges and release only study reservations owned by revoked sessions. Preserve device registrations, exam deadlines, attempts, answers, grants and staff sessions. Require fresh sign-in. A different active session still requires explicit transfer.
+6. Admission and coupon capacity are separate. For the founding cohort reserve a place for each verified eligible new member before promising access. Reconcile reservations against campaign stock transactionally and define expiry and release rules before opening. Recheck campaign dates, pause, CISSP scope, existing grants, checkout conflicts and one redemption per learner at grant time. Concurrent retries must yield one 30-day Standard grant and one audit event. Mailbox verification cannot guarantee one human per account.
+
+### Release tests and rollback
+
+| Check | Required outcome before launch |
+| --- | --- |
+| Environment isolation | Public routes reject staging cookies, admin routes and test APIs. Staff MFA and scoped permissions still work on the protected host. No staging data or keys copied. |
+| Registration and recovery | Test two independent controlled inboxes, duplicate and unverified signups, expired and replayed codes, wrong purpose, failed challenge, provider outage and throttling. No orphan records or account disclosure. |
+| Session continuity | Reset with two devices. Both old sessions and old password fail. New login resumes saved practice and timed mock with unchanged deadline, grant expiry and history. |
+| Capacity and grant | Race two requests for the last place. Check duplicate submissions, paused and expired offers, day-30 expiry and preserved progress. Closing signup must leave existing sign-in and recovery usable. |
+| Operations | Confirm sender approval, bounce handling, delivery budget, support and privacy notices, redacted alerts, reviewed content, database restore rehearsal and a pinned rollback build. |
+
+Pause new admissions and redemption first. Preserve existing grants, identity keys and recovery. For an authentication incident separately suspend affected routes and revoke compromised sessions. Restore a schema-compatible reviewed build and verify a controlled learner before reopening. Never redirect public visitors to staging. Obtain separate owner decisions for mail costs, production resources, cohort rules and launch.
