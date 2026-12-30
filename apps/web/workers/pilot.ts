@@ -44,7 +44,7 @@ export default {
     if (env.PILOT_ENTRY_MODE==="learner-email") {
       const url=new URL(request.url);
       const access=publicLearnerPath(request.method,url.pathname);
-      if (!access || url.origin!=="https://app.certpath.uk" || env.PUBLIC_SITE_ORIGIN!==url.origin ||
+      if (!access || url.origin!=="https://app.certpath.uk" || String(env.PUBLIC_SITE_ORIGIN)!==url.origin ||
           env.PILOT_EMAIL_MODE!=="public" || !env.PILOT_EMAIL_KEY || env.PILOT_EMAIL_KEY.length<32 ||
           !env.CSRF_HMAC_SECRET || env.CSRF_HMAC_SECRET.length<32 || env.CSRF_HMAC_SECRET===env.PILOT_EMAIL_KEY ||
           !env.PILOT_TURNSTILE_SECRET || !env.PILOT_TURNSTILE_SITE || !env.PILOT_MAIL || !env.DB) return notFound();
