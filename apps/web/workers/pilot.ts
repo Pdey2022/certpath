@@ -57,7 +57,7 @@ export default {
           '<main><strong>CertPath · Staff</strong><h1>Global Admin setup</h1>'+body+'</main></html>',
           {status,headers:{"Content-Type":"text/html; charset=utf-8","Cache-Control":"private, no-store",
             "Content-Security-Policy":"default-src 'none'; style-src 'unsafe-inline'; frame-ancestors 'none'; form-action 'self'; base-uri 'none'",
-            "Referrer-Policy":"no-referrer","X-Robots-Tag":"noindex, nofollow"}});
+            "Referrer-Policy":request.method==="GET"?"same-origin":"no-referrer","X-Robots-Tag":"noindex, nofollow"}});
         const login='<p><a href="/admin/sign-in">Staff sign in</a></p>';
         if(request.method==="GET"){
           const exists=await env.DB.prepare("SELECT 1 FROM staff_roles LIMIT 1").first();
@@ -65,7 +65,7 @@ export default {
             page('<p>Create a separate staff identity for your verified Access email. Have your password manager and authenticator ready. The password and ticket appear once.</p><form method="post"><button>Create Global Admin</button></form>');
         }
         if(request.method!=="POST" || request.headers.get("Origin")!==pilotStaffOrigin ||
-            request.headers.get("Sec-Fetch-Site")!=="same-origin")return notFound();
+            request.headers.get("Sec-Fetch-Site")!=="same-origin")return page('<p>We could not verify this form submission. No account was created.</p><p><a href="/first-owner">Open a fresh setup form</a></p>',403);
         try {
           const {password,ticket}=await provisionFirstPilotOwner(env.DB,owner,Date.now());
           return page('<p>Save both values now. Use your Access email and this password to sign in. Then use the ticket to enrol your authenticator within 24 hours.</p><p>Staff password</p><code>'+password+'</code><p>Enrolment ticket</p><code>'+ticket+'</code>'+login);
