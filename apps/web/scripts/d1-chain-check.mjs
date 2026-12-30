@@ -204,25 +204,15 @@ function checkFreshLearnerState({ configPath, persistPath, databaseName }) {
     "practice_attempts", "timed_mock_attempts",
   ];
   const query = tables.map((table) =>
-    `SELECT '${table}' AS source, count(*) AS n FROM "${table}"`
+    `SELECT '${table}=' || count(*) AS name FROM ${table}`
   ).join(" UNION ALL ");
   const result = runWrangler([
     "d1", "execute", databaseName, "--local", "--persist-to", persistPath,
     "-c", configPath, "--json", "--command", query,
   ]);
-  let rows;
-  if (result.status === 0) {
-    try {
-      const payload = JSON.parse(result.stdout.trim());
-      if (Array.isArray(payload) && payload.length === 1 && payload[0]?.success === true) {
-        rows = payload[0].results;
-      }
-    } catch {
-      // Reject unexpected CLI output without logging database content.
-    }
-  }
-  if (!Array.isArray(rows) || rows.length !== tables.length ||
-      tables.some((table, i) => rows[i]?.source !== table || rows[i]?.n !== 0)) {
+  const counts = result.status === 0 ? parseMigrationNames(result.stdout) : [];
+  if (counts.length !== tables.length ||
+      tables.some((table) => !counts.includes(table + "=0"))) {
     throw new CliError("fresh_learner_state_invalid",
       "Cannot confirm empty identity, access, campaign and attempt tables", 1);
   }
