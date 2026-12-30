@@ -272,3 +272,10 @@ Keep generated accounts confined to private staging. Use the existing Cognito fl
 ## 15D.9A — Private email rehearsal
 
 Use the active staging pilot, shared grant and session paths and the existing student record. Supersedes the proposed retired beta deployment in 15D.7. Never restore retired resources. A dedicated verified Access subject and mailbox may rehearse registration, verification and reset only after private enablement. No public signup or billing change.
+
+
+## 15D.11 — Proposed public learner authentication
+
+Keep the existing pilot dashboard, study engines, entitlement checks and staff tools. Adapt the verified email and generated password journey for a dedicated public learner deployment. Retain private Access on staging and staff. Do not revive retired beta resources. See [the design and release checks](docs/certpath-handover.md#15d11-public-learner-authentication-proposal).
+
+15D.12 should inventory isolated production resources and rehearse migrations with admission closed. 15D.13 should implement the approved identity and mail changes. No infrastructure, provider purchase, public registration, campaign activation or deployment is approved by this proposal.
