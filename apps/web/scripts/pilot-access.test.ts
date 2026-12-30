@@ -87,3 +87,18 @@ test("learner email entry isolates admin, fixtures, billing and alternate hosts'
   assert.equal(publicLearnerPath("GET","/api/practice/dashboard"),"session");
   assert.equal(publicLearnerPath("GET","/api/auth/learner/sign-in"),null);
 });
+
+test("closed pilot inputs constrain mail and keep independent secrets", async () => {
+  const { closedPilotInputs } = await import("./lib/closed-pilot.mjs");
+  const input = { recipient: "owner@example.org", site: "0x"+"s".repeat(22), secret: "0x"+"a".repeat(32) };
+  const { secrets, ...config } = closedPilotInputs(input);
+  assert.equal(config.workers_dev, false);
+  assert.equal(config.preview_urls, false);
+  assert.equal(config.vars.PILOT_ENTRY_MODE, "closed");
+  assert.equal(config.send_email[0].destination_address, secrets.PILOT_EMAIL_RECIPIENT);
+  assert.deepEqual(config.send_email[0].allowed_sender_addresses, ["recovery@certpath.uk"]);
+  assert.notEqual(secrets.CSRF_HMAC_SECRET, secrets.PILOT_EMAIL_KEY);
+  assert.notEqual(secrets.PILOT_EMAIL_KEY, closedPilotInputs(input).secrets.PILOT_EMAIL_KEY);
+  assert.throws(() => closedPilotInputs({ ...input, recipient: "a@example.org,b@example.org" }));
+  assert.throws(() => closedPilotInputs({ ...input, secret: "" }));
+});
