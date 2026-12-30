@@ -20,7 +20,9 @@ import {
 } from "../components/public-layout";
 
 export function loader({ request,context }: Route.LoaderArgs) {
-  const env = context.get(cloudflareContext).env as {PILOT_EMAIL_MODE?:string};
+  const env = context.get(cloudflareContext).env as {PILOT_EMAIL_MODE?:string;LEARNER_REGISTRATION?:string;LEARNER_RECOVERY?:string};
+  if (new URL(request.url).origin==="https://app.certpath.uk" && env.PILOT_EMAIL_MODE==="public")
+    return {emailMode:true,live:true,registration:env.LEARNER_REGISTRATION==="true",recovery:env.LEARNER_RECOVERY==="true"};
   return {emailMode: new URL(request.url).origin === "https://learner-auth-staging.certpath.workers.dev" &&
     env.PILOT_EMAIL_MODE === "private"};
 }
@@ -99,11 +101,15 @@ function useGoogleSignInAvailability(enabled: boolean): GoogleAvailability {
 }
 
 function LearnerSignInContent() {
-  const emailMode = useLoaderData<typeof loader>()?.emailMode === true;
+  const info=useLoaderData<typeof loader>();
+  const emailMode=info?.emailMode===true;
+  const live=!!info && "live" in info && info.live===true;
+  const registration=!live || ("registration" in info && info.registration===true);
+  const recovery=!live || ("recovery" in info && info.recovery===true);
   const availability = useLearnerSignInAvailability();
   const passwordAvailability = availability.password;
   const emailLinkAvailability = availability.emailLink;
-  const isStaging = isStagingLearnerAuth();
+  const isStaging = live || isStagingLearnerAuth();
   const googleEnabled = isGoogleSignInOrigin();
   const googleAvailability = useGoogleSignInAvailability(googleEnabled);
   const [searchParams] = useSearchParams();
@@ -116,7 +122,7 @@ function LearnerSignInContent() {
   const [error, setError] = useState("");
   const [issued, setIssued] = useState(false);
   const [visible, setVisible] = useState(false);
-  const pilot = isStaging && window.location.origin === "https://learner-auth-staging.certpath.workers.dev";
+  const pilot = live || isStaging && window.location.origin === "https://learner-auth-staging.certpath.workers.dev";
   const [message, setMessage] = useState("");
 
   const passwordEnabled = passwordAvailability === "enabled";
@@ -230,13 +236,13 @@ function LearnerSignInContent() {
             <p className="intro">
               {mode === "email_link"
                 ? "This pilot is invite-only. Enter the address provisioned for your account and we will send a short-lived, single-use sign-in link. Only synthetic addresses ending in @example.test are accepted locally, and email is delivered only to the local test inbox."
-                : pilot && emailMode ? "Use your invited email address. Existing learners can still sign in below." : pilot
+                : live ? "Sign in with your verified email and the password saved in your password manager." : pilot && emailMode ? "Use your invited email address. Existing learners can still sign in below." : pilot
                   ? "New to the private pilot? Create a test account to get a generated email and password. Returning learners can sign in below."
                   : isStaging
                   ? "Sign in with the pre-provisioned synthetic staging learner. Passwords are verified by the isolated staging service."
                   : "This local proof accepts synthetic addresses ending in @example.test. Passwords are verified by CertPath in the local Worker; email is delivered only to the local test inbox. Choose a password when you verify your email."}
             </p>
-            {pilot && emailMode && !issued && <EmailPilot onReady={(address,secret)=>{
+            {pilot && emailMode && (registration || recovery) && !issued && <EmailPilot live={live} registration={registration} recovery={recovery} onReady={(address,secret)=>{
               setEmail(address);
               setPassword(secret);
               setVisible(false);
@@ -346,7 +352,7 @@ function LearnerSignInContent() {
               </div>
             </form>
             {pilot && !emailMode && <PilotRecovery bind={false} />}
-            {pilot && (
+            {pilot && !emailMode && (
               <details>
                 <summary>Having trouble signing back in?</summary>
                 <p>
