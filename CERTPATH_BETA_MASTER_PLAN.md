@@ -279,3 +279,7 @@ Use the active staging pilot, shared grant and session paths and the existing st
 Keep the existing pilot dashboard, study engines, entitlement checks and staff tools. Adapt the verified email and generated password journey for a dedicated public learner deployment. Retain private Access on staging and staff. Do not revive retired beta resources. See [the design and release checks](docs/certpath-handover.md#15d11-public-learner-authentication-proposal).
 
 15D.12 should inventory isolated production resources and rehearse migrations with admission closed. 15D.13 should implement the approved identity and mail changes. No infrastructure, provider purchase, public registration, campaign activation or deployment is approved by this proposal.
+
+## 15D.12 — Isolated production rehearsal
+
+Extend the local D1 chain check with empty-state assertions. [Provisioning and recovery checklist](docs/certpath-handover.md#15d12-isolated-production-rehearsal). Production D1 and Worker remain unprovisioned at inventory. Keep public routes, campaigns and billing closed. Recheck the exact chain after identity changes.
