@@ -664,9 +664,10 @@ test("pilot rollback preserves legacy user access and restores a pre-upgrade sna
     db.exec("INSERT INTO users(id,status,created_at,updated_at) VALUES ('rollback-fixture','active',1,1)");
     before = objects(db);
     db.prepare("VACUUM INTO ?").run(snapshot);
-    const upgrades = files.filter(name => /^003[12]/.test(name));
-    assert.deepEqual(upgrades.map(name => name.slice(0,4)), ["0031","0032"]);
+    const upgrades = files.filter(name => name >= "0031");
+    assert.deepEqual(upgrades.map(name => name.slice(0,4)), ["0031","0032","0033"]);
     upgrades.forEach(apply);
+    assert.equal(db.prepare("PRAGMA integrity_check").get().integrity_check, "ok");
     assert.ok(objects(db).length > before.length);
     assert.equal(read(db), "active");
     db.exec("UPDATE users SET updated_at=2 WHERE id='rollback-fixture'");
