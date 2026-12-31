@@ -170,7 +170,7 @@ function Results({answers, restart}:{answers:number[]; restart:()=>void}) {
     </div>
     {next && next.i!==index && <button type="button" onClick={()=>setIndex(next.i)}>{missed.length===1?"Review missed question":"Next missed question"} →</button>}
     <button type="button" className="cp-retry" onClick={restart}>Try again</button>
-    <a className="cp-results-offer" href="#founding">Continue with the founding offer ↓</a>
+    <div className="cp-results-next"><strong>Ready for more CISSP practice?</strong><p>Build on these results with the full question bank, timed mocks and saved progress.</p><a className="cp-cta cp-results-offer" href="#founding">Explore 30 days of free Standard ↓</a><small>Registration currently closed</small></div>
     <small>This score reflects these ten questions only. It cannot predict your CISSP exam result.</small>
   </section>;
 }
@@ -197,7 +197,7 @@ function Walkthrough() {
     setPicked(null);
   }
   return <section ref={card} tabIndex={-1} id="practice" className="cp-card" aria-label="Sample practice">
-    <div className="cp-row"><b>Practice session</b><span>{step+1} / {questions.length}</span></div>
+    <div className="cp-row"><b>Free practice</b><span>{step+1} / {questions.length}</span></div>
     <div className="cp-bars" aria-hidden="true">{questions.map((item,i)=><i key={item.stem} data-on={i<=step}/>)}</div>
     <p className="cp-tag">{q.domain}</p>
     <form onSubmit={e=>{e.preventDefault();if(!checked && picked!==null){started.current=true;setAnswers([...answers,picked]);}}}>
@@ -226,17 +226,9 @@ function Walkthrough() {
   </section>;
 }
 
-function Trail() {
-  return <svg className="cp-trail" viewBox="0 0 500 130" fill="none" aria-hidden="true">
-    {Array.from({length:10},(_,i)=><path key={i} d="M-5 110 Q60 70 126 93 T254 72 T370 46 T510 12" stroke="#65c6ac" strokeOpacity=".25" transform={"translate(0 "+i*7+")"}/>)}
-    <path d="M0 108 Q60 70 126 93 T254 72 T370 46 T480 20" stroke="#baf684" strokeWidth="3" strokeDasharray="5 5"/>
-    {[[126,93],[254,72],[370,46],[480,20]].map(([cx,cy])=><circle key={cx} cx={cx} cy={cy} r="6" fill="#103240" stroke="#baf684" strokeWidth="3"/>)}
-  </svg>;
-}
-
 const plans=[
-  ["Free","Build a routine","25 practice questions","One 10-question introductory mock","Saved answers and explanations"],
-  ["Standard","Practise under time pressure","Full CISSP practice bank","Timed mock exams and progress history","Planned terms of 3, 6 or 12 months"],
+  ["Free","Get started at your own pace","25 practice questions","One 10-question introductory mock","Saved answers and explanations"],
+  ["Standard","Build exam confidence","Full CISSP practice bank with explanations","Untimed practice and timed mocks","Saved results and progress history"],
   ["Pro","Adaptive exam practice","Questions adapt to your performance","Reports on stronger and weaker areas","Requires Standard for the full three months"]
 ];
 
@@ -245,42 +237,53 @@ export function CisspSite({plansOnly=false}:{plansOnly?:boolean}) {
     <a className="skip-link" href="#main-content">Skip to content</a>
     <header><div className="cp-wrap cp-row">
       <a className="cp-brand" href="/"><svg width="34" height="34" viewBox="0 0 34 34" aria-hidden="true"><rect width="34" height="34" rx="10" fill="#103240"/><path d="M7 23 15 12l5 6 7-10M20 8h7v7" fill="none" stroke="#baf684" strokeWidth="3" strokeLinejoin="round"/></svg>CertPath</a>
-      <nav aria-label="Main"><a href="/#practice">Practice</a><a href="/exams" aria-current={plansOnly?"page":undefined}>Study plans</a><a href="#faq">FAQ</a><a className="cp-offer-nav" href="#founding">Founding offer</a></nav>
+      <nav aria-label="Main"><a href="/#practice">Practice</a><a href="/exams" aria-current={plansOnly?"page":undefined}>Study plans</a><a href="#faq">FAQ</a><a className="cp-offer-nav" href="#founding">30 days free</a></nav>
     </div></header>
     <main id="main-content" tabIndex={-1}>
       {!plansOnly && <div className="cp-hero"><div className="cp-wrap cp-grid">
         <div className="cp-lead">
           <p className="cp-tag">Free CISSP practice</p>
-          <h1>CISSP practice that explains <em>why.</em></h1>
-          <p>Work through {questions.length} security scenarios. Get an explanation after each answer and a personalised review of what to study next.</p>
-          <a className="cp-cta" href="#practice">Try 10 questions ↓</a><a className="cp-link" href="#founding">View offer ↓</a>
-          <small>No sign-up required. Your answers stay on this page.</small>
-          <Trail/>
+          <h1>Prepare for CISSP. <em>Know what to study next.</em></h1>
+          <p>Practise exam-style security decisions, understand the reasoning behind each answer and spot topics to revisit before exam day.</p>
+          <div className="cp-hero-actions"><a className="cp-cta" href="#practice">Start 10 free questions ↓</a>
+          <small>No account needed · Immediate results</small></div>
+          <a className="cp-hero-offer" href="#founding"><span><b>30 days of Standard, free</b><small>Full practice bank, timed mocks and progress tracking. Registration currently closed.</small></span><span aria-hidden="true">→</span></a>
         </div>
         <Walkthrough/>
       </div></div>}
-      <div className="cp-wrap cp-section">
+      <div className="cp-wrap cp-section cp-main-section">
         {plansOnly && <><a href="/">Home</a> / CISSP<h1>CISSP study plans</h1><p>Preparing for the Certified Information Systems Security Professional exam? Start with <a href="/#practice">{questions.length} free sample questions</a>.</p></>}
         <aside id="founding" className="cp-offer" aria-label="Planned founding offer">
           <div><p className="cp-tag">Founding offer · Registration closed</p>
-          <h2>30 days of CISSP Standard for free</h2>
-          <p>Limited places. No payment card or automatic renewal.</p></div>
-          <div><code>FOUNDING100</code><small>Available when registration opens</small></div>
+          <h2>Get 30 days of CISSP Standard free</h2>
+          <p>Move from a quick sample to structured exam practice. Use the full CISSP practice bank, timed mocks and saved study progress for 30 days.</p>
+          <ul className="cp-offer-perks"><li>No payment card</li><li>No automatic renewal</li><li>Limited places</li></ul></div>
+          <div className="cp-code-panel"><small>Founding offer code</small><code>FOUNDING100</code><small>Redeem after creating a verified account when registration opens.</small></div>
         </aside>
         <section className="cp-steps" aria-label="How to use the offer when registration opens">
-          <h2>How to join when registration opens</h2>
+          <h2>How to claim your free Standard access</h2>
           <ol>
-            <li><strong>Create a free account</strong>Verify your email and sign in to CertPath.</li>
-            <li><strong>Redeem your code</strong>On your dashboard, choose “Redeem a Standard code” and enter FOUNDING100.</li>
-            <li><strong>Start practising</strong>Check that CISSP Standard is active. Your 30 days start when you redeem the code.</li>
+            <li><strong>Create a free account</strong>Register and verify your email when registration opens.</li>
+            <li><strong>Redeem your code</strong>Sign in, choose “Redeem a Standard code” on your dashboard and enter FOUNDING100.</li>
+            <li><strong>Start practising</strong>Your 30 days start when you redeem the code. Practise at your own pace or take a timed mock.</li>
           </ol>
 
+          <div className="cp-closed-note"><span>Registration is currently closed.</span> <a href="/#practice">Try the free questions while you wait →</a></div>
         </section>
+        {!plansOnly && <section className="cp-benefits" aria-labelledby="cp-benefit-title">
+          <h2 id="cp-benefit-title">Study with a clear purpose</h2>
+          <p>Build your understanding before you put it to the test.</p>
+          <div className="cp-benefit-grid">
+            <article><strong>Understand the reasoning</strong><p>Explore why the best answer works and why alternatives are less suitable.</p></article>
+            <article><strong>Identify topics to revisit</strong><p>Use your practice feedback to focus revision on the decisions you found difficult.</p></article>
+            <article><strong>Practise under time pressure</strong><p>With Standard, move from untimed questions to timed mocks and track your progress.</p></article>
+          </div>
+        </section>}
         <p className="cp-tag">Membership options</p>
         <h2>{plansOnly?"Compare planned access":"Choose how you want to study"}</h2>
-        <p>Registration and purchases are closed. The founding offer covers Standard only.</p>
+        <p>The founding offer gives eligible learners 30 days of Standard when registration opens. Pro is a separate upgrade.</p>
         <div className="cp-plans">{plans.map(([title,subtitle,...items])=><section key={title}>
-          <h3>{title}</h3>{title==="Standard" && <span className="cp-included">Founding offer</span>}<strong>{subtitle}</strong><ul>{items.map(item=><li key={item}>{item}</li>)}</ul>
+          <h3>{title}</h3>{title==="Standard" && <span className="cp-included">30 days free at launch</span>}<strong>{subtitle}</strong><ul>{items.map(item=><li key={item}>{item}</li>)}</ul>
         </section>)}</div>
       </div>
       <section className="cp-wrap cp-faq" id="faq">
@@ -289,13 +292,14 @@ export function CisspSite({plansOnly=false}:{plansOnly?:boolean}) {
           ["How do I read my results?","After question 10, select a numbered answer to see the reasoning. Start with the questions marked ×. Refreshing the page clears your answers."],
           ["Can I register today?",`Registration is closed. You can try all ${questions.length} sample questions and review your results without signing up.`],
           ["How will the founding offer work?","Eligible learners can redeem FOUNDING100 once while places remain and the campaign is open. The 30 days start at redemption."],
-          ["What happens after 30 days?","Your free account and saved results remain available. Standard access ends unless you have another active Standard subscription."],
-          ["Are these real exam questions?","These are illustrative examples. They do not reproduce exam questions or predict whether you will pass."],
-          ["Which certification is included?","The first beta is for CISSP only. Pro adaptive practice is separate from the founding offer."]
+          ["Will I be charged after 30 days?","No. The founding offer requires no payment card and does not renew automatically. Standard access ends unless you have other active Standard access. Your free account and saved results remain available."],
+          ["Are these actual CISSP exam questions?","CertPath uses independent practice scenarios. They are designed to help you understand security concepts and reasoning. They do not reproduce actual exam questions or predict whether you will pass."],
+          ["Which certification is included?","The first CertPath release focuses on CISSP. Pro adaptive practice is separate from the founding offer."],
+          ["Do I need to register to try the free questions?","No. Complete all ten questions and review your answers on this page. You need an account to save progress and redeem Standard access when registration opens."]
         ].map(([title,answer])=><details key={title}><summary>{title}</summary><p>{answer}</p></details>)}</div>
       </section>
     </main>
-    <footer><div className="cp-wrap"><b>CertPath</b><nav aria-label="Policies">{[["privacy","Privacy"],["cookies","Cookies"],["terms","Terms"]].map(([path,label])=><a key={path} style={{color:"white",textDecoration:"underline"}} href={"/"+path}>{label}</a>)}</nav><p>CertPath is an independent study resource. CISSP is a trademark of ISC2. CertPath is not affiliated with or endorsed by ISC2.</p></div></footer>
+    <footer><div className="cp-wrap"><b>CertPath</b><nav aria-label="Policies"><a style={{color:"white"}} href="mailto:support@certpath.uk">Support</a>{[["privacy","Privacy"],["cookies","Cookies"],["terms","Terms"]].map(([path,label])=><a key={path} style={{color:"white",textDecoration:"underline"}} href={"/"+path}>{label}</a>)}</nav><p>CertPath is an independent study resource. CISSP is a trademark of ISC2. CertPath is not affiliated with or endorsed by ISC2.</p></div></footer>
   </div>;
 }
 
