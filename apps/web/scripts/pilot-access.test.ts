@@ -185,12 +185,14 @@ test("owner setup form retains same-origin POST headers in Chromium", async t=>{
   const policy=worker.match(/"Referrer-Policy":request.method==="GET"\?"([^"]+)":"no-referrer"/)?.[1];
   assert.equal(policy,"same-origin");
   if(!existsSync("/usr/bin/google-chrome"))return t.skip("Chrome unavailable");
+  let received!:()=>void;
+  const posted=new Promise<void>(resolve=>{received=resolve});
   const observed:string[][]=[];
   const server=createServer((req,res)=>{
     res.setHeader("Content-Type","text/html");
     if(req.method==="POST"){
       observed.push([String(req.headers.origin),String(req.headers["sec-fetch-site"])]);
-      res.end("received");
+      res.end("received",received);
     }else{
       res.setHeader("Referrer-Policy",policy!);
       res.end('<form method="post"></form><script>document.forms[0].submit()</script>');
@@ -201,7 +203,16 @@ test("owner setup form retains same-origin POST headers in Chromium", async t=>{
     const addr=server.address();
     assert.ok(addr && typeof addr!=="string");
     const origin="http://127.0.0.1:"+addr.port;
-    await promisify(execFile)("/usr/bin/google-chrome",["--headless","--disable-gpu","--dump-dom",origin+"/first-owner"],{timeout:20000});
+    const controller=new AbortController();
+    const chrome=promisify(execFile)("/usr/bin/google-chrome",
+      ["--headless","--disable-gpu","--no-first-run",origin+"/first-owner"],
+      {timeout:45000,signal:controller.signal});
+    try {
+      await Promise.race([posted,chrome.then(()=>{throw Error("Chrome exited before POST")})]);
+    } finally {
+      controller.abort();
+      await chrome.catch(()=>{});
+    }
     assert.deepEqual(observed,[[origin,"same-origin"]]);
   }finally{server.close();}
 });
