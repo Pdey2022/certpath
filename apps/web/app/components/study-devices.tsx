@@ -5,7 +5,7 @@ import {deviceAction,deviceStatus,LearnerPracticeApiError} from "../lib/learner-
 const time=(stamp:number)=>new Date(stamp).toLocaleString("en-GB",{dateStyle:"medium",timeStyle:"short"});
 
 
-export default function StudyDevices({children}:{children?:ReactNode}){
+export default function StudyDevices({children, compactEntry=false}:{children?:ReactNode; compactEntry?:boolean}){
  const study=children!==undefined;
  const [data,setData]=useState<StudyDeviceState>();
  const [error,setError]=useState("");
@@ -112,6 +112,12 @@ export default function StudyDevices({children}:{children?:ReactNode}){
        data.lease?<button className="button-primary" disabled={busy||full||needsLogin} onClick={()=>setConfirm({action:"transfer",lease:data.lease!})}>Transfer study here</button>:
        <button className="button-primary" disabled={busy||full||needsLogin} onClick={()=>void run({action:"claim"})}>{here?"Study here":"Register and study here"}</button>}
    </>}
+ </section>;
+ if(study && compactEntry && !error && data && here && !data.lease && !confirm && !full && !needsLogin) return <section className="card study-device-entry">
+   <h1>Ready to practise?</h1>
+   <p>Continue studying on this browser. Your saved progress stays with your account.</p>
+   <button className="button-primary" disabled={busy} onClick={()=>void run({action:"claim"})}>{busy?"Connecting…":"Continue studying"}</button>
+   <details><summary>Manage study devices</summary>{panel}</details>
  </section>;
  if(!study || !data?.mine)return panel;
  return <>{error && <p role="alert">{error}</p>}<details><summary>Studying here · Manage devices</summary>{panel}</details>{children}</>;
