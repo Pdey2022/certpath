@@ -70,20 +70,40 @@ test("public footer states only the content-review rule", async () => {
   );
 });
 
-test("CISSP site keeps enrolment closed and walks through three samples", async () => {
+test("CISSP site keeps enrolment closed and offers personalised ten-question results", async () => {
   const { CisspSite } = await import("./cissp-site");
   const { fireEvent } = await import("@testing-library/react");
   render(createElement(CisspSite, {}));
   assert.ok(screen.getByText(/Registration closed/));
-  assert.equal(document.querySelectorAll('a[href*="sign-in"], a[href*="register"]').length,0);
-  for (let i=0;i<3;i++) {
-    assert.ok(screen.getByRole("button",{name:"Check answer"}).hasAttribute("disabled"));
-    fireEvent.click(screen.getAllByRole("radio")[(2-i+4)%4]);
-    fireEvent.click(screen.getByRole("button",{name:"Check answer"}));
-    assert.ok(screen.getByText("Correct"));
-    if(i!==2) fireEvent.click(screen.getByRole("button",{name:/Next question/}));
+  assert.equal(document.querySelectorAll('a[href*="sign-in"], a[href*="register"], a[href*="workers.dev"]').length,0);
+  const choices=[2,1,0,0,1,3,0,3,0,1];
+  function run(missed:number[]) {
+    for (let i=0;i<choices.length;i++) {
+      const name=i===9?"Check answer & see results":"Check answer";
+      assert.ok(screen.getByText((i+1)+" / 10"));
+      assert.ok(screen.getByRole("button",{name}).hasAttribute("disabled"));
+      fireEvent.click(screen.getAllByRole("radio")[(choices[i]+Number(missed.includes(i)))%4]);
+      fireEvent.click(screen.getByRole("button",{name}));
+      if(i!==9) fireEvent.click(screen.getByRole("button",{name:/Next question/}));
+    }
+    assert.ok(screen.getByRole("heading",{name:(10-missed.length)+" of 10 correct"}));
+    assert.equal(screen.getAllByRole("button",{name:/^Question [0-9]+,/}).length,10);
   }
-  assert.ok(screen.getByText(/3 of 3 correct/));
+  run([3,6,9]);
+  assert.ok(screen.getByText("3 to review"));
+  assert.ok(screen.getByText("Review first"));
+  fireEvent.click(screen.getByRole("button",{name:/Question 10, Business impact analysis, missed/}));
+  assert.ok(screen.getByText("Q10 · Business impact analysis"));
+  assert.ok(screen.getByText("Your answer"));
+  assert.equal(screen.getByRole("link",{name:/Continue with the founding offer/}).getAttribute("href"),"#founding");
   fireEvent.click(screen.getByRole("button",{name:/Try again/}));
-  assert.ok(screen.getByText("1 / 3"));
+  run([]);
+  assert.ok(screen.getByText("All ten answered correctly"));
+  fireEvent.click(screen.getByRole("button",{name:/Try again/}));
+  run([0,1,2,3,4,5,6,7,8,9]);
+  assert.ok(screen.getByText("10 to review"));
+  fireEvent.click(screen.getByRole("button",{name:/Next missed question/}));
+  assert.ok(screen.getByText("Q2 · Media disposal"));
+  fireEvent.click(screen.getByRole("button",{name:/Try again/}));
+  assert.ok(screen.getByText("1 / 10"));
 });
