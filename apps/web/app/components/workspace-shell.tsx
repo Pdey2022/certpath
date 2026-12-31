@@ -13,11 +13,13 @@ export function WorkspaceShell({
   mobileNavigation,
   links,
   children,
+  limitedRelease = false,
 }: {
   title: string;
   mobileNavigation: "learner" | "admin";
   links: WorkspaceLink[];
   children: React.ReactNode;
+  limitedRelease?: boolean;
 }) {
   const { mobile, setMobile, menu: menuRef, toggle, escape } = useMobileMenu();
   const [compact, collapse] = useState(false);
@@ -25,7 +27,9 @@ export function WorkspaceShell({
   const live =
     learner &&
     (!links.length || links.some((link) => link.to === "/app/practice/live"));
-  const menu = live
+  const menu = live && limitedRelease
+    ? [{ label: "Dashboard", to: "/app/home" }, { label: "Practice questions", to: "/app/practice/live" }, { label: "My account & support", to: "/app/home#my-account" }]
+    : live
     ? [
         { label: "Dashboard", to: "/app/home" },
         { label: "Practice", to: "/app/practice/live" },
@@ -63,7 +67,9 @@ export function WorkspaceShell({
           </span>
         </div>
         <nav ref={menuRef} id="cp-menu" aria-label={title + " sections"}>
-          {menu.map((link, i) => (
+          {menu.map((link, i) => link.to.includes("#") ? (
+            <a key={link.to} href={link.to} onClick={() => setMobile(false)}><Icon i={5}/><span>{link.label}</span></a>
+          ) : (
             <NavLink
               key={link.to}
               to={link.to}
@@ -77,10 +83,7 @@ export function WorkspaceShell({
             </NavLink>
           ))}
         </nav>
-        <Link className="od-sidefoot" to="/" aria-label="CertPath home">
-          <Icon i={8} />
-          <span>CertPath home</span>
-        </Link>
+        {limitedRelease ? <a className="od-sidefoot" href="https://certpath.uk/" aria-label="CertPath home"><Icon i={8}/><span>CertPath home</span></a> : <Link className="od-sidefoot" to="/" aria-label="CertPath home"><Icon i={8}/><span>CertPath home</span></Link>}
       </aside>
       <div className="od-body">
         <header className="od-top">
