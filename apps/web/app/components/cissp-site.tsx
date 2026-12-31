@@ -58,7 +58,7 @@ function Trail() {
 const plans=[
   ["Free","Build a routine","25 practice questions","One 10-question introductory mock","Saved answers and explanations"],
   ["Standard","Practise under time pressure","Full CISSP practice bank","Timed mock exams and progress history","Planned terms of 3, 6 or 12 months"],
-  ["Pro","Adjust the challenge","Adaptive practice","Reports on stronger and weaker areas","Requires Standard for the full three months"]
+  ["Pro","Adaptive exam practice","Adaptive practice","Reports on stronger and weaker areas","Requires Standard for the full three months"]
 ];
 
 export function CisspSite({plansOnly=false}:{plansOnly?:boolean}) {
@@ -66,15 +66,15 @@ export function CisspSite({plansOnly=false}:{plansOnly?:boolean}) {
     <a className="skip-link" href="#main-content">Skip to content</a>
     <header><div className="cp-wrap cp-row">
       <a className="cp-brand" href="/"><svg width="34" height="34" viewBox="0 0 34 34" aria-hidden="true"><rect width="34" height="34" rx="10" fill="#103240"/><path d="M7 23 15 12l5 6 7-10M20 8h7v7" fill="none" stroke="#baf684" strokeWidth="3" strokeLinejoin="round"/></svg>CertPath</a>
-      <nav aria-label="Main"><a href="/#practice">Practice</a><a href="/exams" aria-current={plansOnly?"page":undefined}>Study plans</a><a href="#faq">FAQ</a></nav>
+      <nav aria-label="Main"><a href="/#practice">Practice</a><a href="/exams" aria-current={plansOnly?"page":undefined}>Study plans</a><a href="#faq">FAQ</a><a className="cp-offer-nav" href="#founding">Founding offer</a></nav>
     </div></header>
-    <main id="main-content">
+    <main id="main-content" tabIndex={-1}>
       {!plansOnly && <div className="cp-hero"><div className="cp-wrap cp-grid">
         <div className="cp-lead">
           <p className="cp-tag">CISSP exam preparation</p>
-          <h1>Practise the <em>reasoning</em> behind the answer.</h1>
-          <p>Work through three security decisions. Choose an answer, then see why one option fits the situation best.</p>
-          <a className="cp-cta" href="#practice">Try a question ↓</a><a className="cp-link" href={demoLink.href}>Explore the demo ↗</a>
+          <h1>CISSP practice that explains <em>why.</em></h1>
+          <p>Try three security scenarios. Choose how you’d respond, then see why the best answer fits and where the alternatives fall short.</p>
+          <a className="cp-cta" href="#practice">Try a question ↓</a><a className="cp-link" href="#founding">See the free offer ↓</a>
           <small>No account needed. Your sample answers stay on this page.</small>
           <Trail/>
         </div>
@@ -82,24 +82,33 @@ export function CisspSite({plansOnly=false}:{plansOnly?:boolean}) {
       </div></div>}
       <div className="cp-wrap cp-section">
         {plansOnly && <><a href="/">Home</a> / CISSP<h1>CISSP study plans</h1><p>Preparing for the Certified Information Systems Security Professional exam? Start with <a href="/#practice">three free sample questions</a>.</p></>}
-        <aside className="cp-offer" aria-label="Planned founding offer">
+        <aside id="founding" className="cp-offer" aria-label="Planned founding offer">
           <div><p className="cp-tag">Founding offer · Registration closed</p>
-          <h2>30 days of CISSP Standard</h2>
-          <p>We plan to open 25 places initially. No card required and no automatic renewal.</p></div>
-          <div><code>FOUNDING100</code><small>Planned code · inactive</small></div>
+          <h2>30 days of CISSP Standard for free</h2>
+          <p>Limited places. No payment card or automatic renewal.</p></div>
+          <div><code>FOUNDING100</code><small>Available when registration opens</small></div>
         </aside>
+        <section className="cp-steps" aria-label="How to use the offer when registration opens">
+          <h2>How to join when registration opens</h2>
+          <ol>
+            <li><strong>Create a free account</strong>Verify your email and sign in to CertPath.</li>
+            <li><strong>Redeem your code</strong>On your dashboard, choose “Redeem a Standard code” and enter FOUNDING100.</li>
+            <li><strong>Start practising</strong>Check that CISSP Standard is active. Your 30 days start when you redeem the code.</li>
+          </ol>
+          <a href={demoLink.href}>Explore the learner demo ↗</a>
+        </section>
         <p className="cp-tag">Membership options</p>
         <h2>{plansOnly?"Compare planned access":"Choose how you want to study"}</h2>
-        <p>Registration and purchases are closed. Here’s what each plan will include.</p>
+        <p>Registration and purchases are closed. The founding offer covers Standard only.</p>
         <div className="cp-plans">{plans.map(([title,subtitle,...items])=><section key={title}>
-          <h3>{title}</h3><strong>{subtitle}</strong><ul>{items.map(item=><li key={item}>{item}</li>)}</ul>
+          <h3>{title}</h3>{title==="Standard" && <span className="cp-included">Founding offer</span>}<strong>{subtitle}</strong><ul>{items.map(item=><li key={item}>{item}</li>)}</ul>
         </section>)}</div>
       </div>
       <section className="cp-wrap cp-faq" id="faq">
         <div><p className="cp-tag">Before you start</p><h2>Common questions</h2></div>
         <div>{[
           ["Can I register today?","Registration is closed. You can try the three sample questions and explore the demo without signing up."],
-          ["How will the founding offer work?","Once registration opens, eligible learners will have up to 45 days from the campaign start to redeem the code, subject to available places. Your 30 days start when you redeem it."],
+          ["How will the founding offer work?","Eligible learners can redeem FOUNDING100 once while places remain and the campaign is open. The 30 days start at redemption."],
           ["What happens after 30 days?","Your free account and saved results remain available. Standard access ends unless you have another active Standard subscription."],
           ["Are these real exam questions?","These are illustrative examples. They do not reproduce exam questions or predict whether you will pass."],
           ["Which certification is included?","The first beta is for CISSP only. Pro adaptive practice is separate from the founding offer."]
