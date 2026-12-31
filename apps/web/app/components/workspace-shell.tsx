@@ -68,7 +68,7 @@ export function WorkspaceShell({
         </div>
         <nav ref={menuRef} id="cp-menu" aria-label={title + " sections"}>
           {menu.map((link, i) => link.to.includes("#") ? (
-            <a key={link.to} href={link.to} onClick={() => setMobile(false)}><Icon i={5}/><span>{link.label}</span></a>
+            <Link key={link.to} to={link.to} onClick={() => setMobile(false)}><Icon i={5}/><span>{link.label}</span></Link>
           ) : (
             <NavLink
               key={link.to}
