@@ -44,13 +44,18 @@ export default function LearnerDashboardRoute({
       title="Learner dashboard"
       mobileNavigation="learner"
       links={links}
+      limitedRelease={loaderData.limitedRelease}
     >
-      <LearnerDashboard key={String(activated)} coupons={loaderData.coupons && !activated}
+      <LearnerDashboard limitedRelease={loaderData.limitedRelease} key={String(activated)} coupons={loaderData.coupons && !activated}
         shop={"staging" in loaderData && loaderData.staging === true}
         couponForm={<div id="pilot-coupon" tabIndex={-1}><PilotCoupon onActivated={() => setActivated(true)} /></div>} />
       {activated && <p role="status">Standard access activated.</p>}
-      <PilotRecovery bind />
-      <StudyDevices />
+      {loaderData.limitedRelease ? <section id="my-account" className="card learner-account" tabIndex={-1}>
+        <h2>My account & support</h2>
+        <p>Manage your registered browsers or contact <a href="mailto:support@certpath.uk">study support</a>.</p>
+        <details><summary>Manage study devices</summary><StudyDevices /></details>
+        <PilotRecovery bind />
+      </section> : <><PilotRecovery bind /><StudyDevices /></>}
       {"staging" in loaderData && loaderData.staging === true ? (
         <div id="pilot-shop" tabIndex={-1}><Shop /></div>
       ) : (
@@ -89,7 +94,7 @@ export function loader({ request, context }: Route.LoaderArgs) {
     env.PAYMENT_PROVIDER === "stripe-test" &&
     env.COMMERCE_ENABLED === "true";
   if (enabled && origin === "https://127.0.0.1:8787") {
-    return { sandboxExam: env.LOCAL_SANDBOX_EXAM ?? null, coupons: false };
+    return { sandboxExam: env.LOCAL_SANDBOX_EXAM ?? null, coupons: false, limitedRelease: false };
   }
   const staging =
     enabled &&
@@ -99,6 +104,7 @@ export function loader({ request, context }: Route.LoaderArgs) {
     /^whsec_[a-zA-Z0-9]{32,}$/.test(env.COMMERCE_WEBHOOK_SECRET ?? "");
   return {
     staging,
+    limitedRelease: origin === "https://app.certpath.uk",
     coupons: learnerCouponVisible(env, origin),
     sandboxExam: staging ? (env.STAGING_SANDBOX_EXAM ?? null) : null,
   };
@@ -109,7 +115,7 @@ function PilotCoupon({ onActivated }: { onActivated: () => void }) {
   const [message, report] = useState("");
 
   return <section className="card">
-    <h2>CISSP pilot offer</h2>
+    <h2>Activate your CISSP Standard code</h2>
     <p>Redeem one code per account for 30 days of Standard access. No card or automatic renewal. Your study history stays with this account.</p>
     <form onSubmit={async event => {
       event.preventDefault();
