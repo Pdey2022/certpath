@@ -25,18 +25,23 @@ const links = [
   { label: "Synthetic practice demo", to: "/app/practice" },
 ];
 
-export default function LearnerPracticeRoute() {
+export function loader({request}: Route.LoaderArgs) {
+  return { limitedRelease: new URL(request.url).origin === "https://app.certpath.uk" };
+}
+
+export default function LearnerPracticeRoute({loaderData}: Route.ComponentProps) {
   return (
     <WorkspaceShell
-      title="Protected learner practice"
+      title={loaderData.limitedRelease ? "Practice questions" : "Protected learner practice"}
       mobileNavigation="learner"
       links={links}
+      limitedRelease={loaderData.limitedRelease}
     >
-      <StudyDevices><LearnerPractice /></StudyDevices>
-      <p className="privacy-note">
+      <StudyDevices compactEntry={loaderData.limitedRelease}><LearnerPractice /></StudyDevices>
+      {!loaderData.limitedRelease && <p className="privacy-note">
         This protected route is separate from the{" "}
         <Link to="/app/practice">synthetic browser-storage prototype</Link>.
-      </p>
+      </p>}
     </WorkspaceShell>
   );
 }
