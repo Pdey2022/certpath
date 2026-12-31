@@ -17,9 +17,10 @@ export default function Promotions({request}:{request:(path:string,body?:object)
     return ()=>{live=false;};
   },[request]);
 
+  const days = (name:string) => report?.intake && name.trim().toUpperCase()==="FOUNDING100" ? 30 : 45;
   async function change(action:string,name:string,revision:number) {
     if(busy || !window.confirm(action==="create" ?
-      "Start "+name+" now for 45 days with 25 places?" :
+      "Start "+name+" now for "+days(name)+" days with 25 places?" :
       action==="expand" ? "Raise "+name+" to 100 places? Registration limits remain separate." :
       action==="expire" ? "Permanently close "+name+"? Existing grants will continue." :
       "Confirm "+action+" for "+name+"?")) return;
@@ -39,21 +40,21 @@ export default function Promotions({request}:{request:(path:string,body?:object)
     {report && <>
       {report.intake && <section className="od-box">
         <h3>Private pilot capacity</h3>
-        <p>{report.intake.used} staging password accounts · {report.intake.limit === null
+        <p>{report.intake.used} learner accounts · {report.intake.limit === null
           ? "Registration limit invalid. New registrations are blocked."
           : Math.max(0, report.intake.limit - report.intake.used) + " places remaining under the registration cap."}</p>
         <p>Coupon redemption is {report.intake.coupons ? "enabled" : "disabled"}. Expanding a campaign does not change the registration cap or open public sign-up.</p>
       </section>}
       <form onSubmit={e=>{e.preventDefault();void change("create",code.trim().toUpperCase(),0);}}>
         <label>New coupon code <input required pattern="[a-zA-Z0-9_\-]{4,32}" value={code} maxLength={32} onChange={e=>setCode(e.target.value)}/></label>{" "}
-        <button className="button-primary" disabled={busy}>Start 45-day campaign</button>
+        <button className="button-primary" disabled={busy}>Start {days(code)}-day campaign</button>
       </form>
       <h2>Campaigns</h2>
       {!report.campaigns.length && <p>No campaigns yet.</p>}
       {report.campaigns.map(c=><article key={c.code}>
         <h3>{c.code} · {c.status}</h3>
         <p>{c.used} of {c.capacity} redeemed · {c.status === "open" ? c.capacity - c.used : 0} available · {date(c.starts_at)} to {date(c.ends_at)}</p>
-        {c.status!=="expired" && [c.status==="paused"?"resume":"pause",...(c.capacity===25?["expand"]:[]),"expire"].map(action=>
+        {c.status!=="expired" && [c.status==="paused"?"resume":"pause",...(c.capacity===25 && days(c.code)!==30?["expand"]:[]),"expire"].map(action=>
           <button type="button" className="button-secondary" disabled={busy} key={action} onClick={()=>void change(action,c.code,c.revision)}>
             {action==="expand"?"Expand to 100":action[0].toUpperCase()+action.slice(1)}
           </button>)}
