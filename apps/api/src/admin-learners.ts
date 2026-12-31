@@ -1,4 +1,4 @@
-import { pilotRegistrationLimit, stagingPasswordIssuer } from "./local-learner-auth.ts";
+import { pilotRegistrationLimit, learnerIssuer, stagingPasswordIssuer } from "./local-learner-auth.ts";
 import {privacyQueue,privacySchema,processRequest} from "./beta-privacy.ts";
 import {safetyReport,brake,brakeSchema} from "./beta-safety.ts";
 import {insights} from "./beta-insights.ts";
@@ -833,7 +833,7 @@ adminLearnersApi.on(["GET","POST"],"/promotions",async context=>{
   const report = await campaignReport(context.env.DB,Date.now(),pilot);
   if (!pilot) return context.json(report);
   const count = await context.env.DB.prepare("SELECT COUNT(*) AS used FROM auth_identities WHERE issuer=?")
-    .bind(stagingPasswordIssuer).first<{used:number}>();
+    .bind(context.env.PUBLIC_SITE_ORIGIN === "https://staff.certpath.uk" ? learnerIssuer : stagingPasswordIssuer).first<{used:number}>();
   return context.json({...report, intake: {
     used: count!.used, limit: pilotRegistrationLimit(context.env.PILOT_REGISTRATION_LIMIT),
     coupons: context.env.PILOT_COUPONS_ENABLED === "true",

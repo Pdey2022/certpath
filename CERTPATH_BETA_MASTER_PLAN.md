@@ -324,3 +324,7 @@ The approved private plan uses FOUNDING100 with 25 places, a 30-day redemption w
 ### 15D.15B — isolated pilot staff
 
 Use the existing staff page guard, staff session adapter, password verifier, MFA enrolment and audited first-owner batch. The separate certpath-pilot-staff Worker binds certpath-pilot and requires a signed staff.certpath.uk Access assertion for the configured owner. Use independent encrypted secrets and 30-minute TOTP assurance. The first-owner page requires an explicit same-origin POST. Save the generated password and 24-hour ticket privately before leaving. Never copy them into a report. No learner Worker update, content import or campaign activation in this step.
+
+### 15D.15C — owner-only rehearsal
+
+Verify 348 eligible sealed questions and 1,392 options in the isolated pilot before enabling practice. FOUNDING100 is limited to 25 places, 30 days to redeem and 30 days of CISSP Standard per claim. One place is reserved for owner testing. No public registration or publication.
