@@ -95,7 +95,7 @@ test("CISSP site keeps enrolment closed and offers personalised ten-question res
   fireEvent.click(screen.getByRole("button",{name:/Question 10, Business impact analysis, missed/}));
   assert.ok(screen.getByText("Q10 · Business impact analysis"));
   assert.ok(screen.getByText("Your answer"));
-  assert.equal(screen.getByRole("link",{name:/Continue with the founding offer/}).getAttribute("href"),"#founding");
+  assert.equal(screen.getByRole("link",{name:/Explore 30 days of free Standard/}).getAttribute("href"),"#founding");
   fireEvent.click(screen.getByRole("button",{name:/Try again/}));
   run([]);
   assert.ok(screen.getByText("All ten answered correctly"));
