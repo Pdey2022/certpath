@@ -73,7 +73,7 @@ function SaveStatus({ state, message }: { state: SaveState; message: string }) {
   );
 }
 
-export function LearnerPractice({beta=false}:{beta?:boolean}={}) {
+export function LearnerPractice({beta=false,limitedRelease=false}:{beta?:boolean;limitedRelease?:boolean}={}) {
   const location = useLocation();
   const navigate = useNavigate();
   const [scopes, setScopes] = useState<PracticeScope[]>([]);
@@ -460,7 +460,7 @@ export function LearnerPractice({beta=false}:{beta?:boolean}={}) {
   if (!scopesReady) {
     return (
       <section className="card" aria-busy="true">
-        <p className="eyebrow">Protected practice</p>
+        {!limitedRelease && <p className="eyebrow">Protected practice</p>}
         <h1>Loading practice</h1>
         <p>Checking your session and exam access.</p>
       </section>
@@ -469,12 +469,10 @@ export function LearnerPractice({beta=false}:{beta?:boolean}={}) {
 
   return (
     <section className="learner-practice">
-      <p className="eyebrow">Protected practice · server-saved</p>
-      <h1>Untimed practice</h1>
+      {!limitedRelease && <p className="eyebrow">Protected practice · server-saved</p>}
+      <h1>{limitedRelease ? "Practice questions" : "Untimed practice"}</h1>
       <p className="intro">
-        Your published questions and answers are loaded only after your session
-        and exam access are checked.{!beta && <> The separate <a href="/app/practice">synthetic
-        prototype</a> does not save to this service.</>}
+        {limitedRelease ? "Practise at your own pace, review explanations and resume saved sessions whenever you return." : <>Your published questions and answers are loaded only after your session and exam access are checked.{!beta && <> The separate <a href="/app/practice">synthetic prototype</a> does not save to this service.</>}</>}
       </p>
 
       {loadError && <p className="form-errors" role="alert">{loadError}</p>}
@@ -656,7 +654,7 @@ export function LearnerPractice({beta=false}:{beta?:boolean}={}) {
                 {unavailableDomain && <p role="status">The recommended domain is unavailable. Choose another domain or use all available domains.</p>}
                 <div className="practice-setup-grid">
                   <label>
-                    Certification and version
+                    {limitedRelease ? "Certification" : "Certification and version"}
                     <select
                       value={selectedScopeKey}
                       onChange={(event) => {
@@ -670,7 +668,7 @@ export function LearnerPractice({beta=false}:{beta?:boolean}={}) {
                       {!selectedScopeKey && <option value="">Choose an exam</option>}
                     {scopes.map((scope) => (
                         <option key={scopeKey(scope)} value={scopeKey(scope)}>
-                          {scope.certificationName} · {scope.examVersionTitle}
+                          {scope.certificationName}{!limitedRelease || scopes.filter(item => item.certificationName === scope.certificationName).length > 1 ? ` · ${scope.examVersionTitle}` : ""}
                         </option>
                       ))}
                     </select>
