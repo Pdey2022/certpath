@@ -332,3 +332,7 @@ Verify 348 eligible sealed questions and 1,392 options in the isolated pilot bef
 ## 15D.17 — disabled public entry
 
 Reuse the existing learner verification flow with explicit release, intake and recovery controls. See the handover for parity and rollback checks. No deployment, change to Access or public registration approval. Real mailbox delivery and editorial sign-off remain pending.
+
+## 15D.18 — delivery rehearsal
+
+Workers Paid activated. Verify the existing registration and reset flow with one additional approved mailbox behind owner Access. No public activation or second coupon claim.

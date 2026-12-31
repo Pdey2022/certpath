@@ -49,6 +49,7 @@ type EntryConfig = {
   LEARNER_REGISTRATION?: string;
   LEARNER_RECOVERY?: string;
   PILOT_EMAIL_RECIPIENT?: string;
+  PILOT_TEST_RECIPIENT?: string;
   PILOT_ACCESS_AUD?: string;
   STAFF_OWNER?: string;
 };
@@ -58,11 +59,16 @@ export function learnerEntry(env: EntryConfig) {
     const recipient = env.PILOT_EMAIL_RECIPIENT?.trim().toLowerCase();
     if (!recipient || !/^[^\s@,;<>]+@[^\s@,;<>]+[.][^\s@,;<>]+$/.test(recipient) ||
         !env.PILOT_ACCESS_AUD || env.PUBLIC_LEARNER_RELEASE !== undefined) return null;
+    if (env.PILOT_TEST_RECIPIENT !== undefined) {
+      const testRecipient=env.PILOT_TEST_RECIPIENT.trim().toLowerCase();
+      if (testRecipient===recipient || !/^[^\s@,;<>]+@[^\s@,;<>]+[.][^\s@,;<>]+$/.test(testRecipient)) return null;
+      return {kind:"rehearsal" as const,recipient,testRecipient};
+    }
     return { kind: "rehearsal" as const, recipient };
   }
   if (env.PILOT_ENTRY_MODE !== "learner-public" ||
       env.PUBLIC_LEARNER_RELEASE !== "approved" || env.PILOT_REGISTRATION_LIMIT !== "25" ||
-      env.PILOT_EMAIL_RECIPIENT !== undefined || env.PILOT_ACCESS_AUD !== undefined ||
+      env.PILOT_TEST_RECIPIENT !== undefined || env.PILOT_EMAIL_RECIPIENT !== undefined || env.PILOT_ACCESS_AUD !== undefined ||
       env.STAFF_OWNER !== undefined ||
       ![env.LEARNER_REGISTRATION, env.LEARNER_RECOVERY].every(v => v === "true" || v === "false")) return null;
   return { kind: "public" as const };
