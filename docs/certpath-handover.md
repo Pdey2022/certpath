@@ -495,3 +495,11 @@ Use the existing staff page guard, staff session adapter, password verifier, MFA
 ## 15D.15C protected rehearsal
 
 Reuse the existing promotion report, campaign actions and email identity issuer. Keep staging behaviour for other codes. Check the pilot FOUNDING100 confirmation and effective expiry at 30 days, the 25-place ceiling, and the email registration count. Private content rehearsal carries forward staging approvals only. Public release remains closed.
+
+## 15D.17 — public learner registration, disabled by default
+
+Reuse the pilot sign-in form, learner-email route allowlist, local-learner-auth verification and independent learner sessions. Preserve the beta invitation and synthetic paths only in their existing environments. Keep the email issuer and the atomic 25-account cap, including the existing owner learner. Staff remains on its separate protected origin. No new tables, identities or billing routes.
+
+The proposed learner-public entry requires PUBLIC_LEARNER_RELEASE=approved, PILOT_REGISTRATION_LIMIT=25, explicit true or false registration and recovery switches, and no private audience, recipient or staff owner binding. Existing origin, mail, Turnstile, CSRF, session and database checks remain mandatory. Never remove the private mailbox or Access audience from the rehearsal deployment to simulate this mode.
+
+Before launch, verify an authorised sender with arbitrary recipients, test two independent mailboxes and recovery behind a restricted test boundary, confirm delivery and abuse controls, check the last account slot concurrently, approve content and reconcile the campaign expiry and remaining places. Verify anonymous staff denial and signed-in learner separation. Obtain separate release approval. Disable LEARNER_REGISTRATION to pause intake while preserving login and recovery. For full rollback restore owner-only Access first, then restore the previous Worker version and restricted bindings. No deployment in this phase.

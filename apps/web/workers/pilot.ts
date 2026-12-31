@@ -3,7 +3,7 @@ import { staffSession } from "./staff-session";
 import { isAdminSurfacePath, provisionFirstPilotOwner } from "@certpath/api";
 import { verifyRehearsal, verifyPilotStaff, pilotStaffOrigin } from "./pilot-access";
 import { createRequestHandler, RouterContextProvider } from "react-router";
-import { emailChallenge, publicLearnerPath } from "./learner-email";
+import { emailChallenge, learnerEntry, publicLearnerPath } from "./learner-email";
 import { api, activeStudentPage, stagingTesterGate } from "@certpath/api";
 import { cloudflareContext } from "../app/lib/cloudflare-context";
 import {
@@ -30,7 +30,7 @@ function notFound(): Response {
   );
 }
 
-type PilotEnv = Env & { PILOT_ENTRY_MODE?: string; STAGING_TESTER_IPS?: string;
+type PilotEnv = Env & { PUBLIC_LEARNER_RELEASE?:string; PILOT_REGISTRATION_LIMIT?:string; PILOT_ENTRY_MODE?: string; STAGING_TESTER_IPS?: string;
   PILOT_EMAIL_MODE?: string; LEARNER_REGISTRATION?: string; LEARNER_RECOVERY?:string;
   PILOT_COUPONS_ENABLED?:string; PILOT_PRACTICE_ENABLED?:string;
   PILOT_ACCESS_AUD?:string; PILOT_EMAIL_RECIPIENT?:string; PILOT_EMAIL_KEY?:string; PILOT_TURNSTILE_SECRET?:string; PILOT_TURNSTILE_SITE?:string;
@@ -79,10 +79,10 @@ export default {
       response.headers.set("X-Robots-Tag","noindex, nofollow");
       return response;
     }
-    if (env.PILOT_ENTRY_MODE==="learner-email") {
+    if (env.PILOT_ENTRY_MODE==="learner-email" || env.PILOT_ENTRY_MODE==="learner-public") {
       const url=new URL(request.url);
-      const recipient=env.PILOT_EMAIL_RECIPIENT?.trim().toLowerCase();
-      if (!recipient || !/^[^\s@,;<>]+@[^\s@,;<>]+[.][^\s@,;<>]+$/.test(recipient)) return notFound();
+      const entry=learnerEntry(env);
+      if (!entry) return notFound();
       const access=publicLearnerPath(request.method,url.pathname,{
         coupons:env.PILOT_COUPONS_ENABLED==="true", practice:env.PILOT_PRACTICE_ENABLED==="true",
       });
@@ -90,7 +90,7 @@ export default {
           env.PILOT_EMAIL_MODE!=="public" || !env.PILOT_EMAIL_KEY || env.PILOT_EMAIL_KEY.length<32 ||
           !env.CSRF_HMAC_SECRET || env.CSRF_HMAC_SECRET.length<32 || env.CSRF_HMAC_SECRET===env.PILOT_EMAIL_KEY ||
           !env.PILOT_TURNSTILE_SECRET || !env.PILOT_TURNSTILE_SITE || !env.PILOT_MAIL || !env.DB) return notFound();
-      if (!await verifyRehearsal(request,env.PILOT_ACCESS_AUD,recipient)) return notFound();
+      if (entry.kind==="rehearsal" && !await verifyRehearsal(request,env.PILOT_ACCESS_AUD,entry.recipient)) return notFound();
       if (access==="session" && !await activeStudentPage(env.DB,request.headers.get("Cookie"))) {
         return new Response(null,{status:url.pathname.startsWith("/api/")?401:302,
           headers:{"Cache-Control":"private, no-store","X-Robots-Tag":"noindex, nofollow",Location:"/sign-in"}});
@@ -100,7 +100,7 @@ export default {
         PILOT_EMAIL_MODE:"public",
         PILOT_COUPONS_ENABLED:env.PILOT_COUPONS_ENABLED==="true"?"true":"false",
         publicLearner:{
-          recipient,
+          ...(entry.kind==="rehearsal" ? {recipient:entry.recipient} : {}),
           registration:env.LEARNER_REGISTRATION==="true", recovery:env.LEARNER_RECOVERY==="true",
           key:env.PILOT_EMAIL_KEY,site:env.PILOT_TURNSTILE_SITE,mail:env.PILOT_MAIL,
           check:emailChallenge(env.PILOT_TURNSTILE_SECRET,url.hostname),

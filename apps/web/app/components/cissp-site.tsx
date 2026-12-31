@@ -138,7 +138,7 @@ export function CisspSite({plansOnly=false}:{plansOnly?:boolean}) {
         <div><p className="cp-tag">Before you start</p><h2>Common questions</h2></div>
         <div>{[
           ["Can I register today?","Registration is closed. You can try the three sample questions and explore the demo without signing up."],
-          ["How will the founding offer work?","Once registration opens, eligible learners will have up to 45 days from the campaign start to redeem the code, subject to available places. Your 30 days start when you redeem it."],
+          ["How will the founding offer work?","The redemption window lasts 30 days from campaign activation, subject to remaining places. Your 30 days of Standard access start when you redeem the code."],
           ["What happens after 30 days?","Standard access ends unless another grant covers you. Your progress is retained. Protected results may become unavailable until you renew."],
           ["Are these real exam questions?","These are illustrative examples. They do not reproduce exam questions or predict whether you will pass."],
           ["Which certification is included?","The founding offer covers CISSP only. Premium adaptive practice is separate from the founding offer."]

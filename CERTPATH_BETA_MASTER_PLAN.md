@@ -328,3 +328,7 @@ Use the existing staff page guard, staff session adapter, password verifier, MFA
 ### 15D.15C — owner-only rehearsal
 
 Verify 348 eligible sealed questions and 1,392 options in the isolated pilot before enabling practice. FOUNDING100 is limited to 25 places, 30 days to redeem and 30 days of CISSP Standard per claim. One place is reserved for owner testing. No public registration or publication.
+
+## 15D.17 — disabled public entry
+
+Reuse the existing learner verification flow with explicit release, intake and recovery controls. See the handover for parity and rollback checks. No deployment, change to Access or public registration approval. Real mailbox delivery and editorial sign-off remain pending.
