@@ -282,6 +282,13 @@ describe("CertPath-owned local learner authentication", () => {
     );
     expect(firstSignIn.status).toBe(200);
     const firstSessionToken = sessionCookie(firstSignIn);
+    const accountUrl=url("/practice/account");
+    const ownAccount=await application.fetch(new Request(accountUrl+"?email=other@example.test",{headers:{Cookie:`certpath_session=${firstSessionToken}`}}),bindings);
+    expect(ownAccount.status).toBe(200);
+    expect(ownAccount.headers.get("Cache-Control")).toContain("no-store");
+    expect(await ownAccount.json()).toEqual({email:address});
+    expect((await application.fetch(new Request(accountUrl),bindings)).status).toBe(401);
+    expect((await application.fetch(new Request(accountUrl,{headers:{Cookie:`certpath_session=${firstSessionToken}`,Origin:"https://other.example.test"}}),bindings)).status).toBe(400);
     const firstSession = await database
       .prepare(
         `        SELECT s.token_digest, s.user_id, s.mfa_method, s.mfa_verified_at
