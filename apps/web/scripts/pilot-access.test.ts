@@ -75,7 +75,7 @@ test("staff CSRF and logout use only staff credentials and clear only staff", as
   }
 });
 
-import {learnerEntry,learnerCouponVisible,publicLearnerPath} from "../workers/learner-email";
+import {learnerEntry,learnerCouponVisible,publicLearnerPath,pilotMockAvailable} from "../workers/learner-email";
 test("learner email entry isolates admin, fixtures, billing and alternate hosts' APIs",()=>{
   for(const path of ["/admin","/admin.data","/api/admin","/api/auth/staging/email",
     "/api/auth/local/sign-in","/api/auth/learner/register-pilot","/api/commerce/webhooks/stripe-test",
@@ -286,4 +286,22 @@ test("coupon entry matches approved release mode, origin and exact switch",()=>{
   const staging="https://learner-auth-staging.certpath.workers.dev";
   assert.equal(learnerCouponVisible({PUBLIC_SITE_ORIGIN:staging,PILOT_COUPONS_ENABLED:"true"},staging),true);
   assert.equal(learnerCouponVisible(common,"https://certpath.uk"),false);
+});
+
+
+test("protected mock routes are exact, session-only and require an explicit rehearsal switch",()=>{
+ const origin="https://app.certpath.uk";
+ const cfg={PUBLIC_SITE_ORIGIN:origin,PILOT_PRACTICE_ENABLED:"true",PILOT_MOCKS_ENABLED:"true",PILOT_ENTRY_MODE:"learner-email",PILOT_EMAIL_RECIPIENT:"owner@example.org",PILOT_ACCESS_AUD:"test-audience"};
+ assert.equal(pilotMockAvailable(cfg,origin),true);
+ for(const env of [{...cfg,PILOT_MOCKS_ENABLED:undefined},{...cfg,PILOT_PRACTICE_ENABLED:"false"},{...cfg,PILOT_ACCESS_AUD:undefined},{...cfg,PILOT_ENTRY_MODE:"learner-public",PUBLIC_LEARNER_RELEASE:"approved"}]) assert.equal(pilotMockAvailable(env,origin),false);
+ assert.equal(pilotMockAvailable(cfg,"https://certpath.uk"),false);
+ const id="12345678-abcd-1234-abcd-123456789abc",root="/api/practice/mocks",attempt=root+"/"+id;
+ for(const [method,path] of [["GET","/app/mock/live"],["GET","/app/mock/live.data"],["GET",root],["GET",attempt],["POST",root],["POST",attempt+"/answers"],["POST",attempt+"/position"],["POST",attempt+"/submit"]]){
+  assert.equal(publicLearnerPath(method,path,{practice:true}),null);
+  assert.equal(publicLearnerPath(method,path,{mocks:true}),null);
+  assert.equal(publicLearnerPath(method,path,{practice:true,mocks:true}),"session");
+ }
+ for(const [method,path] of [["POST","/app/mock/live"],["GET",attempt+"/submit"],["POST",attempt],["POST",attempt+"/answers/"],["GET",root+"/bad"],["POST",attempt+"%2fsubmit"],["DELETE",attempt],["GET","/app/exam/live"],["GET","/app/adaptive/live"]]) assert.equal(publicLearnerPath(method,path,{practice:true,mocks:true}),null);
+ assert.equal(publicLearnerPath("GET","/api/practice/account"),"session");
+ for(const method of ["POST","HEAD","PUT","DELETE"]) assert.equal(publicLearnerPath(method,"/api/practice/account"),null);
 });
