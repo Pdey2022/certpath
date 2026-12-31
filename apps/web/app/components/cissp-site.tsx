@@ -1,6 +1,6 @@
-import { useState } from "react";
+import { useState, useRef, useEffect } from "react";
 import { demoQuestions } from "../lib/prototype-data";
-import { demoLink } from "../lib/site-content";
+
 
 // Keep the public sampler independent of the separate demo journey.
 const questions = [
@@ -127,23 +127,80 @@ const questions = [
 ];
 const letters = "ABCD";
 
+const topics = [
+  "Risk assessment", "Media disposal", "Policy exceptions", "Fail-safe design",
+  "Network isolation", "Role changes", "Audit evidence", "Recovery testing",
+  "Permission testing", "Business impact analysis",
+];
+
+function Results({answers, restart}:{answers:number[]; restart:()=>void}) {
+  const rows = questions.map((q,i)=>({
+    ...q, i, topic:topics[i], choice:answers[i], right:answers[i]===q.correctIndex,
+  }));
+  const missed = rows.filter(r=>!r.right);
+  const correct = rows.filter(r=>r.right);
+  const score = rows.length - missed.length;
+  const percent = Math.round(100*score/rows.length);
+  const [index,setIndex] = useState(missed[0]?.i ?? rows.length-1);
+  const selected = rows[index];
+  const next = missed.find(r=>r.i>index) ?? missed[0];
+  const heading = useRef<HTMLHeadingElement>(null);
+  useEffect(()=>{heading.current?.focus({preventScroll:true});heading.current?.closest("section")?.scrollIntoView({block:"start"});},[]);
+  return <section id="practice" className="cp-card cp-results" aria-label="Practice results">
+    <div className="cp-score">
+      <div className="cp-ring" style={{background:"conic-gradient(#08775f "+percent+"%, #e4eeeb 0)"}}><b>{percent}%</b></div>
+      <div><p className="cp-tag">Practice complete</p>
+        <h2 ref={heading} tabIndex={-1}>{score} of {rows.length} correct</h2>
+        <span>{missed.length ? missed.length+" to review" : "All ten answered correctly"}</span>
+      </div>
+    </div>
+    <p className="cp-advice">{score===rows.length
+      ? "Try a timed set next. Practise explaining why each alternative falls short."
+      : <>{score>0 && <><b>What went well</b> · {correct.slice(0,2).map(r=>r.topic).join(", ")}<br/></>}<b>Review first</b> · {missed.slice(0,2).map(r=>r.topic).join(", ")}</>}</p>
+    <div className="cp-row"><strong>Review your answers</strong><span className="cp-key">✓ Correct · × Missed</span></div>
+    <div className="cp-marks">{rows.map(r=><button key={r.i} type="button" data-right={r.right}
+      aria-label={"Question "+(r.i+1)+", "+r.topic+", "+(r.right?"correct":"missed")}
+      aria-pressed={index===r.i} onClick={()=>setIndex(r.i)}>{r.i+1}<span aria-hidden="true">{r.right?"✓":"×"}</span></button>)}</div>
+    <div className="cp-review" aria-live="polite" aria-atomic="true">
+      <p className="cp-tag">Q{index+1} · {selected.topic}</p>
+      <strong>{selected.stem}</strong>
+      {!selected.right && <><p><b>Your answer</b> · {selected.options[selected.choice]}</p><p>{selected.explanations[selected.choice]}</p></>}
+      <p><b>{selected.right?"Your correct answer":"Best answer"}</b> · {selected.options[selected.correctIndex]}</p>
+      <p>{selected.explanations[selected.correctIndex].replace(/^Correct\. /,"")}</p>
+    </div>
+    {next && next.i!==index && <button type="button" onClick={()=>setIndex(next.i)}>{missed.length===1?"Review missed question":"Next missed question"} →</button>}
+    <button type="button" className="cp-retry" onClick={restart}>Try again</button>
+    <a className="cp-results-offer" href="#founding">Continue with the founding offer ↓</a>
+    <small>This score reflects these ten questions only. It cannot predict your CISSP exam result.</small>
+  </section>;
+}
+
 function Walkthrough() {
   const [step,setStep]=useState(0);
   const [answers,setAnswers]=useState<number[]>([]);
   const [picked,setPicked]=useState<number|null>(null);
   const q=questions[step];
   const checked=answers.length>step;
-  const score=answers.filter((choice,i)=>choice===questions[i].correctIndex).length;
+  const card=useRef<HTMLElement>(null);
+  const started=useRef(false);
+  useEffect(()=>{
+    if(started.current){
+      card.current?.focus({preventScroll:true});
+      card.current?.scrollIntoView({block:"start"});
+    }
+  },[step]);
+  if(answers.length===questions.length) return <Results answers={answers} restart={()=>{
+    setAnswers([]); setPicked(null); setStep(0);
+  }}/>;
   function advance(){
-    if(step===questions.length-1) setAnswers([]);
-    setStep((step+1)%questions.length);
+    setStep(step+1);
     setPicked(null);
   }
-  return <section id="practice" className="cp-card" aria-label="Sample practice">
-    <div className="cp-row"><b>Practice preview</b><span>{step+1} / {questions.length}</span></div>
-    <div className="cp-bars" aria-hidden="true">{questions.map((item,i)=><i key={item.id} data-on={i<=step}/>)}</div>
+  return <section ref={card} tabIndex={-1} id="practice" className="cp-card" aria-label="Sample practice">
+    <div className="cp-row"><b>Practice session</b><span>{step+1} / {questions.length}</span></div>
+    <div className="cp-bars" aria-hidden="true">{questions.map((item,i)=><i key={item.stem} data-on={i<=step}/>)}</div>
     <p className="cp-tag">{q.domain}</p>
-    <form onSubmit={e=>{e.preventDefault();if(!checked && picked!==null)setAnswers([...answers,picked]);}}>
+    <form onSubmit={e=>{e.preventDefault();if(!checked && picked!==null){started.current=true;setAnswers([...answers,picked]);}}}>
       <fieldset key={step} disabled={checked}>
         <legend>{q.stem}</legend>
         {q.options.map((_,i)=>{
@@ -159,11 +216,11 @@ function Walkthrough() {
           {picked!==q.correctIndex && <p>{q.explanations[picked]}</p>}
           <b>{picked===q.correctIndex?"Correct":"Best answer · "+q.options[q.correctIndex]}</b>
           <p>{q.explanations[q.correctIndex].replace(/^Correct\. /,"")}</p>
-          {step===questions.length-1 && <strong>Practice complete · {score} of {questions.length} correct</strong>}
+
         </div>}
       </div>
-      {checked ? <button key="next" type="button" onClick={advance}>{step===questions.length-1?"Try again":"Next question"} →</button> :
-        <button key="check" type="submit" disabled={picked===null}>Check answer</button>}
+      {checked ? <button key="next" type="button" onClick={advance}>Next question →</button> :
+        <button key="check" type="submit" disabled={picked===null}>{step===questions.length-1?"Check answer & see results":"Check answer"}</button>}
     </form>
     <noscript><details><summary>Review the answer</summary>{q.options[q.correctIndex]}. {q.explanations[q.correctIndex]}</details></noscript>
   </section>;
@@ -180,7 +237,7 @@ function Trail() {
 const plans=[
   ["Free","Build a routine","25 practice questions","One 10-question introductory mock","Saved answers and explanations"],
   ["Standard","Practise under time pressure","Full CISSP practice bank","Timed mock exams and progress history","Planned terms of 3, 6 or 12 months"],
-  ["Pro","Adaptive exam practice","Adaptive practice","Reports on stronger and weaker areas","Requires Standard for the full three months"]
+  ["Pro","Adaptive exam practice","Questions adapt to your performance","Reports on stronger and weaker areas","Requires Standard for the full three months"]
 ];
 
 export function CisspSite({plansOnly=false}:{plansOnly?:boolean}) {
@@ -193,11 +250,11 @@ export function CisspSite({plansOnly=false}:{plansOnly?:boolean}) {
     <main id="main-content" tabIndex={-1}>
       {!plansOnly && <div className="cp-hero"><div className="cp-wrap cp-grid">
         <div className="cp-lead">
-          <p className="cp-tag">CISSP exam preparation</p>
+          <p className="cp-tag">Free CISSP practice</p>
           <h1>CISSP practice that explains <em>why.</em></h1>
-          <p>Try {questions.length} security scenarios. Choose how you’d respond, then see why the best answer fits and where the alternatives fall short.</p>
-          <a className="cp-cta" href="#practice">Try a question ↓</a><a className="cp-link" href="#founding">See the free offer ↓</a>
-          <small>No account needed. Your sample answers stay on this page.</small>
+          <p>Work through {questions.length} security scenarios. Get an explanation after each answer and a personalised review of what to study next.</p>
+          <a className="cp-cta" href="#practice">Try 10 questions ↓</a><a className="cp-link" href="#founding">View offer ↓</a>
+          <small>No sign-up required. Your answers stay on this page.</small>
           <Trail/>
         </div>
         <Walkthrough/>
@@ -217,7 +274,7 @@ export function CisspSite({plansOnly=false}:{plansOnly?:boolean}) {
             <li><strong>Redeem your code</strong>On your dashboard, choose “Redeem a Standard code” and enter FOUNDING100.</li>
             <li><strong>Start practising</strong>Check that CISSP Standard is active. Your 30 days start when you redeem the code.</li>
           </ol>
-          <a href={demoLink.href}>Explore the learner demo ↗</a>
+
         </section>
         <p className="cp-tag">Membership options</p>
         <h2>{plansOnly?"Compare planned access":"Choose how you want to study"}</h2>
@@ -229,7 +286,8 @@ export function CisspSite({plansOnly=false}:{plansOnly?:boolean}) {
       <section className="cp-wrap cp-faq" id="faq">
         <div><p className="cp-tag">Before you start</p><h2>Common questions</h2></div>
         <div>{[
-          ["Can I register today?",`Registration is closed. You can try all ${questions.length} sample questions and explore the demo without signing up.`],
+          ["How do I read my results?","After question 10, select a numbered answer to see the reasoning. Start with the questions marked ×. Refreshing the page clears your answers."],
+          ["Can I register today?",`Registration is closed. You can try all ${questions.length} sample questions and review your results without signing up.`],
           ["How will the founding offer work?","Eligible learners can redeem FOUNDING100 once while places remain and the campaign is open. The 30 days start at redemption."],
           ["What happens after 30 days?","Your free account and saved results remain available. Standard access ends unless you have another active Standard subscription."],
           ["Are these real exam questions?","These are illustrative examples. They do not reproduce exam questions or predict whether you will pass."],
@@ -240,3 +298,4 @@ export function CisspSite({plansOnly=false}:{plansOnly?:boolean}) {
     <footer><div className="cp-wrap"><b>CertPath</b><nav aria-label="Policies">{[["privacy","Privacy"],["cookies","Cookies"],["terms","Terms"]].map(([path,label])=><a key={path} style={{color:"white",textDecoration:"underline"}} href={"/"+path}>{label}</a>)}</nav><p>CertPath is an independent study resource. CISSP is a trademark of ISC2. CertPath is not affiliated with or endorsed by ISC2.</p></div></footer>
   </div>;
 }
+
