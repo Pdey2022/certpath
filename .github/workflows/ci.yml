@@ -5,18 +5,18 @@ permissions:
 concurrency: certpath-closed-install
 jobs:
   delivery:
-    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/ops/15d22-protected-plan-repair' && github.run_attempt == 1
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/ops/15d22b-protected-learner-ux' && github.run_attempt == 1
     runs-on: ubuntu-latest
     timeout-minutes: 15
     env:
-      SOURCE_REVISION: 373507f39989981c0b62f22b1404cd313b40b7a5
+      SOURCE_REVISION: be450c539ed4bba917f15f43d4ce743cde46253c
       WRANGLER_SEND_METRICS: 'false'
       WRANGLER_HIDE_BANNER: 'true'
     steps:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
-          ref: 373507f39989981c0b62f22b1404cd313b40b7a5
+          ref: be450c539ed4bba917f15f43d4ce743cde46253c
       - uses: actions/setup-node@v4
         with:
           node-version: 24
@@ -26,7 +26,7 @@ jobs:
           npm run build:pilot
           DEPLOYED_COMMIT="${SOURCE_REVISION:0:7}" node apps/web/scripts/stamp-deployed-commit.mjs apps/web/build/server/wrangler.json
           npm run dry-run:pilot
-      - name: Verify unchanged Access and upload reviewed plan repair
+      - name: Verify unchanged Access and upload reviewed learner UX
         working-directory: apps/web
         env:
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
@@ -66,7 +66,7 @@ jobs:
           import {createHash} from 'node:crypto';
           assert(createHash('sha256').update(env.MAILBOX).digest('hex')==='7f3fc56bf56270318a16b9a26b5976d6e45caf26cd68d73ef9f09252276f5155','Mailbox mismatch');
           assert(env.CLOUDFLARE_ACCOUNT_ID===account && token);
-          assert(env.GITHUB_EVENT_NAME==='workflow_dispatch' && env.GITHUB_REF==='refs/heads/ops/15d22-protected-plan-repair' && env.GITHUB_RUN_ATTEMPT==='1');
+          assert(env.GITHUB_EVENT_NAME==='workflow_dispatch' && env.GITHUB_REF==='refs/heads/ops/15d22b-protected-learner-ux' && env.GITHUB_RUN_ATTEMPT==='1');
           for(const key of ['D1_TEMP','TURN_SECRET','TURN_SITE','MAILBOX']) delete env[key];
           async function get(path,key=token){
             const r=await fetch('https://api.cloudflare.com/client/v4/accounts/'+account+path,
@@ -118,7 +118,7 @@ jobs:
             console.log('Verified live pilot settings: '+mode);
           };
           await checkAccess();
-          await checkState('learner-email','557944b');
+          await checkState('learner-email','373507f');
           const db=await get('/d1/database/'+pilotId,temporary);
           assert(db.uuid===pilotId && db.name===name);
           const binding=JSON.parse(readFileSync('wrangler.pilot.jsonc','utf8')).d1_databases;
@@ -127,7 +127,7 @@ jobs:
           const gate=spawnSync(process.execPath,['scripts/migration-gate.mjs','--config','wrangler.pilot.jsonc','--database',name,'--mode','abort','--expect-account',account],{env,encoding:'utf8'});
           assert(gate.status===0,'Migration gate failed');
           console.log('Verified no pending migrations');
-          await checkState('learner-email','557944b');
+          await checkState('learner-email','373507f');
           config.send_email=[{name:'PILOT_MAIL',allowed_sender_addresses:['recovery@certpath.uk'],allowed_destination_addresses:[inputs.send_email[0].destination_address,second]}];
           Object.assign(config.vars,{PILOT_ACCESS_AUD:audience,PILOT_ENTRY_MODE:'learner-email',PILOT_EMAIL_MODE:'public',LEARNER_REGISTRATION:'true',LEARNER_RECOVERY:'true',PILOT_COUPONS_ENABLED:'true',PILOT_PRACTICE_ENABLED:'true',PILOT_REGISTRATION_LIMIT:'25'});
           writeFileSync(cfg,JSON.stringify(config));
