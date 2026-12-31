@@ -3,7 +3,7 @@ import { staffSession } from "./staff-session";
 import { isAdminSurfacePath, provisionFirstPilotOwner } from "@certpath/api";
 import { verifyRehearsal, verifyPilotStaff, pilotStaffOrigin } from "./pilot-access";
 import { createRequestHandler, RouterContextProvider } from "react-router";
-import { emailChallenge, learnerEntry, publicLearnerPath } from "./learner-email";
+import { emailChallenge, learnerEntry, publicLearnerPath, pilotMockAvailable } from "./learner-email";
 import { api, activeStudentPage, stagingTesterGate } from "@certpath/api";
 import { cloudflareContext } from "../app/lib/cloudflare-context";
 import {
@@ -32,7 +32,7 @@ function notFound(): Response {
 
 type PilotEnv = Env & { PUBLIC_LEARNER_RELEASE?:string; PILOT_REGISTRATION_LIMIT?:string; PILOT_ENTRY_MODE?: string; STAGING_TESTER_IPS?: string;
   PILOT_EMAIL_MODE?: string; LEARNER_REGISTRATION?: string; LEARNER_RECOVERY?:string;
-  PILOT_COUPONS_ENABLED?:string; PILOT_PRACTICE_ENABLED?:string;
+  PILOT_COUPONS_ENABLED?:string; PILOT_PRACTICE_ENABLED?:string; PILOT_MOCKS_ENABLED?:string;
   PILOT_ACCESS_AUD?:string; PILOT_EMAIL_RECIPIENT?:string; PILOT_TEST_RECIPIENT?:string; PILOT_EMAIL_KEY?:string; PILOT_TURNSTILE_SECRET?:string; PILOT_TURNSTILE_SITE?:string;
   PILOT_MAIL?:{send(message:{from:string;to:string;subject:string;text:string}):Promise<{messageId:string}>};
   STAFF_OWNER?:string; STAFF_MFA_SEAL_KEY?:string; STAFF_RATE_LIMIT_HMAC_SECRET?:string;
@@ -84,7 +84,7 @@ export default {
       const entry=learnerEntry(env);
       if (!entry) return notFound();
       const access=publicLearnerPath(request.method,url.pathname,{
-        coupons:env.PILOT_COUPONS_ENABLED==="true", practice:env.PILOT_PRACTICE_ENABLED==="true",
+        coupons:env.PILOT_COUPONS_ENABLED==="true", practice:env.PILOT_PRACTICE_ENABLED==="true", mocks:pilotMockAvailable(env,url.origin),
       });
       if (!access || url.origin!=="https://app.certpath.uk" || String(env.PUBLIC_SITE_ORIGIN)!==url.origin ||
           env.PILOT_EMAIL_MODE!=="public" || !env.PILOT_EMAIL_KEY || env.PILOT_EMAIL_KEY.length<32 ||
