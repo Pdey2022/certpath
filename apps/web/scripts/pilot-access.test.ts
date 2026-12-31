@@ -75,7 +75,7 @@ test("staff CSRF and logout use only staff credentials and clear only staff", as
   }
 });
 
-import {learnerEntry,publicLearnerPath} from "../workers/learner-email";
+import {learnerEntry,learnerCouponVisible,publicLearnerPath} from "../workers/learner-email";
 test("learner email entry isolates admin, fixtures, billing and alternate hosts' APIs",()=>{
   for(const path of ["/admin","/admin.data","/api/admin","/api/auth/staging/email",
     "/api/auth/local/sign-in","/api/auth/learner/register-pilot","/api/commerce/webhooks/stripe-test",
@@ -254,4 +254,36 @@ test("a test destination cannot replace the signed owner or enter a public relea
   assert.equal(learnerEntry({PILOT_ENTRY_MODE:"learner-public",PUBLIC_LEARNER_RELEASE:"approved",
     PILOT_REGISTRATION_LIMIT:"25",LEARNER_REGISTRATION:"true",LEARNER_RECOVERY:"true",
     PILOT_TEST_RECIPIENT:cfg.PILOT_TEST_RECIPIENT}),null);
+});
+
+
+test("study-plan permits exact GET and POST only with protected practice enabled",()=>{
+  const path="/api/practice/study-plan";
+  for(const method of ["GET","POST"]) {
+    assert.equal(publicLearnerPath(method,path),null);
+    assert.equal(publicLearnerPath(method,path,{coupons:true}),null);
+    assert.equal(publicLearnerPath(method,path,{practice:true}),"session");
+  }
+  for(const method of ["DELETE","PUT","PATCH","HEAD","OPTIONS"]) assert.equal(publicLearnerPath(method,path,{practice:true}),null);
+  for(const invalid of [path+"/",path+"/other",path+"%2f",path+".data"])
+    for(const method of ["GET","POST"]) assert.equal(publicLearnerPath(method,invalid,{practice:true}),null);
+  assert.equal(publicLearnerPath("GET","/api/practice/mocks",{practice:true}),null);
+});
+test("coupon entry matches approved release mode, origin and exact switch",()=>{
+  const origin="https://app.certpath.uk";
+  const common={PUBLIC_SITE_ORIGIN:origin,PILOT_COUPONS_ENABLED:"true"};
+  const rehearsal={...common,PILOT_ENTRY_MODE:"learner-email",PILOT_EMAIL_RECIPIENT:"owner@example.org",PILOT_ACCESS_AUD:"test-audience"};
+  const approved={...common,PILOT_ENTRY_MODE:"learner-public",PUBLIC_LEARNER_RELEASE:"approved",
+    PILOT_REGISTRATION_LIMIT:"25",LEARNER_REGISTRATION:"true",LEARNER_RECOVERY:"true"};
+  assert.equal(learnerCouponVisible(rehearsal,origin),true);
+  assert.equal(learnerCouponVisible(approved,origin),true);
+  // Existing learners can redeem while intake is paused, if coupons stay enabled.
+  assert.equal(learnerCouponVisible({...approved,LEARNER_REGISTRATION:"false"},origin),true);
+  for(const invalid of [{...approved,PUBLIC_LEARNER_RELEASE:undefined},{...approved,PILOT_REGISTRATION_LIMIT:"26"},
+    {...approved,PILOT_COUPONS_ENABLED:"false"},{...approved,PILOT_EMAIL_RECIPIENT:"owner@example.org"},
+    {...rehearsal,PILOT_ACCESS_AUD:undefined},{...approved,PUBLIC_SITE_ORIGIN:"https://other.example.org"}])
+    assert.equal(learnerCouponVisible(invalid,origin),false);
+  const staging="https://learner-auth-staging.certpath.workers.dev";
+  assert.equal(learnerCouponVisible({PUBLIC_SITE_ORIGIN:staging,PILOT_COUPONS_ENABLED:"true"},staging),true);
+  assert.equal(learnerCouponVisible(common,"https://certpath.uk"),false);
 });
