@@ -503,3 +503,9 @@ Reuse the pilot sign-in form, learner-email route allowlist, local-learner-auth 
 The proposed learner-public entry requires PUBLIC_LEARNER_RELEASE=approved, PILOT_REGISTRATION_LIMIT=25, explicit true or false registration and recovery switches, and no private audience, recipient or staff owner binding. Existing origin, mail, Turnstile, CSRF, session and database checks remain mandatory. Never remove the private mailbox or Access audience from the rehearsal deployment to simulate this mode.
 
 Before launch, verify an authorised sender with arbitrary recipients, test two independent mailboxes and recovery behind a restricted test boundary, confirm delivery and abuse controls, check the last account slot concurrently, approve content and reconcile the campaign expiry and remaining places. Verify anonymous staff denial and signed-in learner separation. Obtain separate release approval. Disable LEARNER_REGISTRATION to pause intake while preserving login and recovery. For full rollback restore owner-only Access first, then restore the previous Worker version and restricted bindings. No deployment in this phase.
+
+## 15D.18 — protected email delivery test
+
+Reuse the pilot sign-in, recoveryMail sender and email verification records. Keep the signed rehearsal audience and owner mailbox unchanged. The optional PILOT_TEST_RECIPIENT adds one distinct address only in rehearsal. Restrict the Cloudflare binding to both approved destinations and recovery@certpath.uk. Public entry rejects this test binding. No change to staff, staging, payment or coupon permissions.
+
+Check registration and reset in a separate learner session, confirm one new account and no additional grant. Keep codes and addresses out of logs. Restore the prior mail binding and remove the test secret after the rehearsal. No migration.
