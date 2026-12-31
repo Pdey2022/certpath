@@ -24,8 +24,8 @@ export function loader({ request, context }: Route.LoaderArgs) {
     requestUrl: request.url,
     canonicalOrigin: env.PUBLIC_SITE_ORIGIN,
     path: "/",
-    title: isPublicReleaseSite ? "CISSP practice questions with explanations | CertPath" : "CertPath | CISSP and CISM exam preparation",
-    description: isPublicReleaseSite ? "Try three CISSP sample questions and review the reasoning behind each answer. Explore the planned free account and timed mock exams." :
+    title: isPublicReleaseSite ? "CISSP exam prep: 10 free practice questions | CertPath" : "CertPath | CISSP and CISM exam preparation",
+    description: isPublicReleaseSite ? "Try 10 free CISSP practice questions with explanations and a personalised results review. Explore the planned 30-day free Standard offer." :
       "Exam-specific preparation for CISSP and CISM. Compare Standard practice access with optional Pro adaptive preparation, then try the demo.",
     indexingEnabled: isIndexingEnabled(env.INDEXING_ENABLED),
   });
