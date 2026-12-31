@@ -133,7 +133,7 @@ function LearnerAccountMenu() {
    setEmail(null);
    fetch("/api/practice/account",{cache:"no-store",credentials:"same-origin",signal:controller.signal})
     .then(async res=>{if(!res.ok || res.redirected) return; const data:unknown=await res.json();
-      if(current && data && typeof data==="object" && "email" in data && typeof data.email==="string" && data.email.length<=254 && /^[^\\s@]+@[^\\s@]+$/.test(data.email)) setEmail(data.email);
+      if(current && data && typeof data==="object" && "email" in data && typeof data.email==="string" && data.email.length<=254 && /^[^\s@]+@[^\s@]+$/.test(data.email)) setEmail(data.email);
     }).catch(()=>{});
    return ()=>{current=false;controller.abort()};
  },[pathname]);
