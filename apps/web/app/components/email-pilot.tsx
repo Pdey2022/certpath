@@ -92,7 +92,7 @@ export function EmailPilot({onReady,live=false,registration=true,recovery=true,v
       <h2>{proof?"Check your inbox":view==="register"?"Create your free account":"Reset your password"}</h2>
       {!proof && <p className="cp-auth-muted">{view==="register"?"Start with your email address. We’ll send a verification code to help secure your account.":"Enter your learner email address to request a verification code."}</p>}
     </> : <><h2>{live?"Learner account":"Private learner access"}</h2>
-    <label>Action<select disabled={busy||!!proof} value={purpose} onChange={e=>choose(e.target.value)}>
+    <label>Action<select disabled={busy||!!proof} value={purpose} onChange={e=>{const next=e.target.value;if((next==="register"&&registration)||(next==="reset"&&recovery)) choose(next);}}>
       {registration&&<option value="register">Create an account</option>}{recovery&&<option value="reset">Reset password</option>}
     </select></label></>}
     <label>{view?"Email address":live?"Email address for verification":"Invited email"}<input required type="email" autoComplete="email" disabled={busy||!!proof}
