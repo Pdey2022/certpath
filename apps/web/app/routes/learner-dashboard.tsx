@@ -1,3 +1,4 @@
+import { learnerCouponVisible } from "../../workers/learner-email";
 import { PilotRecovery } from "../components/pilot-recovery";
 import StudyDevices from "../components/study-devices";
 import { shopSchema, trialResponse } from "@certpath/contracts";
@@ -65,6 +66,14 @@ export function loader({ request, context }: Route.LoaderArgs) {
   const env: {
     PILOT_COUPONS_ENABLED?: string;
     PILOT_ENTRY_MODE?: string;
+    PUBLIC_LEARNER_RELEASE?: string;
+    PILOT_REGISTRATION_LIMIT?: string;
+    LEARNER_REGISTRATION?: string;
+    LEARNER_RECOVERY?: string;
+    PILOT_EMAIL_RECIPIENT?: string;
+    PILOT_TEST_RECIPIENT?: string;
+    PILOT_ACCESS_AUD?: string;
+    STAFF_OWNER?: string;
     STRIPE_TEST_KEY?: string;
     COMMERCE_WEBHOOK_SECRET?: string;
     PUBLIC_SITE_ORIGIN?: string;
@@ -90,9 +99,7 @@ export function loader({ request, context }: Route.LoaderArgs) {
     /^whsec_[a-zA-Z0-9]{32,}$/.test(env.COMMERCE_WEBHOOK_SECRET ?? "");
   return {
     staging,
-    coupons: env.PILOT_COUPONS_ENABLED === "true" && env.PUBLIC_SITE_ORIGIN === origin &&
-      (origin === "https://learner-auth-staging.certpath.workers.dev" ||
-       (origin === "https://app.certpath.uk" && env.PILOT_ENTRY_MODE === "learner-email")),
+    coupons: learnerCouponVisible(env, origin),
     sandboxExam: staging ? (env.STAGING_SANDBOX_EXAM ?? null) : null,
   };
 }
