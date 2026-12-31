@@ -590,6 +590,24 @@ function groupQuestions(rows: PublishedQuestionRow[]): Array<{
   return [...questions.values()];
 }
 
+// Draw uniformly even when the number of available positions is not a power of two.
+function randomIndex(size: number): number {
+  const range = 0x100000000;
+  const limit = range - (range % size);
+  const sample = new Uint32Array(1);
+  do {
+    crypto.getRandomValues(sample);
+  } while (sample[0]! >= limit);
+  return sample[0]! % size;
+}
+
+export function shufflePracticeOptions<T>(options: T[], draw = randomIndex): void {
+  for (let i = options.length - 1; i > 0; i--) {
+    const j = draw(i + 1);
+    [options[i], options[j]] = [options[j]!, options[i]!];
+  }
+}
+
 function snapshotInsert(
   database: SecurityDatabase,
   attemptId: string,
@@ -714,6 +732,10 @@ export async function startPracticeAttempt(
   const questions = groupQuestions(await selectQuestions(database, input));
   if (questions.length !== input.questionCount) {
     return { ok: false, reason: "insufficient-questions" };
+  }
+  // Persist the order once. Retries and resumes read the original snapshot.
+  for (const question of questions) {
+    shufflePracticeOptions(question.snapshot.options);
   }
   const attemptId = crypto.randomUUID();
   const filters: AttemptFilters = {
