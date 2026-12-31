@@ -231,3 +231,16 @@ test("public registration needs an explicit isolated release and a fixed cap", (
   assert.equal(publicLearnerPath("POST","/api/practice/coupon",all),"session");
   assert.equal(publicLearnerPath("GET","/app/practice/live",all),"session");
 });
+
+test("a test destination cannot replace the signed owner or enter a public release",()=>{
+  const cfg={PILOT_ENTRY_MODE:"learner-email",PILOT_ACCESS_AUD:"owner-audience",
+    PILOT_EMAIL_RECIPIENT:"owner@example.invalid",PILOT_TEST_RECIPIENT:"Test@example.invalid"};
+  assert.deepEqual(learnerEntry(cfg),{kind:"rehearsal",recipient:"owner@example.invalid",testRecipient:"test@example.invalid"});
+  for(const mailbox of ["","OWNER@example.invalid","a@example.invalid,b@example.invalid","invalid"])
+    assert.equal(learnerEntry({...cfg,PILOT_TEST_RECIPIENT:mailbox}),null);
+  assert.equal(learnerEntry({...cfg,PILOT_EMAIL_RECIPIENT:undefined}),null);
+  assert.equal(learnerEntry({...cfg,PILOT_ACCESS_AUD:undefined}),null);
+  assert.equal(learnerEntry({PILOT_ENTRY_MODE:"learner-public",PUBLIC_LEARNER_RELEASE:"approved",
+    PILOT_REGISTRATION_LIMIT:"25",LEARNER_REGISTRATION:"true",LEARNER_RECOVERY:"true",
+    PILOT_TEST_RECIPIENT:cfg.PILOT_TEST_RECIPIENT}),null);
+});
