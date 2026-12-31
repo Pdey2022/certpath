@@ -1,3 +1,5 @@
+import { pilotMockAvailable } from "../../workers/learner-email";
+import { cloudflareContext } from "../lib/cloudflare-context";
 import StudyDevices from "../components/study-devices";
 import { Link } from "react-router";
 import type { Route } from "./+types/learner-practice";
@@ -25,8 +27,9 @@ const links = [
   { label: "Synthetic practice demo", to: "/app/practice" },
 ];
 
-export function loader({request}: Route.LoaderArgs) {
-  return { limitedRelease: new URL(request.url).origin === "https://app.certpath.uk" };
+export function loader({request,context}: Route.LoaderArgs) {
+  const origin=new URL(request.url).origin;
+  return { limitedRelease: origin==="https://app.certpath.uk", mockAvailable: origin!=="https://app.certpath.uk" || pilotMockAvailable(context.get(cloudflareContext).env,origin) };
 }
 
 export default function LearnerPracticeRoute({loaderData}: Route.ComponentProps) {
@@ -36,6 +39,7 @@ export default function LearnerPracticeRoute({loaderData}: Route.ComponentProps)
       mobileNavigation="learner"
       links={links}
       limitedRelease={loaderData.limitedRelease}
+      mockAvailable={loaderData.mockAvailable}
     >
       <StudyDevices compactEntry={loaderData.limitedRelease}><LearnerPractice limitedRelease={loaderData.limitedRelease} /></StudyDevices>
       {!loaderData.limitedRelease && <p className="privacy-note">
