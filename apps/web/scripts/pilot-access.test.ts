@@ -75,7 +75,7 @@ test("staff CSRF and logout use only staff credentials and clear only staff", as
   }
 });
 
-import {publicLearnerPath} from "../workers/learner-email";
+import {learnerEntry,publicLearnerPath} from "../workers/learner-email";
 test("learner email entry isolates admin, fixtures, billing and alternate hosts' APIs",()=>{
   for(const path of ["/admin","/admin.data","/api/admin","/api/auth/staging/email",
     "/api/auth/local/sign-in","/api/auth/learner/register-pilot","/api/commerce/webhooks/stripe-test",
@@ -204,4 +204,30 @@ test("owner setup form retains same-origin POST headers in Chromium", async t=>{
     await promisify(execFile)("/usr/bin/google-chrome",["--headless","--disable-gpu","--dump-dom",origin+"/first-owner"],{timeout:20000});
     assert.deepEqual(observed,[[origin,"same-origin"]]);
   }finally{server.close();}
+});
+
+test("public registration needs an explicit isolated release and a fixed cap", () => {
+  const enabled = { PILOT_ENTRY_MODE:"learner-public", PUBLIC_LEARNER_RELEASE:"approved",
+    PILOT_REGISTRATION_LIMIT:"25", LEARNER_REGISTRATION:"true", LEARNER_RECOVERY:"true" };
+  assert.deepEqual(learnerEntry(enabled), {kind:"public"});
+  for (const key of Object.keys(enabled)) {
+    assert.equal(learnerEntry({...enabled,[key]:undefined}),null);
+  }
+  for (const override of [{PILOT_REGISTRATION_LIMIT:"26"}, {PILOT_ACCESS_AUD:"private"},
+    {STAFF_OWNER:"owner@example.invalid"}, {PILOT_EMAIL_RECIPIENT:""},
+    {LEARNER_REGISTRATION:"yes"}, {PILOT_ENTRY_MODE:"pilot-staff"}]) {
+    assert.equal(learnerEntry({...enabled,...override}),null);
+  }
+  assert.equal(learnerEntry({...enabled,LEARNER_REGISTRATION:"false"})?.kind,"public");
+  const rehearsal={PILOT_ENTRY_MODE:"learner-email",PILOT_ACCESS_AUD:"private",
+    PILOT_EMAIL_RECIPIENT:"Owner@example.invalid"};
+  assert.deepEqual(learnerEntry(rehearsal),{kind:"rehearsal",recipient:"owner@example.invalid"});
+  assert.equal(learnerEntry({...rehearsal,PILOT_ACCESS_AUD:undefined}),null);
+  assert.equal(learnerEntry({...rehearsal,PILOT_EMAIL_RECIPIENT:undefined}),null);
+  assert.equal(learnerEntry({...rehearsal,PUBLIC_LEARNER_RELEASE:"approved"}),null);
+  const all={coupons:true,practice:true};
+  for(const path of ["/admin","/api/admin","/first-owner","/api/commerce/checkout","/api/auth/learner/register"])
+    for(const method of ["POST","GET"]) assert.equal(publicLearnerPath(method,path,all),null);
+  assert.equal(publicLearnerPath("POST","/api/practice/coupon",all),"session");
+  assert.equal(publicLearnerPath("GET","/app/practice/live",all),"session");
 });
