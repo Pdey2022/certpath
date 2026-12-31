@@ -250,6 +250,21 @@ async function study(context:PracticeContext,read=false){
  if(!result.data.mine || !result.data.lease)return response(context,409,"study_elsewhere");
  return leasedDatabase(context.env.DB,result.data.lease);
 }
+// Only the signed-in learner's own verified credential; no lookup by requested email or ID.
+api.get("/account", async context => {
+ const {userId, tokenDigest, origin}=context.get("principal");
+ const supplied=context.req.header("Origin");
+ if(new URL(context.req.url).origin!==origin || (supplied!==undefined && supplied!==origin)) return response(context,400,"invalid_origin");
+ const row=await context.env.DB.withSession("first-primary").prepare(
+   `SELECT c.email FROM learner_password_credentials c
+    JOIN app_sessions s ON s.user_id=c.user_id JOIN users u ON u.id=c.user_id
+    WHERE c.user_id=? AND s.token_digest=? AND s.revoked_at IS NULL AND s.expires_at>?
+      AND u.status='active' AND c.email_verified_at IS NOT NULL
+      AND NOT EXISTS (SELECT 1 FROM staff_roles r WHERE r.user_id=u.id AND r.active=1)`
+ ).bind(userId,tokenDigest,Date.now()).first<{email:string}>();
+ // An active account without a verified password credential uses the generic account label.
+ return context.json({email:row?.email??null});
+});
 api.get("/devices",async context=>{
  const result=await studyDevice(context.env.DB,context.get("principal"),browser(context),{action:"status"});
  return result.ok?context.json(result.data):response(context,401,result.error);
