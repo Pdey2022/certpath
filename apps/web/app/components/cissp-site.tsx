@@ -183,6 +183,7 @@ function Walkthrough() {
   const q=questions[step];
   const checked=answers.length>step;
   const card=useRef<HTMLElement>(null);
+  const feedback=useRef<HTMLDivElement>(null);
   const started=useRef(false);
   useEffect(()=>{
     if(started.current){
@@ -190,6 +191,9 @@ function Walkthrough() {
       card.current?.scrollIntoView({block:"start"});
     }
   },[step]);
+  useEffect(()=>{
+    if(checked && answers.length<questions.length) feedback.current?.focus({preventScroll:true});
+  },[checked,answers.length]);
   if(answers.length===questions.length) return <Results answers={answers} restart={()=>{
     setAnswers([]); setPicked(null); setStep(0);
   }}/>;
@@ -213,7 +217,7 @@ function Walkthrough() {
         })}
       </fieldset>
       <div aria-live="polite" aria-atomic="true">
-        {checked && picked!==null && <div className="cp-feedback">
+        {checked && picked!==null && <div className="cp-feedback" ref={feedback} tabIndex={-1}>
           {picked!==q.correctIndex && <p>{q.explanations[picked]}</p>}
           <b>{picked===q.correctIndex?"Correct":"Best answer · "+q.options[q.correctIndex]}</b>
           <p>{q.explanations[q.correctIndex].replace(/^Correct\. /,"")}</p>
