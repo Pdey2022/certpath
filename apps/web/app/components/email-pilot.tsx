@@ -3,8 +3,8 @@ import { useEffect, useRef, useState } from "react";
 type Widget = { render:(el:HTMLElement, options:Record<string,unknown>)=>string;
   remove:(id:string)=>void };
 
-export function EmailPilot({onReady,live=false,registration=true,recovery=true}:{live?:boolean;registration?:boolean;recovery?:boolean;onReady:(address:string,password:string)=>void}) {
-  const [purpose,choose]=useState(registration?"register":"reset");
+export function EmailPilot({onReady,live=false,registration=true,recovery=true,view}:{live?:boolean;registration?:boolean;recovery?:boolean;view?:"register"|"reset";onReady:(address:string,password:string)=>void}) {
+  const [purpose,choose]=useState(view ?? (registration?"register":"reset"));
   const [address,setAddress]=useState("");
   const [busy,setBusy]=useState(false);
   const [error,fail]=useState("");
@@ -27,6 +27,7 @@ export function EmailPilot({onReady,live=false,registration=true,recovery=true}:
       const mount=()=>{
         if(!active || !holder.current) return;
         id=widget()?.render(holder.current,{sitekey:site,action:"pilot_email",
+          ...(view?{size:"flexible"}:{}),
           callback:(token:string)=>{if(active) verify(token);},
           "expired-callback":()=>verify(""),"error-callback":()=>{verify("");unavailable();}});
       };
@@ -39,12 +40,14 @@ export function EmailPilot({onReady,live=false,registration=true,recovery=true}:
     };
     void render().catch(unavailable);
     return ()=>{active=false;if(id) widget()?.remove(id);script.remove();};
-  },[attempt,proof,root]);
+  },[attempt,proof,root,view]);
   function again(){setProof(null);verify("");restart(n=>n+1);}
   return <form className="editor-form" onSubmit={async event=>{
     event.preventDefault();
     if(busy) return;
-    const code=new FormData(event.currentTarget).get("code");
+    const form=new FormData(event.currentTarget);
+    if (!proof && view && !form.has("emailConsent")) return;
+    const code=form.get("code");
     setBusy(true);fail("");
     try {
       let csrf=proof?.csrf;
@@ -84,19 +87,24 @@ export function EmailPilot({onReady,live=false,registration=true,recovery=true}:
     } catch {if(!proof) again();fail("Could not confirm the request. Check your connection and try again.");}
     finally {setBusy(false);}
   }}>
-    <h2>{live?"Learner account":"Private learner access"}</h2>
+    {view ? <>
+      <div className="cp-auth-progress" aria-label="Verification progress"><span aria-current={!proof?"step":undefined}>1. Email</span><span aria-hidden="true">→</span><span aria-current={proof?"step":undefined}>2. Verify</span><span aria-hidden="true">→</span><span>3. Sign in</span></div>
+      <h2>{proof?"Check your inbox":view==="register"?"Create your free account":"Reset your password"}</h2>
+      {!proof && <p className="cp-auth-muted">{view==="register"?"Start with your email address. We’ll send a verification code to help secure your account.":"Enter your learner email address to request a verification code."}</p>}
+    </> : <><h2>{live?"Learner account":"Private learner access"}</h2>
     <label>Action<select disabled={busy||!!proof} value={purpose} onChange={e=>choose(e.target.value)}>
       {registration&&<option value="register">Create an account</option>}{recovery&&<option value="reset">Reset password</option>}
-    </select></label>
-    <label>{live?"Email address for verification":"Invited email"}<input required type="email" autoComplete="email" disabled={busy||!!proof}
+    </select></label></>}
+    <label>{view?"Email address":live?"Email address for verification":"Invited email"}<input required type="email" autoComplete="email" disabled={busy||!!proof}
       value={address} onChange={e=>setAddress(e.target.value)} /></label>
-    {proof?<><p>If eligible, you’ll receive a code. Enter it here within ten minutes.</p>
-      <label>Email code<input autoFocus name="code" maxLength={24} spellCheck={false} autoComplete="one-time-code" required /></label>
-      <button type="button" disabled={busy} onClick={()=>{again();fail("");}}>Start again</button></>:
-      <><label><input type="checkbox" required /> {purpose==="register"?(live?"Use my email for my learner account and password recovery.":"Use my email for my private learner account and recovery."):"Replace my password and sign out all sessions."}</label>
-      <div ref={holder} /></>}
+    {proof?<><p className={view?"cp-auth-muted":undefined}>If eligible, you’ll receive a code. Enter it here within ten minutes. Check your spam or junk folder if necessary.</p>
+      <label>Email code<input autoFocus name="code" maxLength={24} autoCapitalize="none" spellCheck={false} autoComplete="one-time-code" required /></label>
+      <button type="button" disabled={busy} className={view?"cp-auth-text-button":undefined} onClick={()=>{again();fail("");}}>{view?"Change email or request a new code":"Start again"}</button></>:
+      <><label className={view?"cp-auth-consent":undefined}><input type="checkbox" name="emailConsent" required /> {purpose==="register"?(live?"Use my email for my learner account and password recovery.":"Use my email for my private learner account and recovery."):"Replace my password and sign out all sessions."}</label>
+      <div className={view?"cp-auth-security":undefined} ref={holder} /></>}
     {error && !proof && !busy && <button type="button" onClick={()=>{again();fail("");}}>Retry verification</button>}
-    {error && <p role="alert">{error}</p>}
-    <button className="button-primary" disabled={busy||(!proof&&!challenge)}>{proof?"Verify email":"Send verification code"}</button>
+    {error && <p className={view?"cp-auth-error":undefined} role="alert">{error}</p>}
+    <button className="button-primary" disabled={busy||(!proof&&!challenge)}>{busy?"Please wait…":proof?"Verify email":view?"Continue with email":"Send verification code"}</button>
+    {view==="register" && !proof && <p className="cp-auth-legal">Read our <a href="https://certpath.uk/terms">Terms</a> and <a href="https://certpath.uk/privacy">Privacy notice</a> before continuing. No payment details are needed to create an account.</p>}
   </form>;
 }
