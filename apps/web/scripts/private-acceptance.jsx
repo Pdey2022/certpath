@@ -44,20 +44,32 @@ async function menu(id) {
 async function run() {
   await show(<CisspSite/>);
   fit("home");
-  for (let i=0; i<3; i++) {
+  for (let i=0; i<10; i++) {
     check(find("#practice button").disabled, "unanswered");
     find("#practice input").click();
     await pause();
     find("#practice button").click();
     await pause();
-    check(document.activeElement===find(".cp-feedback"), "feedback focus");
-    fit("feedback");
-    if (i<2) { find("#practice button").click(); await pause(); }
+    if (i<9) {
+      check(document.activeElement===find(".cp-feedback"), "feedback focus");
+      fit("feedback");
+      find("#practice button").click();
+      await pause();
+      check(document.activeElement===find("#practice"), "next question focus");
+    }
   }
-  check(find("#dashboard").textContent.includes("Your sample dashboard"), "sample results");
-  find("#practice button").click();
+  check(find(".cp-results h2")?.textContent.includes("of 10 correct"), "sample results");
+  check(document.activeElement===find(".cp-results h2"), "results focus");
+  check(document.querySelectorAll(".cp-marks button").length===10, "review all ten answers");
+  fit("results");
+  find(".cp-marks button:last-child").click();
   await pause();
-  check(find("#dashboard").textContent.includes("Example dashboard"), "reset");
+  check(find(".cp-review").textContent.includes("Q10"), "review tenth question");
+  fit("answer review");
+  find(".cp-retry").click();
+  await pause();
+  check(find("#practice").textContent.includes("1 / 10"), "reset");
+  check(document.activeElement===find("#practice"), "restart focus");
   await show(<CisspSite plansOnly/>);
   fit("plans");
   check(!calls.length && !find('a[href="/register"]'), "public handoff");

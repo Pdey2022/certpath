@@ -142,3 +142,96 @@ test("private recovery requires consent and keeps the replacement password out o
     globalThis.FormData = originalForm;
   }
 });
+
+
+test("branded account views follow existing live release gates", async () => {
+  const { fireEvent } = await import("@testing-library/react");
+  const { resolveLearnerView } = await import("./learner-auth-shell");
+  assert.equal(resolveLearnerView("register",false,true),"sign-in");
+  assert.equal(resolveLearnerView("reset",true,false),"sign-in");
+  assert.equal(resolveLearnerView("unknown",true,true),"sign-in");
+  browser.happyDOM.setURL("https://app.certpath.uk/sign-in");
+  try {
+    globalThis.fetch = async input => {
+      const path = String(input);
+      if (path.endsWith("/preflight")) return Response.json({signInEnabled:true,localMailboxEnabled:false});
+      if (path.endsWith("/email")) return Response.json({site:"synthetic"});
+      throw Error("unexpected request: "+path);
+    };
+    function renderLive(initial:string,registration:boolean,recovery:boolean){
+      const router=createMemoryRouter([{path:"/sign-in",loader:()=>({live:true,emailMode:true,registration,recovery}),element:createElement(LearnerSignInRoute)}],{initialEntries:[initial]});
+      render(createElement(RouterProvider,{router}));
+    }
+    renderLive("/sign-in?mode=register",false,false);
+    await screen.findByRole("heading",{name:"Welcome back"});
+    assert.equal(screen.queryByRole("link",{name:/Create account/i}),null);
+    assert.equal(screen.queryByRole("link",{name:"Forgot password?"}),null);
+    assert.equal(document.querySelectorAll("header").length,1);
+    cleanup();
+    renderLive("/sign-in",true,true);
+    await screen.findByRole("heading",{name:"Welcome back"});
+    const forgot=screen.getByRole("link",{name:"Forgot password?"});
+    fireEvent.click(forgot);
+    await screen.findByRole("heading",{name:"Reset your password"});
+    assert.equal(screen.queryByRole("combobox"),null);
+    assert.ok(screen.getByRole("checkbox",{name:/Replace my password/}));
+    cleanup();
+    renderLive("/sign-in?mode=register",true,true);
+    await screen.findByRole("heading",{name:"Create your free account"});
+    assert.equal(screen.queryByLabelText("Password"),null);
+    assert.ok(screen.getByRole("checkbox",{name:/Use my email/}));
+    assert.ok((screen.getByRole("button",{name:"Continue with email"}) as HTMLButtonElement).disabled);
+    assert.equal(screen.getByRole("link",{name:"Privacy notice"}).getAttribute("href"),"https://certpath.uk/privacy");
+  } finally {
+    cleanup();
+    browser.happyDOM.setURL(pilotOrigin+"/sign-in");
+  }
+});
+
+
+test("branded registration and recovery retain consent, Turnstile and CSRF requests", async () => {
+  const { fireEvent, waitFor } = await import("@testing-library/react");
+  const { EmailPilot }=await import("./email-pilot");
+  const originalForm=globalThis.FormData;
+  Object.defineProperty(globalThis,"FormData",{configurable:true,writable:true,value:browser.FormData});
+  const turnstile=(browser as unknown as {turnstile?:unknown});
+  turnstile.turnstile={render(_element:unknown,options:{callback:(value:string)=>void}){options.callback("synthetic-turnstile");return "test";},remove(){}};
+  try {
+    for (const view of ["register","reset"] as const){
+      const bodyList:Record<string,unknown>[]=[];
+      let ready:[string,string]|undefined;
+      globalThis.fetch=async(input,init)=>{
+        const path=String(input);
+        if(path.endsWith("/csrf")) return Response.json({csrfToken:"synthetic"});
+        assert.equal(path,"/api/auth/learner/email");
+        if(!init?.method) return Response.json({site:"synthetic"});
+        assert.equal(new Headers(init.headers).get("X-CSRF-Token"),"synthetic");
+        const body=JSON.parse(String(init.body)) as Record<string,unknown>;
+        bodyList.push(body);
+        return body.action==="start"?Response.json({issued:123}):Response.json({email:"learner@example.test",password:"synthetic-password"});
+      };
+      render(createElement(EmailPilot,{view,live:true,onReady:(email:string,password:string)=>{ready=[email,password];}}));
+      const email=screen.getByLabelText("Email address");
+      fireEvent.change(email,{target:{value:"learner@example.test"}});
+      const send=screen.getByRole("button",{name:"Continue with email"}) as HTMLButtonElement;
+      await waitFor(()=>assert.equal(send.disabled,false));
+      fireEvent.submit(send.closest("form")!);
+      assert.equal(bodyList.length,0);
+      fireEvent.click(screen.getByRole("checkbox"));
+      fireEvent.submit(send.closest("form")!);
+      const code=await screen.findByLabelText("Email code");
+      fireEvent.change(code,{target:{value:"123456"}});
+      fireEvent.submit(screen.getByRole("button",{name:"Verify email"}).closest("form")!);
+      await waitFor(()=>assert.deepEqual(ready,["learner@example.test","synthetic-password"]));
+      assert.deepEqual(bodyList,[
+        {action:"start",challenge:"synthetic-turnstile",email:"learner@example.test",purpose:view,consent:true},
+        {action:"confirm",issued:123,code:"123456",email:"learner@example.test",purpose:view,consent:true},
+      ]);
+      cleanup();
+    }
+  } finally {
+    cleanup();
+    delete turnstile.turnstile;
+    Object.defineProperty(globalThis,"FormData",{configurable:true,writable:true,value:originalForm});
+  }
+});

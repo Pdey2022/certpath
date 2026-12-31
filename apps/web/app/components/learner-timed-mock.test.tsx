@@ -232,6 +232,9 @@ function captureCountdownTick() {
     browser.setInterval = original;
   });
   return {
+    ready: async () => {
+      await waitFor(() => assert.ok(tick, "countdown effect must register its interval"));
+    },
     tick: async () => {
       await act(async () => {
         tick?.();
@@ -373,6 +376,7 @@ test("checks for timeout after an in-flight answer save settles", async () => {
   });
   const countdown = captureCountdownTick();
   await startMock();
+  await countdown.ready();
 
   fireEvent.click(screen.getByRole("radio", { name: /Synthetic answer 1/ }));
   fireEvent.click(screen.getByRole("button", { name: "Save answer" }));
@@ -394,6 +398,7 @@ test("retries a temporary timeout-result check failure without manual action", a
   });
   const countdown = captureCountdownTick();
   await startMock();
+  await countdown.ready();
 
   await countdown.tick();
   await waitFor(
@@ -415,6 +420,7 @@ test("stops automatic timeout checks after leaving the attempt", async () => {
   });
   const countdown = captureCountdownTick();
   await startMock();
+  await countdown.ready();
 
   fireEvent.click(screen.getByRole("button", { name: "Save & exit" }));
   await screen.findByRole("heading", { name: "Leave the timed mock?" });

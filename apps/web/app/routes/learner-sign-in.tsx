@@ -1,3 +1,4 @@
+import { LearnerAuthShell, resolveLearnerView } from "../components/learner-auth-shell";
 import { EmailPilot } from "../components/email-pilot";
 import { cloudflareContext } from "../lib/cloudflare-context";
 import { useLoaderData } from "react-router";
@@ -204,6 +205,41 @@ function LearnerSignInContent() {
     }
   }
 
+  // Only the live learner origin with the existing public-email mode gets
+  // this presentation. Availability and all server feature gates are unchanged.
+  if (live) {
+    const view=issued?"sign-in":resolveLearnerView(searchParams.get("mode"), registration, recovery);
+    return <LearnerAuthShell view={view} registration={registration&&!issued}>
+      {!passwordEnabled ? <><h2>Account access</h2><p role="status">{closedState==="checking"?"Checking account access…":"Account access is currently unavailable. Please try again later."}</p></> :
+        view!=="sign-in" ? <>
+          <EmailPilot key={view} view={view} live registration={registration} recovery={recovery} onReady={(address,secret)=>{
+            setEmail(address);
+            setPassword(secret);
+            setVisible(false);
+            setIssued(true);
+            setError("");
+            setMessage("Email verified. CertPath has generated a secure password for you. Select Show password to save it securely, then sign in.");
+          }}/>
+          <p className="cp-auth-muted"><Link to="/sign-in">Back to sign in</Link></p>
+        </> : <>
+          <h2>{issued?"You're verified":"Welcome back"}</h2>
+          <p className="cp-auth-muted">{issued?"Save your generated password before continuing.":"Sign in to continue your CISSP preparation."}</p>
+          {message && <p className="cp-auth-success" role="status">{message}</p>}
+          {error && <p className="cp-auth-error" role="alert">{error}</p>}
+          <form className="cp-auth-form" autoComplete="on" onSubmit={submit}>
+            <label>Email address<input type="email" name="email" autoComplete="username" required maxLength={254} value={email} onChange={event=>setEmail(event.currentTarget.value)}/></label>
+            <div>
+              <div className="cp-auth-password-row"><label htmlFor="cp-learner-password">Password</label><button className="cp-auth-text-button" type="button" aria-controls="cp-learner-password" onClick={()=>setVisible(!visible)}>{visible?"Hide password":"Show password"}</button></div>
+              <input id="cp-learner-password" type={visible?"text":"password"} name="password" autoComplete={issued?"new-password":"current-password"} required maxLength={1024} value={password} onChange={event=>setPassword(event.currentTarget.value)}/>
+            </div>
+            {recovery && !issued && <Link to="/sign-in?mode=reset">Forgot password?</Link>}
+            <button className="button-primary" disabled={busy} type="submit">{busy?"Please wait…":"Sign in"}</button>
+          </form>
+          {registration && !issued && <p className="cp-auth-muted">New to CertPath? <Link to="/sign-in?mode=register">Create your free account</Link></p>}
+        </>}
+    </LearnerAuthShell>;
+  }
+
   return (
     <main id="main-content" className="public-main">
       <section className="hero" aria-labelledby="learner-sign-in-title">
@@ -405,8 +441,9 @@ function LearnerSignInContent() {
 }
 
 export default function LearnerSignInRoute() {
+  const info=useLoaderData<typeof loader>();
   return (
-    <PublicLayout>
+    <PublicLayout authOnly={!!info && "live" in info && info.live===true}>
       <LearnerSignInContent />
     </PublicLayout>
   );

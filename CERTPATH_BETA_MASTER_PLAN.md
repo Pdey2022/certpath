@@ -336,3 +336,8 @@ Reuse the existing learner verification flow with explicit release, intake and r
 ## 15D.18 — delivery rehearsal
 
 Workers Paid activated. Verify the existing registration and reset flow with one additional approved mailbox behind owner Access. No public activation or second coupon claim.
+
+
+## 15D.20 / 15D.21 — unify public and learner entry design
+
+Review candidate based on the deployed pilot practice-order revision, bringing forward only the reviewed ten-question public presentation and its SEO descriptions from the public-site review branch. The live learner email-mode sign-in route now has separate register/sign-in/reset views, shared CertPath brand and stylesheet, visible verification steps, normal-sized consent control, mobile-first form placement and qualified founding-offer copy. Reuse the existing registration, verification, generated-password, reset and sign-in handlers, preflights, Turnstile, CSRF and release switches. No new API, route allowlist, migration, campaign or environment configuration. Public marketing stays closed; enable the public CTA only with separate launch approval and verified campaign status. End-to-end authenticated rehearsal, real delivery, consent/legal policy review, coupon onboarding and targeted deployment remain release gates.

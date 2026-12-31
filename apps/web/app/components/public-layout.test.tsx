@@ -70,57 +70,55 @@ test("public footer states only the content-review rule", async () => {
   );
 });
 
-test("CISSP site keeps enrolment closed and walks through three samples", async () => {
+test("CISSP site keeps enrolment closed and offers personalised ten-question results", async () => {
   const { CisspSite } = await import("./cissp-site");
   const { fireEvent } = await import("@testing-library/react");
   render(createElement(CisspSite, {}));
   assert.ok(screen.getByText(/Registration closed/));
-  assert.ok(screen.getByText("Example dashboard"));
-  assert.ok(document.querySelector('a[href="mailto:support@certpath.uk"]'));
-  assert.ok(document.querySelector('a[href="mailto:privacy@certpath.uk"]'));
-  assert.equal(document.querySelectorAll('a[href*="sign-in"], a[href*="register"]').length,0);
-  for (let i=0;i<3;i++) {
-    assert.ok(screen.getByRole("button",{name:"Check answer"}).hasAttribute("disabled"));
-    fireEvent.click(screen.getAllByRole("radio")[(2-i+4)%4]);
-    fireEvent.click(screen.getByRole("button",{name:"Check answer"}));
-    assert.ok(screen.getByText("Correct"));
-    assert.equal(document.activeElement,document.querySelector(".cp-feedback"));
-    assert.ok(screen.getByText("Your sample dashboard"));
-    assert.equal(document.querySelectorAll("#dashboard details").length,i+1);
-    if(i!==2) {
-      fireEvent.click(screen.getByRole("button",{name:/Next question/}));
-      assert.equal(document.activeElement,document.querySelector("#practice legend"));
+  assert.equal(document.querySelectorAll('a[href*="sign-in"], a[href*="register"], a[href*="workers.dev"]').length,0);
+  const choices=[2,1,0,0,1,3,0,3,0,1];
+  function run(missed:number[]) {
+    for (let i=0;i<choices.length;i++) {
+      const name=i===9?"Check answer & see results":"Check answer";
+      assert.ok(screen.getByText((i+1)+" / 10"));
+      assert.ok(screen.getByRole("button",{name}).hasAttribute("disabled"));
+      fireEvent.click(screen.getAllByRole("radio")[(choices[i]+Number(missed.includes(i)))%4]);
+      fireEvent.click(screen.getByRole("button",{name}));
+      if(i!==9) fireEvent.click(screen.getByRole("button",{name:/Next question/}));
     }
+    assert.ok(screen.getByRole("heading",{name:(10-missed.length)+" of 10 correct"}));
+    assert.equal(screen.getAllByRole("button",{name:/^Question [0-9]+,/}).length,10);
   }
-  assert.ok(screen.getByText(/Practice complete · 3 of 3 correct/));
-  assert.ok(document.querySelector('a[href="#dashboard"]'));
-  assert.equal(document.querySelector(".cp-results strong")?.textContent,"3 of 3 correct");
+  run([3,6,9]);
+  assert.ok(screen.getByText("3 to review"));
+  assert.ok(screen.getByText("Review first"));
+  fireEvent.click(screen.getByRole("button",{name:/Question 10, Business impact analysis, missed/}));
+  assert.ok(screen.getByText("Q10 · Business impact analysis"));
+  assert.ok(screen.getByText("Your answer"));
+  assert.equal(screen.getByRole("link",{name:/Explore 30 days of free Standard/}).getAttribute("href"),"#founding");
   fireEvent.click(screen.getByRole("button",{name:/Try again/}));
-  assert.ok(screen.getByText("1 / 3"));
-  assert.equal(document.activeElement,document.querySelector("#practice legend"));
-  assert.ok(screen.getByText("Example dashboard"));
-  fireEvent.click(screen.getAllByRole("radio")[0]);
-  fireEvent.click(screen.getByRole("button",{name:"Check answer"}));
-  assert.equal(document.querySelector(".cp-results strong")?.textContent,"0 of 1 correct");
-  assert.match(document.querySelector("#dashboard summary")?.textContent??"",/Review/);
+  run([]);
+  assert.ok(screen.getByText("All ten answered correctly"));
+  fireEvent.click(screen.getByRole("button",{name:/Try again/}));
+  run([0,1,2,3,4,5,6,7,8,9]);
+  assert.ok(screen.getByText("10 to review"));
+  fireEvent.click(screen.getByRole("button",{name:/Next missed question/}));
+  assert.ok(screen.getByText("Q2 · Media disposal"));
+  fireEvent.click(screen.getByRole("button",{name:/Try again/}));
+  assert.ok(screen.getByText("1 / 10"));
 });
 
-test("public home and plans include navigation and contacts before hydration", async () => {
+test("public home and plans preserve the shared brand, policies and closed registration before hydration", async () => {
   const { renderToStaticMarkup } = await import("react-dom/server");
   const { CisspSite } = await import("./cissp-site");
   for (const plansOnly of [false, true]) {
     const html = renderToStaticMarkup(createElement(CisspSite, { plansOnly }));
-    for (const href of ["#main-content", "/#practice", "/exams", "#faq", "mailto:support@certpath.uk", "mailto:privacy@certpath.uk"]) {
+    for (const href of ["#main-content", "/#practice", "/exams", "#faq", "mailto:support@certpath.uk", "/privacy", "/terms", "/cookies"]) {
       assert.ok(html.includes('href="' + href + '"'), href);
     }
-    assert.match(html, /id="main-content"/);
-    assert.match(html, /id="faq"/);
-    assert.match(html, /Registration and purchases are closed/);
-    assert.match(html, /Planned code · inactive/);
+    assert.match(html, /class="cp-brand"/);
+    assert.match(html, /Registration is currently closed/);
     assert.match(html, /Redeem a Standard code/);
-    assert.match(html, /Protected results may become unavailable/);
-    assert.match(html, /Requires Standard for the full three-month term/);
-    if (!plansOnly) assert.match(html, /id="practice"/);
-    assert.doesNotMatch(html, /staff-beta|href="\/register/);
+    assert.doesNotMatch(html, /staff-beta|href="[^"]*(sign-in|register)/);
   }
 });

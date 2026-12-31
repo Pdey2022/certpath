@@ -88,7 +88,7 @@ export function useLearnerSignInAvailability() {
   return useContext(LearnerSignInAvailabilityContext);
 }
 
-export function PublicLayout({ children }: { children: React.ReactNode }) {
+export function PublicLayout({ children, authOnly=false }: { children: React.ReactNode; authOnly?:boolean }) {
   const skippedSite = isUiPreview || isPublicReleaseSite || isPilotSite();
   const withEmailLink = emailLinkApplies();
   const [availability, setAvailability] = useState<LearnerSignInAvailability>(
@@ -119,7 +119,7 @@ export function PublicLayout({ children }: { children: React.ReactNode }) {
 
   return (
     <LearnerSignInAvailabilityContext.Provider value={availability}>
-      <>
+      {authOnly ? children : <>
         <a className="skip-link" href="#main-content">
           Skip to content
         </a>
@@ -170,7 +170,7 @@ export function PublicLayout({ children }: { children: React.ReactNode }) {
             )}
           </div>
         </footer>
-      </>
+      </>}
     </LearnerSignInAvailabilityContext.Provider>
   );
 }

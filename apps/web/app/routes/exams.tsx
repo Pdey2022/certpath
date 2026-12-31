@@ -22,8 +22,8 @@ export function loader({ request, context }: Route.LoaderArgs) {
     requestUrl: request.url,
     canonicalOrigin: env.PUBLIC_SITE_ORIGIN,
     path: "/exams",
-    title: isPublicReleaseSite ? "CISSP study plans and beta access | CertPath" : "CISSP and CISM catalogue | CertPath",
-    description: isPublicReleaseSite ? "Compare Free, Standard and Premium for CISSP. See what the proposed 30-day founding offer includes and how access ends." :
+    title: isPublicReleaseSite ? "CISSP study plans and 30-day free Standard offer | CertPath" : "CISSP and CISM catalogue | CertPath",
+    description: isPublicReleaseSite ? "Compare Free, Standard and Pro CISSP practice. Discover the planned 30-day Standard offer, including timed mocks, explanations and saved progress." :
       "Compare CISSP and CISM preparation. Each exam has its own Standard access and optional three-month Pro adaptive preparation.",
     indexingEnabled: isIndexingEnabled(env.INDEXING_ENABLED),
   });
