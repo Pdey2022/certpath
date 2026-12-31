@@ -24,6 +24,7 @@ export function publicLearnerPath(method:string,path:string,
   features: { coupons?: boolean; practice?: boolean } = {}) {
   if (features.coupons === true && method === "POST" && path === "/api/practice/coupon") return "session";
   if (features.practice === true) {
+    if ((method === "GET" || method === "POST") && path === "/api/practice/study-plan") return "session";
     if (method === "GET" && (path === "/app/practice/live" || path === "/app/practice/live.data" ||
         /^\/api\/practice\/attempts(?:\/[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})?$/.test(path))) return "session";
     if (method === "POST" && (path === "/api/practice/attempts" ||
@@ -72,4 +73,12 @@ export function learnerEntry(env: EntryConfig) {
       env.STAFF_OWNER !== undefined ||
       ![env.LEARNER_REGISTRATION, env.LEARNER_RECOVERY].every(v => v === "true" || v === "false")) return null;
   return { kind: "public" as const };
+}
+
+// The dashboard must expose coupon entry for the same valid learner entry
+// modes as the protected API, including a separately approved public release.
+export function learnerCouponVisible(env: EntryConfig & { PILOT_COUPONS_ENABLED?:string; PUBLIC_SITE_ORIGIN?:string }, origin:string) {
+  if (env.PILOT_COUPONS_ENABLED !== "true" || env.PUBLIC_SITE_ORIGIN !== origin) return false;
+  if (origin === "https://learner-auth-staging.certpath.workers.dev") return true;
+  return origin === "https://app.certpath.uk" && learnerEntry(env) !== null;
 }
