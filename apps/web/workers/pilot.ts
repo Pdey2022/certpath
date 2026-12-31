@@ -33,7 +33,7 @@ function notFound(): Response {
 type PilotEnv = Env & { PUBLIC_LEARNER_RELEASE?:string; PILOT_REGISTRATION_LIMIT?:string; PILOT_ENTRY_MODE?: string; STAGING_TESTER_IPS?: string;
   PILOT_EMAIL_MODE?: string; LEARNER_REGISTRATION?: string; LEARNER_RECOVERY?:string;
   PILOT_COUPONS_ENABLED?:string; PILOT_PRACTICE_ENABLED?:string;
-  PILOT_ACCESS_AUD?:string; PILOT_EMAIL_RECIPIENT?:string; PILOT_EMAIL_KEY?:string; PILOT_TURNSTILE_SECRET?:string; PILOT_TURNSTILE_SITE?:string;
+  PILOT_ACCESS_AUD?:string; PILOT_EMAIL_RECIPIENT?:string; PILOT_TEST_RECIPIENT?:string; PILOT_EMAIL_KEY?:string; PILOT_TURNSTILE_SECRET?:string; PILOT_TURNSTILE_SITE?:string;
   PILOT_MAIL?:{send(message:{from:string;to:string;subject:string;text:string}):Promise<{messageId:string}>};
   STAFF_OWNER?:string; STAFF_MFA_SEAL_KEY?:string; STAFF_RATE_LIMIT_HMAC_SECRET?:string;
   CSRF_HMAC_SECRET?:string;
@@ -100,7 +100,7 @@ export default {
         PILOT_EMAIL_MODE:"public",
         PILOT_COUPONS_ENABLED:env.PILOT_COUPONS_ENABLED==="true"?"true":"false",
         publicLearner:{
-          ...(entry.kind==="rehearsal" ? {recipient:entry.recipient} : {}),
+          ...(entry.kind==="rehearsal" ? {recipient:entry.recipient,...("testRecipient" in entry ? {testRecipient:entry.testRecipient} : {})} : {}),
           registration:env.LEARNER_REGISTRATION==="true", recovery:env.LEARNER_RECOVERY==="true",
           key:env.PILOT_EMAIL_KEY,site:env.PILOT_TURNSTILE_SITE,mail:env.PILOT_MAIL,
           check:emailChallenge(env.PILOT_TURNSTILE_SECRET,url.hostname),
