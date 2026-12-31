@@ -37,7 +37,7 @@ export default function LearnerPracticeRoute({loaderData}: Route.ComponentProps)
       links={links}
       limitedRelease={loaderData.limitedRelease}
     >
-      <StudyDevices compactEntry={loaderData.limitedRelease}><LearnerPractice /></StudyDevices>
+      <StudyDevices compactEntry={loaderData.limitedRelease}><LearnerPractice limitedRelease={loaderData.limitedRelease} /></StudyDevices>
       {!loaderData.limitedRelease && <p className="privacy-note">
         This protected route is separate from the{" "}
         <Link to="/app/practice">synthetic browser-storage prototype</Link>.
