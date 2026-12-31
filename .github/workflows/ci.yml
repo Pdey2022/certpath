@@ -5,18 +5,18 @@ permissions:
 concurrency: certpath-closed-install
 jobs:
   delivery:
-    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/ops/15d22b-protected-learner-ux' && github.run_attempt == 1
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/ops/15d23-protected-mocks-account' && github.run_attempt == 1
     runs-on: ubuntu-latest
     timeout-minutes: 15
     env:
-      SOURCE_REVISION: be450c539ed4bba917f15f43d4ce743cde46253c
+      SOURCE_REVISION: 82056589f153d2075320ba2514fcfb7de7e540d0
       WRANGLER_SEND_METRICS: 'false'
       WRANGLER_HIDE_BANNER: 'true'
     steps:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
-          ref: be450c539ed4bba917f15f43d4ce743cde46253c
+          ref: 82056589f153d2075320ba2514fcfb7de7e540d0
       - uses: actions/setup-node@v4
         with:
           node-version: 24
@@ -66,7 +66,7 @@ jobs:
           import {createHash} from 'node:crypto';
           assert(createHash('sha256').update(env.MAILBOX).digest('hex')==='7f3fc56bf56270318a16b9a26b5976d6e45caf26cd68d73ef9f09252276f5155','Mailbox mismatch');
           assert(env.CLOUDFLARE_ACCOUNT_ID===account && token);
-          assert(env.GITHUB_EVENT_NAME==='workflow_dispatch' && env.GITHUB_REF==='refs/heads/ops/15d22b-protected-learner-ux' && env.GITHUB_RUN_ATTEMPT==='1');
+          assert(env.GITHUB_EVENT_NAME==='workflow_dispatch' && env.GITHUB_REF==='refs/heads/ops/15d23-protected-mocks-account' && env.GITHUB_RUN_ATTEMPT==='1');
           for(const key of ['D1_TEMP','TURN_SECRET','TURN_SITE','MAILBOX']) delete env[key];
           async function get(path,key=token){
             const r=await fetch('https://api.cloudflare.com/client/v4/accounts/'+account+path,
@@ -88,13 +88,13 @@ jobs:
           assert(targetBuild.stamp===env.SOURCE_REVISION.slice(0,7) && config.d1_databases[0].database_id===pilotId);
           assert(config.workers_dev===false && config.preview_urls===false && !config.services?.length && !config.triggers?.crons?.length);
           async function checkAccess(){
-            for(const path of ['/sign-in','/api/auth/learner/email','/app/home']){
+            for(const path of ['/sign-in','/api/auth/learner/email','/app/home','/app/mock/live','/api/practice/mocks','/register']){
               const res=await fetch('https://app.certpath.uk'+path,{redirect:'manual'});
               assert([302,303,307].includes(res.status),'Access redirect missing');
               const u=new URL(res.headers.get('location'));
               assert(u.origin==='https://royal-wave-d584.cloudflareaccess.com' && u.pathname==='/cdn-cgi/access/login/app.certpath.uk' && u.searchParams.get('kid')===audience,'Access application mismatch');
             }
-            console.log('Verified anonymous Access gate on sign-in, email and dashboard');
+            console.log('Verified anonymous Access gate on sign-in, email, dashboard, registration and mock routes');
           }
           const checkState=async(mode,stamp)=>{
             const base='/workers/scripts/'+name;
@@ -104,6 +104,9 @@ jobs:
             const val=k=>settings.bindings.find(b=>b.name===k)?.text;
             assert(val('PILOT_ENTRY_MODE')===mode && val('DEPLOYED_COMMIT')===stamp,'Unexpected live pilot state');
             assert(settings.bindings.some(b=>b.type==='d1' && b.name==='DB' && b.id===pilotId),'D1 mismatch');
+            assert(!settings.bindings.some(b=>b.name==='PUBLIC_LEARNER_RELEASE'));
+            assert(val('PUBLIC_SITE_ORIGIN')==='https://app.certpath.uk');
+            assert(val('PILOT_MOCKS_ENABLED')===(stamp==='be450c5'?undefined:'true'),'Mock switch mismatch');
             const names=settings.bindings.filter(b=>b.type==='secret_text').map(b=>b.name);
             assert(names.length===6 && Object.keys(inputs.secrets).every(k=>names.includes(k)));
             {
@@ -115,10 +118,10 @@ jobs:
              assert(val('PILOT_REGISTRATION_LIMIT')==='25' && val('PILOT_EMAIL_MODE')==='public');
             assert(val('PILOT_COUPONS_ENABLED')==='true' && val('PILOT_PRACTICE_ENABLED')==='true');
             if(mode==='learner-email') assert(val('PILOT_ACCESS_AUD')===audience && val('LEARNER_REGISTRATION')==='true' && val('LEARNER_RECOVERY')==='true');
-            console.log('Verified live pilot settings: '+mode);
+            console.log('Verified two recipients, cap 25, coupons, practice, mock switch and protected mode at '+stamp+' '+mode);
           };
           await checkAccess();
-          await checkState('learner-email','373507f');
+          await checkState('learner-email','be450c5');
           const db=await get('/d1/database/'+pilotId,temporary);
           assert(db.uuid===pilotId && db.name===name);
           const binding=JSON.parse(readFileSync('wrangler.pilot.jsonc','utf8')).d1_databases;
@@ -127,9 +130,9 @@ jobs:
           const gate=spawnSync(process.execPath,['scripts/migration-gate.mjs','--config','wrangler.pilot.jsonc','--database',name,'--mode','abort','--expect-account',account],{env,encoding:'utf8'});
           assert(gate.status===0,'Migration gate failed');
           console.log('Verified no pending migrations');
-          await checkState('learner-email','373507f');
+          await checkState('learner-email','be450c5');
           config.send_email=[{name:'PILOT_MAIL',allowed_sender_addresses:['recovery@certpath.uk'],allowed_destination_addresses:[inputs.send_email[0].destination_address,second]}];
-          Object.assign(config.vars,{PILOT_ACCESS_AUD:audience,PILOT_ENTRY_MODE:'learner-email',PILOT_EMAIL_MODE:'public',LEARNER_REGISTRATION:'true',LEARNER_RECOVERY:'true',PILOT_COUPONS_ENABLED:'true',PILOT_PRACTICE_ENABLED:'true',PILOT_REGISTRATION_LIMIT:'25'});
+          Object.assign(config.vars,{PILOT_ACCESS_AUD:audience,PILOT_ENTRY_MODE:'learner-email',PILOT_EMAIL_MODE:'public',LEARNER_REGISTRATION:'true',LEARNER_RECOVERY:'true',PILOT_COUPONS_ENABLED:'true',PILOT_PRACTICE_ENABLED:'true',PILOT_MOCKS_ENABLED:'true',PILOT_REGISTRATION_LIMIT:'25'});
           writeFileSync(cfg,JSON.stringify(config));
           await checkAccess();
           wrangler(['deploy','-c',cfg],token);
