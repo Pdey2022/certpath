@@ -13,6 +13,7 @@ import {
 } from "../src/security/content.ts";
 import {
   getPracticeAttempt,
+  shufflePracticeOptions,
 } from "../src/security/practice.ts";
 import {
   createTestIdentity,
@@ -29,6 +30,21 @@ import {
 } from "./content-fixtures.ts";
 
 const database: SecurityDatabase = env.DB;
+
+it("maps all 24 draws to distinct permutations without separating option fields", () => {
+  const seen = new Set<string>();
+  for (let a = 0; a < 4; a++) for (let b = 0; b < 3; b++) for (let c = 0; c < 2; c++) {
+    const draws = [a, b, c];
+    const copy = [...validQuestionContent.options];
+    shufflePracticeOptions(copy, size => {
+      expect(size).toBe(draws.length + 1);
+      return draws.shift()!;
+    });
+    expect(new Set(copy)).toEqual(new Set(validQuestionContent.options));
+    seen.add(copy.map(option => option.key).join(""));
+  }
+  expect(seen.size).toBe(24);
+});
 const origin = "https://certpath.example.test";
 const secret = "local-worker-test-csrf-secret-with-enough-entropy";
 
@@ -394,7 +410,7 @@ describe("protected learner practice Worker/D1 boundary", () => {
       questionCount: 2,
     });
     expect(body.items).toHaveLength(2);
-    expect(body.items[0]?.options.map((option) => option.key)).toEqual([
+    expect(body.items[0]?.options.map((option) => option.key).sort()).toEqual([
       "A",
       "B",
       "C",
@@ -455,7 +471,12 @@ describe("protected learner practice Worker/D1 boundary", () => {
       `/attempts/${body.attempt.id}`,
     );
     expect(resumedOnSecondDevice.status).toBe(200);
-    expect((await resumedOnSecondDevice.json()).attempt).toMatchObject({
+    const resumed = await resumedOnSecondDevice.json() as typeof body;
+    expect(resumed.items.map(item => item.options.map(o => o.key))).toEqual(
+      body.items.map(item => item.options.map(o => o.key)),
+    );
+    expect(resumed.items[0]?.options).toEqual(afterFirst.items[0]?.options);
+    expect(resumed.attempt).toMatchObject({
       version: 2,
       currentPosition: 1,
     });
