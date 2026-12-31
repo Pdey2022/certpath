@@ -3,6 +3,7 @@ import {
   can,
   evaluateAccess,
   graceDaysRemaining,
+  graceWindowMs,
   type AccessGrantRecord,
 } from "../entitlements.ts";
 import {
@@ -133,7 +134,7 @@ function bindDashboardQuery(
       now,
       userId,
       now,
-      now,
+      kind === "timed_mock" ? now - graceWindowMs : now,
       tokenDigest,
       now,
     );
@@ -146,7 +147,7 @@ export async function getLearnerDashboard(
   now: number,
 ): Promise<LearnerDashboardResponse> {
   // Scopes come from any live grant: a learner in grace still sees the exam,
-  // with a renewal prompt and no attempt history (ADR 0005).
+  // with a renewal prompt and read-only access to completed mock results (ADR 0005).
   const scopes = await database
     .prepare(
       `SELECT DISTINCT certification.id AS certification_id,

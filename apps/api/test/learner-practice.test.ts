@@ -3,6 +3,7 @@ import { selectAdaptive } from "../src/adaptive.ts";
 import { env } from "cloudflare:workers";
 import { describe, expect, it, vi } from "vitest";
 import { api } from "../src/index.ts";
+import { graceWindowMs } from "../src/entitlements.ts";
 import type { SecurityDatabase } from "../src/security/database.ts";
 import {
   createQuestionRevision,
@@ -362,8 +363,7 @@ describe("protected learner practice Worker/D1 boundary", () => {
     const expiredDashboard = await request(learner, "/dashboard");
     assertPrivate(expiredDashboard);
     const graceBody = await expiredDashboard.json() as typeof dashboard;
-    // The ended cert stays visible in grace with a countdown, but its attempts
-    // are withheld: read access is for results, not history browsing.
+    // Completed mock results stay visible in grace. Unfinished attempts do not.
     expect(graceBody.groups).toHaveLength(2);
     const graceGroup = graceBody.groups.find(
       (group) => group.certificationId === scope.certificationId,
@@ -371,7 +371,7 @@ describe("protected learner practice Worker/D1 boundary", () => {
     expect(graceGroup).toMatchObject({
       access: { state: "grace", graceDaysRemaining: 15 },
       resumable: [],
-      completed: [],
+      completed: [{ kind: "timed_mock", id: timedMock.body.attempt.id }],
     });
     expect(
       graceBody.groups.find(
@@ -1268,6 +1268,76 @@ describe("protected learner practice Worker/D1 boundary", () => {
     });
     } finally {
     vi.useRealTimers();
+    }
+  });
+
+  it("allows only completed mock review during Standard grace", async () => {
+    const scope = await createContentScope(database);
+    await publishTimedMockQuestions(scope);
+    const expiresAt = Date.now() + 5_000;
+    const learner = await createLearner(scope.certificationId, {
+      expiresAt: expiresAt + graceWindowMs + 60_000,
+    });
+    vi.useFakeTimers();
+    try {
+      vi.setSystemTime(expiresAt - 5_000);
+      await replaceGrantExpiry(database, learner.userId, expiresAt);
+      const started = await createTimedMock(learner, scope);
+      expect(started.response.status).toBe(201);
+      const attemptId = started.body.attempt.id;
+      const path = `/mocks/${attemptId}`;
+      const submit = {
+        method: "POST",
+        body: { expectedVersion: 2, requestId: crypto.randomUUID() },
+      };
+      const answered = await request(learner, path + "/answers", {
+        method: "POST",
+        body: {
+          expectedVersion: 1,
+          requestId: crypto.randomUUID(),
+          position: 0,
+          selectedOptionKey: "A",
+        },
+      });
+      expect(answered.status).toBe(200);
+      const submitted = await request(learner, path + "/submit", submit);
+      expect(submitted.status).toBe(200);
+      const result = await submitted.json();
+      expect(result.items).toHaveLength(10);
+
+      vi.setSystemTime(expiresAt);
+      const review = await request(learner, path);
+      assertPrivate(review);
+      expect(review.status).toBe(200);
+      expect(await review.json()).toMatchObject({
+        attempt: result.attempt,
+        items: [result.items[0]],
+      });
+      const history = "/mocks?" + new URLSearchParams({
+        certificationId: scope.certificationId,
+        examVersionId: scope.examVersionId,
+      });
+      const list = await request(learner, history);
+      expect(list.status).toBe(200);
+      expect(await list.json()).toEqual({ items: [result.attempt] });
+      const start = await request(learner, "/mocks", {
+        method: "POST",
+        body: {
+          certificationId: scope.certificationId,
+          examVersionId: scope.examVersionId,
+          requestId: crypto.randomUUID(),
+        },
+      });
+      expect(start.status).toBe(403);
+      expect((await request(learner, path + "/submit", submit)).status).toBe(403);
+
+      vi.setSystemTime(expiresAt + graceWindowMs - 1);
+      expect((await request(learner, history)).status).toBe(200);
+      vi.setSystemTime(expiresAt + graceWindowMs);
+      expect((await request(learner, history)).status).toBe(403);
+      expect(await (await request(learner, "/dashboard")).json()).toMatchObject({ groups: [] });
+    } finally {
+      vi.useRealTimers();
     }
   });
 

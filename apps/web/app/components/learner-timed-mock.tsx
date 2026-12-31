@@ -786,6 +786,7 @@ export function LearnerTimedMock({limitedRelease=false}:{limitedRelease?:boolean
                     : "This result is finalized and cannot be changed."}
                 </p>
               </header>
+              {attempt.items.length === 0 && <p>There are no answered questions to review.</p>}
               {attempt.items.map((item) => (
                 <article className="card practice-question-card" key={item.position}>
                   <p className="eyebrow">Question {item.position + 1}</p>

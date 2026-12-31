@@ -220,9 +220,10 @@ export const timedMockAttemptResponseSchema = z
   .object({
     attempt: timedMockAttemptSummarySchema,
     serverNow: safeInteger,
-    items: z.array(timedMockItemSchema).min(1).max(20),
+    items: z.array(timedMockItemSchema).max(20),
   })
-  .strict();
+  .strict()
+  .refine(({ attempt, items }) => attempt.state === "completed" || items.length > 0);
 
 export const learnerDashboardAttemptSchema = z
   .object({

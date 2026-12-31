@@ -530,6 +530,7 @@ api.get("/mocks/:attemptId", async (context) => {
     principal.tokenDigest,
     attemptId,
     Date.now(),
+    true,
   );
   if (!result.ok) return operationFailure(context, result.reason);
   return context.json(timedMockAttemptResponseSchema.parse(result.value));
