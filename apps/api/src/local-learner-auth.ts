@@ -53,7 +53,7 @@ import {
 import { studentMobility, isStagingLocalTestOrigin } from "./security/staging-gate.ts";
 
 const learnerOrigin = "https://app.certpath.uk";
-const learnerIssuer = learnerOrigin + "/auth/email";
+export const learnerIssuer = learnerOrigin + "/auth/email";
 type LocalAuthBindings = {
   publicLearner?: {
     recipient?: string;
