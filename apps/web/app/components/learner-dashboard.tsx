@@ -105,7 +105,7 @@ function AttemptCard({
 
 type ExamGroup = LearnerDashboard["groups"][number];
 
-function StudyPlan({ group, limitedRelease = false }: { group: ExamGroup; limitedRelease?: boolean }) {
+function StudyPlan({ group, limitedRelease = false, mockAvailable = !limitedRelease }: { group: ExamGroup; limitedRelease?: boolean; mockAvailable?: boolean }) {
   const current = group.readiness?.isCurrent ? group.readiness : null;
   const focus = current?.nextAction;
   const query = new URLSearchParams({
@@ -115,7 +115,7 @@ function StudyPlan({ group, limitedRelease = false }: { group: ExamGroup; limite
   const mock = "/app/mock/live?" + query;
   if (focus) query.set("domain", focus.domainId);
   const pending =
-    limitedRelease ? group.resumable.find(a => a.kind === "practice") : group.resumable.find((a) => a.kind === "timed_mock") ?? group.resumable[0];
+    !mockAvailable ? group.resumable.find(a => a.kind === "practice") : group.resumable.find((a) => a.kind === "timed_mock") ?? group.resumable[0];
   return (
     <section className="study-plan">
       <p className="eyebrow">Your next step</p>
@@ -124,7 +124,7 @@ function StudyPlan({ group, limitedRelease = false }: { group: ExamGroup; limite
           ? pending.kind === "timed_mock"
             ? "Check your saved mock"
             : "Finish your practice session"
-          : limitedRelease
+          : !mockAvailable
             ? "Start your next practice set"
           : !group.readiness
             ? "Build your baseline"
@@ -137,7 +137,7 @@ function StudyPlan({ group, limitedRelease = false }: { group: ExamGroup; limite
       <p>
         {pending
           ? "Open your saved attempt before starting another session."
-          : limitedRelease
+          : !mockAvailable
             ? "Choose a domain or practise a mix of questions. Review the explanations to build your understanding."
           : !group.readiness
             ? "Try a practice set, then take a timed mock to get your first readiness score."
@@ -156,10 +156,10 @@ function StudyPlan({ group, limitedRelease = false }: { group: ExamGroup; limite
             Open saved attempt
           </Link>
         )}
-        <Link className={!pending && (limitedRelease || !group.readiness || focus) ? "button-primary" : "button-secondary"} to={"/app/practice/live?" + query}>
+        <Link className={!pending && (!mockAvailable || !group.readiness || focus) ? "button-primary" : "button-secondary"} to={"/app/practice/live?" + query}>
           {focus ? "Practise recommended domain" : "Set up practice"}
         </Link>
-        {!limitedRelease && <Link className={!pending && group.readiness && !focus ? "button-primary" : "button-secondary"} to={mock}>
+        {mockAvailable && <Link className={!pending && group.readiness && !focus ? "button-primary" : "button-secondary"} to={mock}>
           Set up timed mock
         </Link>}
       </div>
@@ -381,9 +381,9 @@ function basisLine(basis: {
 }
 
 function ReadinessPanel({
-  group, limitedRelease = false,
+  group, limitedRelease = false, mockAvailable = !limitedRelease,
 }: {
-  group: LearnerDashboard["groups"][number]; limitedRelease?: boolean;
+  group: LearnerDashboard["groups"][number]; limitedRelease?: boolean; mockAvailable?: boolean;
 }) {
   const readiness = group.readiness;
 
@@ -392,7 +392,7 @@ function ReadinessPanel({
       <section className="card learner-dashboard-section">
         <h3>Readiness</h3>
         <p>
-          {limitedRelease ? "Timed mock exams are not available in this release yet. Your practice accuracy is shown separately." : "No timed mock yet. Readiness appears once you have completed one — practice alone cannot raise it."}
+          {!mockAvailable ? "Timed mock exams are not available in this release yet. Your practice accuracy is shown separately." : "No timed mock yet. Readiness appears once you have completed one — practice alone cannot raise it."}
         </p>
       </section>
     );
@@ -483,7 +483,7 @@ function StudySnapshot({ group, limitedRelease = false }: { group: ExamGroup; li
   );
 }
 
-export function LearnerDashboard({ coupons = false, shop = false, couponForm, limitedRelease = false }: { coupons?: boolean; couponForm?: React.ReactNode; shop?: boolean; limitedRelease?: boolean }) {
+export function LearnerDashboard({ coupons = false, shop = false, couponForm, limitedRelease = false, mockAvailable = !limitedRelease }: { coupons?: boolean; couponForm?: React.ReactNode; shop?: boolean; limitedRelease?: boolean; mockAvailable?: boolean }) {
   const navigate = useNavigate();
   const [dashboard, setDashboard] = useState<LearnerDashboard | null>(null);
   const [loading, setLoading] = useState(true);
@@ -527,14 +527,14 @@ export function LearnerDashboard({ coupons = false, shop = false, couponForm, li
       {!limitedRelease && <p className="eyebrow">Protected learner workspace</p>}
       <div><h1>Your learning dashboard</h1>
       <p className="intro">{limitedRelease ? "Pick up where you left off and build confidence one study session at a time." : "Resume saved attempts or review your recent results by certification and exam version."}</p></div>
-      <button
+      {!limitedRelease && <button
         className="button-secondary"
         type="button"
         onClick={() => void signOut()}
         disabled={signingOut}
       >
         {signingOut ? "Signing out…" : "Sign out"}
-      </button></header>
+      </button>}</header>
       {signOutError && (
         <p className="form-errors" role="alert">
           {signOutError}
@@ -606,16 +606,16 @@ export function LearnerDashboard({ coupons = false, shop = false, couponForm, li
                 </p>
               )}
 
-              {group.access.state === "active" && <StudyPlan group={group} limitedRelease={limitedRelease} />}
+              {group.access.state === "active" && <StudyPlan group={group} limitedRelease={limitedRelease} mockAvailable={mockAvailable} />}
               {limitedRelease && <StudySnapshot group={group} limitedRelease />}
               {group.access.state === "active" && <WeeklyPlan key={JSON.stringify([group.certificationId, group.examVersionId])} group={group} limitedRelease={limitedRelease} />}
-              <ReadinessPanel group={group} limitedRelease={limitedRelease} />
+              <ReadinessPanel group={group} limitedRelease={limitedRelease} mockAvailable={mockAvailable} />
 
-              {group.resumable.some(a => !limitedRelease || a.kind === "practice") && (
+              {group.resumable.some(a => mockAvailable || a.kind === "practice") && (
                 <div className="learner-dashboard-section">
                   <h3>Continue where you left off</h3>
                   <div className="learner-dashboard-attempts">
-                    {group.resumable.filter(a => !limitedRelease || a.kind === "practice").map((attempt) => (
+                    {group.resumable.filter(a => mockAvailable || a.kind === "practice").map((attempt) => (
                       <AttemptCard
                         key={`${attempt.kind}:${attempt.id}`}
                         group={group}
@@ -626,8 +626,8 @@ export function LearnerDashboard({ coupons = false, shop = false, couponForm, li
                 </div>
               )}
 
-              {limitedRelease && [...group.resumable, ...group.completed].some(a => a.kind === "timed_mock") && <p>Your previous mock history is retained. Mock review will be available when timed mocks are enabled.</p>}
-              {group.completed.some(a => !limitedRelease || a.kind === "practice") && <RecentProgress group={limitedRelease ? {...group, completed: group.completed.filter(a => a.kind === "practice")} : group} />}
+              {!mockAvailable && [...group.resumable, ...group.completed].some(a => a.kind === "timed_mock") && <p>Your previous mock history is retained. Mock review will be available when timed mocks are enabled.</p>}
+              {group.completed.some(a => mockAvailable || a.kind === "practice") && <RecentProgress group={!mockAvailable ? {...group, completed: group.completed.filter(a => a.kind === "practice")} : group} />}
 
               {group.resumable.length === 0 && group.completed.length === 0 && (
                 <p className="card">
