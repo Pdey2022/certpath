@@ -50,6 +50,12 @@ export function publicLearnerPath(method:string,path:string,
   return null;
 }
 
+export function matchesEntryOrigin(env: EntryConfig, origin?: string) {
+  const entry=learnerEntry(env);
+  return entry !== null && (origin==="https://app.certpath.uk" ||
+    (entry.kind==="public" && origin==="https://beta.certpath.uk"));
+}
+
 type EntryConfig = {
   LEARNER_NOTICE_RELEASE?: string;
   LEARNER_RETENTION_ENABLED?: string;
@@ -89,7 +95,7 @@ export function learnerEntry(env: EntryConfig) {
 export function learnerCouponVisible(env: EntryConfig & { PILOT_COUPONS_ENABLED?:string; PUBLIC_SITE_ORIGIN?:string }, origin:string) {
   if (env.PILOT_COUPONS_ENABLED !== "true" || env.PUBLIC_SITE_ORIGIN !== origin) return false;
   if (origin === "https://learner-auth-staging.certpath.workers.dev") return true;
-  return origin === "https://app.certpath.uk" && learnerEntry(env) !== null;
+  return matchesEntryOrigin(env,origin);
 }
 
 // Route visibility is shared with the UI. The API checks Standard per certification.
@@ -102,7 +108,7 @@ export function pilotMockAvailable(
   origin: string,
 ) {
   return (
-    origin === "https://app.certpath.uk" &&
+    matchesEntryOrigin(env,origin) &&
     env.PUBLIC_SITE_ORIGIN === origin &&
     env.PILOT_PRACTICE_ENABLED === "true" &&
     env.PILOT_MOCKS_ENABLED === "true" &&
@@ -114,7 +120,7 @@ export function learnerRetentionDue(env: EntryConfig & {
   PUBLIC_SITE_ORIGIN?:string; PILOT_EMAIL_MODE?:string; LEARNER_RETENTION_ENABLED?:string;
 }, cron:string) {
   return cron === "15 * * * *" && env.LEARNER_RETENTION_ENABLED === "true" &&
-    env.PUBLIC_SITE_ORIGIN === "https://app.certpath.uk" && env.PILOT_EMAIL_MODE === "public" &&
+    matchesEntryOrigin(env,env.PUBLIC_SITE_ORIGIN) && env.PILOT_EMAIL_MODE === "public" &&
     learnerEntry(env)?.kind === "public";
 }
 
@@ -131,7 +137,7 @@ export async function publishedNoticesReady(request:typeof fetch=fetch) {
   try {
     const checks=await Promise.all(["terms","privacy","cookies"].map(async page=>{
       const response=await request("https://certpath.uk/"+page,{
-        method:"HEAD",redirect:"error",signal:AbortSignal.timeout(4000),
+        method:"HEAD",redirect:"manual",signal:AbortSignal.timeout(4000),
       });
       return response.status===200 && response.headers.get("X-CertPath-Notice")===learnerNoticeVersion;
     }));

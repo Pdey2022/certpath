@@ -397,7 +397,7 @@ test("mail readiness stays read-only until one explicit test send",async()=>{
 });
 
 test("public intake requires approved notices and retention without closing existing access",async()=>{
-  const {registrationEnabled,publishedNoticesReady}=await import("../workers/learner-email");
+  const {registrationEnabled,publishedNoticesReady,matchesEntryOrigin}=await import("../workers/learner-email");
   const {learnerNoticeVersion}=await import("@certpath/contracts");
   const env={PILOT_ENTRY_MODE:"learner-public",PUBLIC_LEARNER_RELEASE:"approved",PILOT_REGISTRATION_LIMIT:"25",
     LEARNER_REGISTRATION:"true",LEARNER_RECOVERY:"true",LEARNER_RETENTION_ENABLED:"true",LEARNER_NOTICE_RELEASE:learnerNoticeVersion};
@@ -406,11 +406,15 @@ test("public intake requires approved notices and retention without closing exis
     assert.equal(registrationEnabled({...env,...changes}),false);
     assert.equal(learnerEntry({...env,...changes})?.kind,"public");
   }
+  assert.equal(matchesEntryOrigin(env,"https://beta.certpath.uk"),true);
+  assert.equal(matchesEntryOrigin(env,"https://beta.certpath.uk.invalid"),false);
+  assert.equal(matchesEntryOrigin({...env,PILOT_ENTRY_MODE:"learner-email"},"https://beta.certpath.uk"),false);
+  assert.equal(await publishedNoticesReady(async()=>new Response(null,{status:302,headers:{"X-CertPath-Notice":learnerNoticeVersion}})),false);
   const urls:string[]=[];
   assert.equal(await publishedNoticesReady(async(url,init)=>{
     urls.push(String(url));
     assert.equal(init?.method,"HEAD");
-    assert.equal(init?.redirect,"error");
+    assert.equal(init?.redirect,"manual");
     assert.equal(init?.headers,undefined);
     return new Response(null,{headers:{"X-CertPath-Notice":learnerNoticeVersion}});
   }),true);

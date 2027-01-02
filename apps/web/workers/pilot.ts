@@ -3,7 +3,7 @@ import { staffSession } from "./staff-session";
 import { isAdminSurfacePath, provisionFirstPilotOwner } from "@certpath/api";
 import { verifyRehearsal, verifyPilotStaff, pilotStaffOrigin } from "./pilot-access";
 import { createRequestHandler, RouterContextProvider } from "react-router";
-import { registrationEnabled, publishedNoticesReady, emailChallenge, learnerEntry, learnerRetentionDue, publicLearnerPath, pilotMockAvailable } from "./learner-email";
+import { matchesEntryOrigin, registrationEnabled, publishedNoticesReady, emailChallenge, learnerEntry, learnerRetentionDue, publicLearnerPath, pilotMockAvailable } from "./learner-email";
 import { api, activeStudentPage, expireInactiveLearners, stagingTesterGate } from "@certpath/api";
 import { cloudflareContext } from "../app/lib/cloudflare-context";
 import {
@@ -91,7 +91,7 @@ export default {
       const access=publicLearnerPath(request.method,url.pathname,{
         coupons:env.PILOT_COUPONS_ENABLED==="true", practice:env.PILOT_PRACTICE_ENABLED==="true", mocks:pilotMockAvailable(env,url.origin),
       });
-      if (!access || url.origin!=="https://app.certpath.uk" || String(env.PUBLIC_SITE_ORIGIN)!==url.origin ||
+      if (!access || !matchesEntryOrigin(env,url.origin) || String(env.PUBLIC_SITE_ORIGIN)!==url.origin ||
           env.PILOT_EMAIL_MODE!=="public" || !env.PILOT_EMAIL_KEY || env.PILOT_EMAIL_KEY.length<32 ||
           !env.CSRF_HMAC_SECRET || env.CSRF_HMAC_SECRET.length<32 || env.CSRF_HMAC_SECRET===env.PILOT_EMAIL_KEY ||
           !env.PILOT_TURNSTILE_SECRET || !env.PILOT_TURNSTILE_SITE || !env.PILOT_MAIL || !env.DB) return notFound();

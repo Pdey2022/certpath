@@ -1,3 +1,4 @@
+import { learnerOrigin } from "../lib/learner-origin";
 import { pilotMockAvailable } from "../../workers/learner-email";
 import { cloudflareContext } from "../lib/cloudflare-context";
 import StudyDevices from "../components/study-devices";
@@ -29,7 +30,7 @@ const links = [
 
 export function loader({request,context}: Route.LoaderArgs) {
  const origin=new URL(request.url).origin;
- return {limitedRelease:origin==="https://app.certpath.uk",mockAvailable:origin!=="https://app.certpath.uk" || pilotMockAvailable(context.get(cloudflareContext).env,origin)};
+ return {limitedRelease:learnerOrigin(origin),mockAvailable:!learnerOrigin(origin) || pilotMockAvailable(context.get(cloudflareContext).env,origin)};
 }
 
 export default function LearnerTimedMockRoute({loaderData}:Route.ComponentProps) {

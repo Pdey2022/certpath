@@ -311,8 +311,7 @@ it("verifies the invited mailbox once and resets the same learner without a new 
     .bind(email).first<{n:number}>())?.n).toBe(1);
 });
 
-function publicMailFixture(address:string,ip:string) {
-  const origin="https://app.certpath.uk";
+function publicMailFixture(address:string,ip:string,origin="https://app.certpath.uk") {
   const clock={time:Math.ceil(Date.now()/3600000)*3600000};
   const app=createApi(fetch,()=>clock.time);
   const pending:Promise<void>[]=[];
@@ -484,3 +483,18 @@ it("pauses public signup if notices disappear before send or confirmation",async
   await Promise.all(pending);
   expect(pending).toHaveLength(2);
 });
+
+it("bounds public email signup at 25 under contention",async()=>{
+ const enroll=async(i:number)=>{
+  const {csrf,call,start,pending,email,messages}=publicMailFixture("cap"+i+"@example.org","192.0.2."+i,"https://beta.certpath.uk");
+  await csrf();
+  const res=await call("email",start);
+  expect(res.status).toBe(200);
+  await Promise.all(pending);
+  const {issued}=await res.json() as {issued:number};
+  return (await call("email",{...start,action:"confirm",issued,code:messages.get(email)})).status;
+ };
+ for(let i=1;i<=24;i++)expect(await enroll(i)).toBe(201);
+ expect((await Promise.all([enroll(25),enroll(26)])).sort()).toEqual([201,409]);
+ expect((await env.DB.prepare("SELECT count(*) AS n FROM learner_password_credentials").first<{n:number}>())?.n).toBe(25);
+},60000);

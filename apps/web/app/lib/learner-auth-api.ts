@@ -1,3 +1,4 @@
+import { learnerOrigin } from "../lib/learner-origin";
 import {
   csrfResponseSchema,
   learnerEmailSignInInspectResponseSchema,
@@ -20,7 +21,7 @@ const pilotOrigin = import.meta.env?.VITE_CERTPATH_PILOT_ORIGIN;
 const pilotOriginFallback = "https://certpath-pilot.certpath.workers.dev";
 
 export function isPublicLearner() {
-  return typeof window!=="undefined" && window.location.origin==="https://app.certpath.uk";
+  return typeof window!=="undefined" && learnerOrigin(window.location.origin);
 }
 
 export function isStagingLearnerAuth(): boolean {

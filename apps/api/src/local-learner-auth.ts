@@ -54,6 +54,10 @@ import {
 import { studentMobility, isStagingLocalTestOrigin } from "./security/staging-gate.ts";
 
 const learnerOrigin = "https://app.certpath.uk";
+// Both deployments share the original issuer and the same 25-account ceiling.
+function learnerHost(origin?: string) {
+  return origin===learnerOrigin || origin==="https://beta.certpath.uk";
+}
 export const learnerIssuer = learnerOrigin + "/auth/email";
 type LocalAuthBindings = {
   publicLearner?: {
@@ -161,7 +165,7 @@ async function mailboxSubject(email:string, subject:string, key:Uint8Array) {
 
 function publicAuth(env:LocalAuthBindings) {
   const cfg=env.publicLearner;
-  return env.PUBLIC_SITE_ORIGIN===learnerOrigin && env.PILOT_EMAIL_MODE==="public" &&
+  return learnerHost(env.PUBLIC_SITE_ORIGIN) && env.PILOT_EMAIL_MODE==="public" &&
     env.STAGING_LEARNER_AUTH_ENABLED!=="true" && cfg && cfg.key.length>=32 &&
     cfg.key!==env.CSRF_HMAC_SECRET && (env.CSRF_HMAC_SECRET?.length??0)>=32 &&
     cfg.site && typeof cfg.check==="function" && typeof cfg.defer==="function" &&
@@ -1045,8 +1049,8 @@ export function createStagingLearnerAuthApi(
     context.header("Referrer-Policy", "no-referrer");
     context.header("X-Content-Type-Options", "nosniff");
     if (publicRoute !== !!publicAuth(context.env) ||
-        (!publicRoute && context.env.PUBLIC_SITE_ORIGIN===learnerOrigin) ||
-        (publicRoute && new URL(context.req.url).origin !== learnerOrigin)) return context.body(null,404);
+        (!publicRoute && learnerHost(context.env.PUBLIC_SITE_ORIGIN)) ||
+        (publicRoute && new URL(context.req.url).origin !== context.env.PUBLIC_SITE_ORIGIN)) return context.body(null,404);
     await next();
   });
 
@@ -1126,7 +1130,7 @@ export function createStagingLearnerAuthApi(
   router.post("/email", async c => {
     const env = c.env, live=publicAuth(env), invited=privateEmail(env), req = c.req.raw;
     const cfg=live || invited;
-    const origin = live ? learnerOrigin : stagingLearnerAuthOrigin;
+    const origin = live ? env.PUBLIC_SITE_ORIGIN : stagingLearnerAuthOrigin;
     const secret = env.CSRF_HMAC_SECRET, rate = stagingRateKey(env);
     if (!cfg || !secret || !rate || new URL(req.url).origin !== origin) return c.body(null,404);
     const ip = req.headers.get("CF-Connecting-IP");

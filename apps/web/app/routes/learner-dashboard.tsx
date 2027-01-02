@@ -1,3 +1,4 @@
+import { learnerOrigin } from "../lib/learner-origin";
 import { learnerCouponVisible, pilotMockAvailable } from "../../workers/learner-email";
 import { PilotRecovery } from "../components/pilot-recovery";
 import StudyDevices from "../components/study-devices";
@@ -107,8 +108,8 @@ export function loader({ request, context }: Route.LoaderArgs) {
     /^whsec_[a-zA-Z0-9]{32,}$/.test(env.COMMERCE_WEBHOOK_SECRET ?? "");
   return {
     staging,
-    limitedRelease: origin === "https://app.certpath.uk",
-    mockAvailable: origin !== "https://app.certpath.uk" || pilotMockAvailable(env,origin),
+    limitedRelease: learnerOrigin(origin),
+    mockAvailable: !learnerOrigin(origin) || pilotMockAvailable(env,origin),
     coupons: learnerCouponVisible(env, origin),
     sandboxExam: staging ? (env.STAGING_SANDBOX_EXAM ?? null) : null,
   };

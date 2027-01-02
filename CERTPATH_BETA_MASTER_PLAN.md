@@ -383,3 +383,7 @@ PR #364 merged into the draft acceptance branch. The account operator details we
 ## 15D30 - Controlled free beta preparation
 
 PR #365 merged to the draft acceptance branch. Reuse the shared learner terms audit, email flow and three public notice routes. Version free-beta-v1 covers the free service, 15-day read-only window and 12-calendar-month inactivity policy. Operator details stay outside git. See [controlled release checks](docs/controlled-free-beta.md) for sign-off, closed rehearsal and rollback. Public registration remains closed. No publication, live migration, billing or Access change.
+
+## 15D34 · Controlled learner release
+
+Use the shared learner Worker and existing D1 email issuer, cap, history and Standard grants on beta.certpath.uk. Keep app.certpath.uk behind owner Access with its own two recipients. The legacy beta database stays separate. Verify public origin isolation, signup and recovery, 25-account contention, campaign expiry, hourly cleanup and disabled billing. Stage with registration off. Pause intake on any failure. Preserve sign-in and review access during a pause.
