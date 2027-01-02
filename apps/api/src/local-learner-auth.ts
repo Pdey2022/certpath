@@ -473,7 +473,11 @@ function registerSignInRoute(
          RETURNING operation_id`,
       ).bind(operationId, timestamp, tokenDigest),
     ]);
-    if (!results.every((result) => result.meta.changes === 1)) {
+    // D1 counts activity trigger writes in meta.changes. RETURNING identifies
+    // the exact session and audit record produced by these guarded inserts.
+    if (results[0]?.results?.length !== 1 || results[1]?.results?.length !== 1 ||
+        (results[0].results[0] as {token_digest:string}).token_digest !== tokenDigest ||
+        (results[1].results[0] as {operation_id:string}).operation_id !== operationId) {
       return jsonResponseError(context, 401, "invalid_credentials");
     }
     context.header(
@@ -1205,7 +1209,7 @@ export function createStagingLearnerAuthApi(
     const [updated]=await env.DB.batch([
       env.DB.prepare(`UPDATE learner_password_credentials SET password_hash=?,updated_at=?
         WHERE user_id=? AND password_hash=? AND subject=? AND EXISTS(SELECT 1 FROM users u WHERE u.id=? AND u.status='active'
-        AND NOT EXISTS(SELECT 1 FROM staff_roles WHERE user_id=u.id) AND ${holdUntil("u.id")}<=?)`)
+        AND NOT EXISTS(SELECT 1 FROM staff_roles WHERE user_id=u.id) AND ${holdUntil("u.id")}<=?) RETURNING user_id`)
         .bind(hash,time,row.user_id,row.password_hash,row.subject,row.user_id,time),
       env.DB.prepare(`UPDATE app_sessions SET revoked_at=?,revoked_by_user_id=user_id,
         revocation_operation_id='password-reset:' || lower(hex(randomblob(16)))
@@ -1219,7 +1223,7 @@ export function createStagingLearnerAuthApi(
         SELECT ?,id,'learner_password_reset','user',id,'Verified email reset',? FROM users WHERE id=${match}`)
         .bind(crypto.randomUUID(),time,row.user_id,hash),
     ]);
-    if (updated?.meta.changes!==1) return c.body(null,403);
+    if (updated?.results?.length!==1 || (updated.results[0] as {user_id:string}).user_id!==row.user_id) return c.body(null,403);
     c.header("Set-Cookie",clearSignInCsrfCookie());
     return c.json({email,password});
   });
