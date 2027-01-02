@@ -1,3 +1,5 @@
+import { learnerNoticeVersion } from "@certpath/contracts";
+
 // Shared by the signed private invite flow and the separately gated learner origin.
 export function emailChallenge(secret:string, hostname:string) {
   return async (token:string, ip:string) => {
@@ -49,6 +51,8 @@ export function publicLearnerPath(method:string,path:string,
 }
 
 type EntryConfig = {
+  LEARNER_NOTICE_RELEASE?: string;
+  LEARNER_RETENTION_ENABLED?: string;
   PILOT_ENTRY_MODE?: string;
   PUBLIC_LEARNER_RELEASE?: string;
   PILOT_REGISTRATION_LIMIT?: string;
@@ -104,4 +108,35 @@ export function pilotMockAvailable(
     env.PILOT_MOCKS_ENABLED === "true" &&
     learnerEntry(env) !== null
   );
+}
+
+export function learnerRetentionDue(env: EntryConfig & {
+  PUBLIC_SITE_ORIGIN?:string; PILOT_EMAIL_MODE?:string; LEARNER_RETENTION_ENABLED?:string;
+}, cron:string) {
+  return cron === "15 * * * *" && env.LEARNER_RETENTION_ENABLED === "true" &&
+    env.PUBLIC_SITE_ORIGIN === "https://app.certpath.uk" && env.PILOT_EMAIL_MODE === "public" &&
+    learnerEntry(env)?.kind === "public";
+}
+
+export function registrationEnabled(env:EntryConfig) {
+  if (env.LEARNER_REGISTRATION!=="true") return false;
+  const entry=learnerEntry(env);
+  if (!entry) return false;
+  return entry.kind==="rehearsal" ||
+    (env.LEARNER_NOTICE_RELEASE===learnerNoticeVersion && env.LEARNER_RETENTION_ENABLED==="true");
+}
+
+// Only registration calls this check. No learner input, cookies or tokens leave the app.
+export async function publishedNoticesReady(request:typeof fetch=fetch) {
+  try {
+    const checks=await Promise.all(["terms","privacy","cookies"].map(async page=>{
+      const response=await request("https://certpath.uk/"+page,{
+        method:"HEAD",redirect:"error",signal:AbortSignal.timeout(4000),
+      });
+      return response.status===200 && response.headers.get("X-CertPath-Notice")===learnerNoticeVersion;
+    }));
+    return checks.every(Boolean);
+  } catch {
+    return false;
+  }
 }

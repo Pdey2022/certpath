@@ -359,3 +359,27 @@ The signed-in rehearsal passed on protected pilot revision `8205658`. See the [h
 ## 15D.24 - Standard timed mocks in approved public mode (candidate)
 
 The Worker and learner UI reuse the same mock switch for protected rehearsal and separately approved public entry. Both require the learner origin, practice and mock switches, and a valid entry configuration. Existing learners can study while intake is paused. The API checks the session, study device, CSRF for writes and Standard access for the requested certification. Grace permits completed result review with answered explanations only. The private pilot still requires signed Access. No deployment, registration change or migration. Disable PILOT_MOCKS_ENABLED to close mock routes.
+
+## 15D26 — Learner notices and registration acceptance
+
+Keep public registration closed and the protected pilot unchanged. The owner selected privacy@certpath.uk and 12 months from last account activity for learner account and study data. Confirm the operator identity, contact requirements, mailbox monitoring, provider details and deletion behaviour before publication. The draft records versioned terms acceptance separately from email consent. Replace the draft version and publish reviewed notices together before enabling this flow. Verify delivery beyond the pilot recipients and rehearse grace-period result access before opening intake.
+
+## 15D27 - Free beta retention
+
+Use the existing learner session, email and study schema. Migration 0035 and the gated hourly cleanup implement the 12-month inactivity rule. See docs/beta-privacy.md for scope, rehearsal, exclusions and restore checks. Pending deployment and isolated rehearsal. The owner supplied an address privately. Keep publication details outside source control. Leave registration closed, the owner pilot protected and the schedule off.
+
+## 15D28 - Closed beta rehearsal
+
+Migration 0035 passed isolated upgrade from 0034 with synthetic records, a simulated 400-day interval, integrity checks and restore. It remains unapplied to the pilot. Use the shared learner email challenge, study lease and mock review APIs. No change to registration, Cloudflare Access, live grants or the two-recipient restriction.
+
+On 2 January 2027 the protected active Standard learner reopened the submitted 3/10 result. An existing unanswered overdue mock was automatically finalized at 0/10. The dashboard then showed 17% readiness across two attempts, previously 33% across one. No new attempt was started. A single recovery request reached the approved Outlook mailbox. No verification code was submitted and the password was unchanged. Earlier registration mail was also present. Delivery to arbitrary public addresses remains unverified.
+
+There was no live expired account. The isolated API rehearsal covers history and answered-only result review during grace, no start or resubmission, an expired device lease, successful review with a new session just before the 15-day boundary and refusal at the boundary. The UI fixture checks a saved result without an active scope. A failed delivery now removes only its own challenge, preserving any newer request and the neutral response. Keep the pilot protected pending a signed-in grace check and wider mail readiness.
+
+## 15D29 - Email readiness
+
+PR #364 merged into the draft acceptance branch. The account operator details were provided privately. Keep them unpublished during this phase. The protected pilot remains restricted to two destinations. Run the independent delivery check described in the handover before any public release. Confirm actual inbox arrival separately from API acceptance and keep public registration closed.
+
+## 15D30 - Controlled free beta preparation
+
+PR #365 merged to the draft acceptance branch. Reuse the shared learner terms audit, email flow and three public notice routes. Version free-beta-v1 covers the free service, 15-day read-only window and 12-calendar-month inactivity policy. Operator details stay outside git. See [controlled release checks](docs/controlled-free-beta.md) for sign-off, closed rehearsal and rollback. Public registration remains closed. No publication, live migration, billing or Access change.

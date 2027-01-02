@@ -75,7 +75,7 @@ test("staff CSRF and logout use only staff credentials and clear only staff", as
   }
 });
 
-import {learnerEntry,learnerCouponVisible,publicLearnerPath,pilotMockAvailable} from "../workers/learner-email";
+import {learnerRetentionDue,learnerEntry,learnerCouponVisible,publicLearnerPath,pilotMockAvailable} from "../workers/learner-email";
 test("learner email entry isolates admin, fixtures, billing and alternate hosts' APIs",()=>{
   for(const path of ["/admin","/admin.data","/api/admin","/api/auth/staging/email",
     "/api/auth/local/sign-in","/api/auth/learner/register-pilot","/api/commerce/webhooks/stripe-test",
@@ -105,13 +105,13 @@ test("closed pilot inputs constrain mail and keep independent secrets", async ()
 
 test("first installation accepts only the reviewed ledger prefix", async () => {
   const { checkLedger, lastMigration } = await import("./lib/first-install.mjs");
-  const before = Array.from({length:33},(_,i)=>String(i)+".sql");
+  const before = Array.from({length:34},(_,i)=>String(i)+".sql");
   const files = [...before,lastMigration];
-  checkLedger(files,before,33);
-  checkLedger(files,files,34);
-  assert.throws(()=>checkLedger(files,files,33));
-  assert.throws(()=>checkLedger(files,before.slice().reverse(),33));
-  assert.throws(()=>checkLedger([...files,"future.sql"],before,33));
+  checkLedger(files,before,34);
+  checkLedger(files,files,35);
+  assert.throws(()=>checkLedger(files,files,34));
+  assert.throws(()=>checkLedger(files,before.slice().reverse(),34));
+  assert.throws(()=>checkLedger([...files,"future.sql"],before,34));
 });
 
 test("rehearsal binds the signed mailbox to the isolated application and host", async () => {
@@ -220,6 +220,13 @@ test("owner setup form retains same-origin POST headers in Chromium", async t=>{
 test("public registration needs an explicit isolated release and a fixed cap", () => {
   const enabled = { PILOT_ENTRY_MODE:"learner-public", PUBLIC_LEARNER_RELEASE:"approved",
     PILOT_REGISTRATION_LIMIT:"25", LEARNER_REGISTRATION:"true", LEARNER_RECOVERY:"true" };
+  const retention = {...enabled, LEARNER_REGISTRATION:"false", PUBLIC_SITE_ORIGIN:"https://app.certpath.uk",
+    PILOT_EMAIL_MODE:"public", LEARNER_RETENTION_ENABLED:"true"};
+  assert.equal(learnerRetentionDue(retention,"15 * * * *"),true);
+  assert.equal(learnerRetentionDue(retention,"0 * * * *"),false);
+  for(const key of Object.keys(retention)) {
+    assert.equal(learnerRetentionDue({...retention,[key]:undefined},"15 * * * *"),false);
+  }
   assert.deepEqual(learnerEntry(enabled), {kind:"public"});
   for (const key of Object.keys(enabled)) {
     assert.equal(learnerEntry({...enabled,[key]:undefined}),null);
@@ -232,6 +239,7 @@ test("public registration needs an explicit isolated release and a fixed cap", (
   assert.equal(learnerEntry({...enabled,LEARNER_REGISTRATION:"false"})?.kind,"public");
   const rehearsal={PILOT_ENTRY_MODE:"learner-email",PILOT_ACCESS_AUD:"private",
     PILOT_EMAIL_RECIPIENT:"Owner@example.invalid"};
+  assert.equal(learnerRetentionDue({...retention,...rehearsal,PUBLIC_LEARNER_RELEASE:undefined},"15 * * * *"),false);
   assert.deepEqual(learnerEntry(rehearsal),{kind:"rehearsal",recipient:"owner@example.invalid"});
   assert.equal(learnerEntry({...rehearsal,PILOT_ACCESS_AUD:undefined}),null);
   assert.equal(learnerEntry({...rehearsal,PILOT_EMAIL_RECIPIENT:undefined}),null);
@@ -345,4 +353,69 @@ test("approved public mocks require a session and work independently of new regi
     assert.equal(publicLearnerPath("POST", "/api/practice/mocks", { practice: true, mocks }), null);
   }
   assert.equal(pilotMockAvailable(config, "https://certpath.uk"), false);
+});
+
+test("mail readiness stays read-only until one explicit test send",async()=>{
+  const {checkMail}=await import("./check-learner-mail.ts");
+  const input={account:"a".repeat(32),token:"fixture",recipient:"third@example.org",send:false};
+  let mode="verified_only", verified=false, over=false;
+  const posts:object[]=[];
+  let receipt:object={message_id:"fixture",queued:[input.recipient]};
+  const provider:typeof fetch=async(url,init)=>{
+    assert.equal(init?.redirect,"error");
+    const path=new URL(String(url)).pathname;
+    if(path.endsWith("/sending/limits"))return Response.json({success:true,result:{recipient_mode:mode,usage:{over_quota:over}}});
+    if(path.endsWith("/routing/addresses"))return Response.json({success:true,result:[
+      {email:input.recipient,verified:verified?"2026-01-01T00:00:00Z":null},
+    ]});
+    assert.ok(path.endsWith("/sending/send"));
+    assert.equal(init?.method,"POST");
+    posts.push(JSON.parse(String(init.body)));
+    return Response.json({success:true,result:receipt});
+  };
+  const send={...input,send:true};
+  assert.equal(await checkMail(send,provider),"verification-required");
+  verified=true;
+  assert.equal(await checkMail(input,provider),"verified-only-ready");
+  mode="arbitrary";
+  assert.equal(await checkMail(input,provider),"arbitrary-ready");
+  over=true;
+  assert.equal(await checkMail(send,provider),"quota-unconfirmed");
+  over=false;
+  await assert.rejects(checkMail({...send,recipient:"a@example.org,b@example.org"},provider));
+  await assert.rejects(checkMail(send,async()=>new Response(null,{status:403})));
+  assert.equal(posts.length,0);
+  assert.equal(await checkMail(send,provider),"queued");
+  assert.equal(posts.length,1);
+  assert.deepEqual(posts[0],{from:"recovery@certpath.uk",to:[input.recipient],
+    subject:"CertPath email delivery check",
+    text:"This is the requested CertPath delivery test. No account was created or changed. No action is required."});
+  receipt={message_id:"fixture",delivered:[input.recipient],suppressed_recipients:[input.recipient]};
+  assert.equal(await checkMail(send,provider),"delivery-unconfirmed");
+  receipt={message_id:"fixture",delivered:[input.recipient]};
+  assert.equal(await checkMail(send,provider),"provider-delivered");
+});
+
+test("public intake requires approved notices and retention without closing existing access",async()=>{
+  const {registrationEnabled,publishedNoticesReady}=await import("../workers/learner-email");
+  const {learnerNoticeVersion}=await import("@certpath/contracts");
+  const env={PILOT_ENTRY_MODE:"learner-public",PUBLIC_LEARNER_RELEASE:"approved",PILOT_REGISTRATION_LIMIT:"25",
+    LEARNER_REGISTRATION:"true",LEARNER_RECOVERY:"true",LEARNER_RETENTION_ENABLED:"true",LEARNER_NOTICE_RELEASE:learnerNoticeVersion};
+  assert.equal(registrationEnabled(env),true);
+  for(const changes of [{LEARNER_NOTICE_RELEASE:"old"},{LEARNER_RETENTION_ENABLED:undefined},{LEARNER_REGISTRATION:"false"}]){
+    assert.equal(registrationEnabled({...env,...changes}),false);
+    assert.equal(learnerEntry({...env,...changes})?.kind,"public");
+  }
+  const urls:string[]=[];
+  assert.equal(await publishedNoticesReady(async(url,init)=>{
+    urls.push(String(url));
+    assert.equal(init?.method,"HEAD");
+    assert.equal(init?.redirect,"error");
+    assert.equal(init?.headers,undefined);
+    return new Response(null,{headers:{"X-CertPath-Notice":learnerNoticeVersion}});
+  }),true);
+  assert.deepEqual(urls,["https://certpath.uk/terms","https://certpath.uk/privacy","https://certpath.uk/cookies"]);
+  assert.equal(await publishedNoticesReady(async url=>new Response(null,{headers:{
+    "X-CertPath-Notice":String(url).endsWith("privacy")?"old":learnerNoticeVersion}})),false);
+  assert.equal(await publishedNoticesReady(async()=>{throw Error("offline");}),false);
 });

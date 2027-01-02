@@ -1,3 +1,4 @@
+import { learnerNoticeVersion } from "@certpath/contracts";
 import { recoveryMail, validMailbox } from "./security/recovery-mail.ts";
 import {holdUntil} from "./security/student-hold.ts";
 import { Hono, type Context } from "hono";
@@ -58,6 +59,7 @@ type LocalAuthBindings = {
   publicLearner?: {
     recipient?: string;
     testRecipient?: string;
+    noticesReady?:()=>Promise<boolean>;
     key:string; site:string; registration:boolean; recovery:boolean;
     mail:Parameters<typeof recoveryMail>[0];
     check:NonNullable<LocalAuthBindings["emailPilot"]>["check"];
@@ -473,7 +475,11 @@ function registerSignInRoute(
          RETURNING operation_id`,
       ).bind(operationId, timestamp, tokenDigest),
     ]);
-    if (!results.every((result) => result.meta.changes === 1)) {
+    // D1 counts activity trigger writes in meta.changes. RETURNING identifies
+    // the exact session and audit record produced by these guarded inserts.
+    if (results[0]?.results?.length !== 1 || results[1]?.results?.length !== 1 ||
+        (results[0].results[0] as {token_digest:string}).token_digest !== tokenDigest ||
+        (results[1].results[0] as {operation_id:string}).operation_id !== operationId) {
       return jsonResponseError(context, 401, "invalid_credentials");
     }
     context.header(
@@ -1100,9 +1106,10 @@ export function createStagingLearnerAuthApi(
         SELECT id,?,?,?,?,?,?,? FROM users WHERE id=?`).bind(email, email, subject, await pilotDigest(password),
           timestamp, timestamp, timestamp, id),
       env.DB.prepare(`INSERT INTO audit_events
-        (operation_id,actor_user_id,actor_ref,action,subject_type,subject_id,certification_id,reason,occurred_at)
-        SELECT ?,NULL,'learner-self-registration','learner_registered','user',id,NULL,?,?
-        FROM users WHERE id=?`).bind(crypto.randomUUID(), live ? "Learner email registration v1" : "Private pilot registration", timestamp, id),
+        (operation_id,actor_user_id,actor_ref,action,subject_type,subject_id,certification_id,reason,occurred_at,details_json)
+        SELECT ?,NULL,'learner-self-registration','learner_registered','user',id,NULL,?,?,?
+        FROM users WHERE id=?`).bind(crypto.randomUUID(), live ? "Learner email registration v1" : "Private pilot registration", timestamp,
+          live ? JSON.stringify({ acceptedTerms: learnerNoticeVersion }) : null, id),
     ]);
     if (created[0]?.meta.changes !== 1) return jsonResponseError(context, 409, "pilot_full");
     context.header("Set-Cookie", clearSignInCsrfCookie());
@@ -1136,6 +1143,9 @@ export function createStagingLearnerAuthApi(
       (live && live.recipient !== undefined && normalizeEmail(input.email) !== live.recipient && normalizeEmail(input.email) !== live.testRecipient) ||
       (!live && normalizeEmail(input.email) !== invited?.email) || input.consent !== true) return c.json({reason:"invite"},403);
     if (live && !(purpose==="register"?live.registration:live.recovery)) return c.body(null,404);
+    if (live && purpose === "register" && input.acceptedTerms !== learnerNoticeVersion) {
+      return c.json({ reason: "terms" }, 400);
+    }
     const time = now(), email = normalizeEmail(input.email), key = new TextEncoder().encode(cfg.key);
     if (live && (isSyntheticEmail(email) || !validMailbox(email))) return c.body(null,400);
     const subject = await mailboxSubject(email,live?learnerIssuer:invited!.subject,key);
@@ -1147,6 +1157,8 @@ export function createStagingLearnerAuthApi(
       .bind(live?learnerIssuer:stagingPasswordIssuer,email,live?1:0,subject,time).first<{user_id:string;password_hash:string;subject:string}>();
     const proof = async (issued:number) => (await createCsrfToken("pilot-email-proof-v1",
       JSON.stringify([purpose,subject,nonce,issued,row?.password_hash ?? null]),key)).slice(3,27);
+    const noticesReady=async()=>!live || purpose!=="register" || !!live.recipient ||
+      (typeof live.noticesReady==="function" && await live.noticesReady().catch(()=>false));
     if (input.action === "start") {
       if (typeof input.challenge !== "string" || !input.challenge || input.challenge.length>2048)
         return c.json({reason:"challenge"},403);
@@ -1155,6 +1167,7 @@ export function createStagingLearnerAuthApi(
       if (!await consumeLocalRateLimit(env.DB,rate,purpose==="register"?"registration":"recovery",req,email,time,!!live))
         return c.body(null,429);
       if (live) {
+        if (!await noticesReady()) return c.json({reason:"notices"},503);
         const code=await proof(time);
         const mac=await createCsrfToken("public-code",code,key);
         await env.DB.batch([
@@ -1168,7 +1181,13 @@ export function createStagingLearnerAuthApi(
           const signing=await crypto.subtle.importKey("raw",key,{name:"HMAC",hash:"SHA-256"},false,["sign"]);
           const mailbox=await recoveryMail(live.mail,email,signing,()=>{});
           await mailbox.accountCode(code,purpose==="register"?"bind":"rotate");
-        })().catch(()=>{ console.warn("Learner verification delivery failed"); }));
+        })().catch(async()=>{
+          // A delayed failure must never invalidate a newer request for this mailbox.
+          console.warn("Learner verification delivery failed");
+          await env.DB.prepare(`DELETE FROM learner_email_challenges
+            WHERE mailbox_mac=? AND purpose=? AND issued=? AND proof_mac=?`)
+            .bind(subject,purpose,time,mac).run();
+        }));
         return c.json({issued:time});
       }
       if (purpose==="register" ? !row : !!row) {
@@ -1194,6 +1213,7 @@ export function createStagingLearnerAuthApi(
       issued>time || time-issued>=600000 || typeof input.code !== "string" || input.code.length!==24 ||
       !constantTimeEqual(input.code,await proof(issued))) return c.body(null,403);
     if (live) {
+      if (!await noticesReady()) return c.json({reason:"notices"},503);
       const used=await env.DB.prepare("DELETE FROM learner_email_challenges WHERE mailbox_mac=? AND purpose=? AND issued=? AND proof_mac=?")
         .bind(subject,purpose,issued,await createCsrfToken("public-code",input.code,key)).run();
       if (used.meta.changes!==1) return c.body(null,403);
@@ -1205,7 +1225,7 @@ export function createStagingLearnerAuthApi(
     const [updated]=await env.DB.batch([
       env.DB.prepare(`UPDATE learner_password_credentials SET password_hash=?,updated_at=?
         WHERE user_id=? AND password_hash=? AND subject=? AND EXISTS(SELECT 1 FROM users u WHERE u.id=? AND u.status='active'
-        AND NOT EXISTS(SELECT 1 FROM staff_roles WHERE user_id=u.id) AND ${holdUntil("u.id")}<=?)`)
+        AND NOT EXISTS(SELECT 1 FROM staff_roles WHERE user_id=u.id) AND ${holdUntil("u.id")}<=?) RETURNING user_id`)
         .bind(hash,time,row.user_id,row.password_hash,row.subject,row.user_id,time),
       env.DB.prepare(`UPDATE app_sessions SET revoked_at=?,revoked_by_user_id=user_id,
         revocation_operation_id='password-reset:' || lower(hex(randomblob(16)))
@@ -1219,7 +1239,7 @@ export function createStagingLearnerAuthApi(
         SELECT ?,id,'learner_password_reset','user',id,'Verified email reset',? FROM users WHERE id=${match}`)
         .bind(crypto.randomUUID(),time,row.user_id,hash),
     ]);
-    if (updated?.meta.changes!==1) return c.body(null,403);
+    if (updated?.results?.length!==1 || (updated.results[0] as {user_id:string}).user_id!==row.user_id) return c.body(null,403);
     c.header("Set-Cookie",clearSignInCsrfCookie());
     return c.json({email,password});
   });

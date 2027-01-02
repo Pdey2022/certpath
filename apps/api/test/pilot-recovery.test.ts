@@ -1,3 +1,4 @@
+import { learnerNoticeVersion } from "@certpath/contracts";
 import { recoveryMail } from "../src/security/recovery-mail.ts";
 import { vi } from "vitest";
 import { env } from "cloudflare:workers";
@@ -310,14 +311,15 @@ it("verifies the invited mailbox once and resets the same learner without a new 
     .bind(email).first<{n:number}>())?.n).toBe(1);
 });
 
-it("isolates public registration, enforces supersession and releases only the reset learner's lease",async()=>{
+function publicMailFixture(address:string,ip:string) {
   const origin="https://app.certpath.uk";
-  let time=Math.ceil(Date.now()/3600000)*3600000;
-  const app=createApi(fetch,()=>time);
+  const clock={time:Math.ceil(Date.now()/3600000)*3600000};
+  const app=createApi(fetch,()=>clock.time);
   const pending:Promise<void>[]=[];
   const messages=new Map<string,string>();
   const service={
     recipient:undefined as string | undefined,
+    noticesReady:async()=>true,
     registration:true,recovery:true,key:crypto.randomUUID(),site:"test",
     check:async(token:string)=>token==="passed",
     defer:(task:Promise<void>)=>{pending.push(task);},
@@ -328,7 +330,7 @@ it("isolates public registration, enforces supersession and releases only the re
   };
   const config={DB:env.DB,PUBLIC_SITE_ORIGIN:origin,CSRF_HMAC_SECRET:crypto.randomUUID(),
     PILOT_EMAIL_MODE:"public",publicLearner:service};
-  const headers=new Headers({Origin:origin,"cf-connecting-ip":"198.51.100.105","content-type":"application/json"});
+  const headers=new Headers({Origin:origin,"cf-connecting-ip":ip,"content-type":"application/json"});
   const call=(path:string,body?:unknown)=>app.fetch(new Request(origin+"/api/auth/learner/"+path,
     {headers,method:body?"POST":"GET",body:body?JSON.stringify(body):undefined}),config);
   const csrf=async()=>{
@@ -337,8 +339,47 @@ it("isolates public registration, enforces supersession and releases only the re
     headers.set("Cookie",res.headers.get("set-cookie")!.split(";")[0]!);
     headers.set("X-CSRF-Token",(await res.json() as {csrfToken:string}).csrfToken);
   };
-  const email="one@example.org";
-  const start={email,action:"start",purpose:"register",consent:true,challenge:"passed"};
+  const email=address;
+  const start={email,action:"start",purpose:"register",consent:true,challenge:"passed",acceptedTerms:learnerNoticeVersion};
+  return {clock,service,pending,messages,config,call,csrf,email,start};
+}
+
+it("keeps failed delivery private and invalidates only the failed email challenge",async()=>{
+  const {clock,service,pending,call,csrf,start,messages,email}=publicMailFixture("failure@example.org","198.51.100.106");
+  await csrf();
+  const send=service.mail.send;
+  let code="";
+  service.mail.send=async message=>{
+    code=message.text.split("\n\n")[1]!;
+    throw Error("synthetic provider refusal");
+  };
+  const first=await call("email",start);
+  expect(first.status).toBe(200);
+  expect(await first.json()).toEqual({issued:clock.time});
+  await Promise.all(pending);
+  expect(code).toHaveLength(24);
+  expect((await call("email",{...start,action:"confirm",issued:clock.time,code})).status).toBe(403);
+
+  let fail!:()=>void;
+  const delay=new Promise<void>(resolve=>{fail=resolve;});
+  let notify!:()=>void;
+  const started=new Promise<void>(resolve=>{notify=resolve;});
+  service.mail.send=async()=>{notify();await delay;throw Error("delayed refusal");};
+  clock.time++;
+  expect((await call("email",start)).status).toBe(200);
+  await started;
+  const late=pending.at(-1)!;
+  service.mail.send=send;
+  clock.time++;
+  expect((await call("email",start)).status).toBe(200);
+  await pending.at(-1);
+  fail();
+  await late;
+  expect((await call("email",{...start,action:"confirm",issued:clock.time,code:messages.get(email)})).status).toBe(201);
+});
+
+it("isolates public registration, enforces supersession and releases only the reset learner's lease",async()=>{
+  const {clock,service,pending,messages,config,call,csrf,email,start}=publicMailFixture("one@example.org","198.51.100.105");
   config.PILOT_EMAIL_MODE="off";
   expect((await call("csrf")).status).toBe(404);
   config.PILOT_EMAIL_MODE="public";
@@ -357,7 +398,7 @@ it("isolates public registration, enforces supersession and releases only the re
   expect((await call("email",{...start,challenge:"wrong"})).status).toBe(403);
   expect((await call("email",{...start,email:"bad@example.test"})).status).toBe(400);
   const request=async(address:string,purpose="register")=>{
-    time++;
+    clock.time++;
     const data={...start,email:address,purpose};
     const res=await call("email",data);
     expect(res.status).toBe(200);
@@ -365,9 +406,11 @@ it("isolates public registration, enforces supersession and releases only the re
     const {issued}=await res.json() as {issued:number};
     return {...data,issued,action:"confirm",code:messages.get(address)};
   };
+  expect((await call("email",{...start,acceptedTerms:undefined})).status).toBe(400);
   const stale=await request(email);
   const valid=await request(email);
   expect((await call("email",stale)).status).toBe(403);
+  expect((await call("email",{...valid,acceptedTerms:"outdated"})).status).toBe(400);
   const created=await call("email",valid);
   expect(created.status).toBe(201);
   const account=await created.json() as {email:string;password:string};
@@ -379,7 +422,7 @@ it("isolates public registration, enforces supersession and releases only the re
   for(let i=0;i<5;i++) expect((await call("email",{...third,code:"!".repeat(24)})).status).toBe(403);
   expect((await call("email",third)).status).toBe(403);
   const expiring=await request("late@example.org");
-  time+=600001;
+  clock.time+=600001;
   expect((await call("email",expiring)).status).toBe(403);
   const duplicate=await request(email);
   expect((await call("email",duplicate)).status).toBe(403);
@@ -398,10 +441,14 @@ it("isolates public registration, enforces supersession and releases only the re
   }
   const uid=(await env.DB.prepare("SELECT user_id FROM learner_password_credentials WHERE email=?").bind(email).first<{user_id:string}>())!.user_id;
   expect(uid).toBeTruthy();
+  const audit = await env.DB.prepare(
+    "SELECT details_json FROM audit_events WHERE subject_id=? AND action='learner_registered'"
+  ).bind(uid).first<{details_json:string}>();
+  expect(JSON.parse(audit!.details_json)).toEqual({acceptedTerms:learnerNoticeVersion});
   const state={devices:[{id:"existing"}],lease:{id:"previous"}};
   await env.DB.prepare(`INSERT INTO audit_events(operation_id,actor_user_id,subject_type,subject_id,action,reason,details_json,occurred_at)
     VALUES(?,?,'study_device',?,'study_register','Learner device management',?,?)`)
-    .bind(crypto.randomUUID(),uid,uid,JSON.stringify(state),time).run();
+    .bind(crypto.randomUUID(),uid,uid,JSON.stringify(state),clock.time).run();
   await csrf();
   const reset=await request(email,"reset");
   const result=await call("email",reset);
@@ -413,4 +460,27 @@ it("isolates public registration, enforces supersession and releases only the re
   expect((await call("sign-in",account)).status).toBe(401);
   await csrf();
   expect((await call("sign-in",await result.json())).status).toBe(200);
+});
+
+it("pauses public signup if notices disappear before send or confirmation",async()=>{
+  const {clock,service,pending,call,csrf,start,messages,email}=publicMailFixture("notice@example.org","198.51.100.109");
+  await csrf();
+  service.noticesReady=async()=>false;
+  expect((await call("email",start)).status).toBe(503);
+  expect(pending).toHaveLength(0);
+  service.noticesReady=async()=>true;
+  clock.time++;
+  expect((await call("email",start)).status).toBe(200);
+  await Promise.all(pending);
+  const confirm={...start,action:"confirm",issued:clock.time,code:messages.get(email)};
+  service.noticesReady=async()=>{throw Error("unavailable");};
+  expect((await call("email",confirm)).status).toBe(503);
+  expect(await env.DB.prepare("SELECT 1 FROM learner_password_credentials WHERE email=?").bind(email).first()).toBeNull();
+  service.noticesReady=async()=>true;
+  expect((await call("email",confirm)).status).toBe(201);
+  service.noticesReady=async()=>false;
+  clock.time++;
+  expect((await call("email",{...start,purpose:"reset"})).status).toBe(200);
+  await Promise.all(pending);
+  expect(pending).toHaveLength(2);
 });

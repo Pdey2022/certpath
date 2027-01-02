@@ -1,3 +1,4 @@
+import { registrationEnabled } from "../../workers/learner-email";
 import { LearnerAuthShell, resolveLearnerView } from "../components/learner-auth-shell";
 import { EmailPilot } from "../components/email-pilot";
 import { cloudflareContext } from "../lib/cloudflare-context";
@@ -23,7 +24,7 @@ import {
 export function loader({ request,context }: Route.LoaderArgs) {
   const env = context.get(cloudflareContext).env as {PILOT_EMAIL_MODE?:string;LEARNER_REGISTRATION?:string;LEARNER_RECOVERY?:string};
   if (new URL(request.url).origin==="https://app.certpath.uk" && env.PILOT_EMAIL_MODE==="public")
-    return {emailMode:true,live:true,registration:env.LEARNER_REGISTRATION==="true",recovery:env.LEARNER_RECOVERY==="true"};
+    return {emailMode:true,live:true,registration:registrationEnabled(env),recovery:env.LEARNER_RECOVERY==="true"};
   return {emailMode: new URL(request.url).origin === "https://learner-auth-staging.certpath.workers.dev" &&
     env.PILOT_EMAIL_MODE === "private"};
 }

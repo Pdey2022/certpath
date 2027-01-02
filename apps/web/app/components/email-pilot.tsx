@@ -1,3 +1,4 @@
+import { learnerNoticeVersion } from "@certpath/contracts";
 import { useEffect, useRef, useState } from "react";
 
 type Widget = { render:(el:HTMLElement, options:Record<string,unknown>)=>string;
@@ -47,6 +48,8 @@ export function EmailPilot({onReady,live=false,registration=true,recovery=true,v
     if(busy) return;
     const form=new FormData(event.currentTarget);
     if (!proof && view && !form.has("emailConsent")) return;
+    const registering = live && purpose === "register";
+    if (registering && !proof && !form.has("acceptTerms")) return;
     const code=form.get("code");
     setBusy(true);fail("");
     try {
@@ -58,10 +61,13 @@ export function EmailPilot({onReady,live=false,registration=true,recovery=true,v
       }
       const data=proof?{action:"confirm",issued:proof.issued,code:String(code).trim()}:{action:"start",challenge};
       const res=await fetch(root,{method:"POST",cache:"no-store",headers:{"Content-Type":"application/json","X-CSRF-Token":csrf},
-        body:JSON.stringify({...data,email:address,purpose,consent:true})});
+        body:JSON.stringify({...data,email:address,purpose,consent:true,
+          ...(registering ? { acceptedTerms: learnerNoticeVersion } : {})})});
       if(!res.ok) {
         if(!proof) again();
         const messages = new Map([
+          ["notices","Registration is paused while we check the learner notices. Please try again later."],
+          ["terms","Reload the page and review the latest learner terms before registering."],
           ["invite","Use the same invited email address you used for Cloudflare Access."],
           ["session","Your sign-in session changed. Reload the page."],
           ["provider","The verification service could not be reached."],
@@ -101,10 +107,14 @@ export function EmailPilot({onReady,live=false,registration=true,recovery=true,v
       <label>Email code<input autoFocus name="code" maxLength={24} autoCapitalize="none" spellCheck={false} autoComplete="one-time-code" required /></label>
       <button type="button" disabled={busy} className={view?"cp-auth-text-button":undefined} onClick={()=>{again();fail("");}}>{view?"Change email or request a new code":"Start again"}</button></>:
       <><label className={view?"cp-auth-consent":undefined}><input type="checkbox" name="emailConsent" required /> {purpose==="register"?(live?"Use my email for my learner account and password recovery.":"Use my email for my private learner account and recovery."):"Replace my password and sign out all sessions."}</label>
+      {live && purpose === "register" && <label className="cp-auth-consent">
+        <input type="checkbox" name="acceptTerms" required />
+        <span>I agree to the <a href="https://certpath.uk/terms" target="_blank" rel="noreferrer">learner terms</a> ({learnerNoticeVersion}).</span>
+      </label>}
       <div className={view?"cp-auth-security":undefined} ref={holder} /></>}
     {error && !proof && !busy && <button type="button" onClick={()=>{again();fail("");}}>Retry verification</button>}
     {error && <p className={view?"cp-auth-error":undefined} role="alert">{error}</p>}
     <button className="button-primary" disabled={busy||(!proof&&!challenge)}>{busy?"Please wait…":proof?"Verify email":view?"Continue with email":"Send verification code"}</button>
-    {view==="register" && !proof && <p className="cp-auth-legal">Read our <a href="https://certpath.uk/terms">Terms</a> and <a href="https://certpath.uk/privacy">Privacy notice</a> before continuing. No payment details are needed to create an account.</p>}
+    {view==="register" && !proof && <p className="cp-auth-legal">See how we use your information in the <a href="https://certpath.uk/privacy" target="_blank" rel="noreferrer">privacy notice</a> and <a href="https://certpath.uk/cookies" target="_blank" rel="noreferrer">cookie notice</a>. No payment details are needed to create an account.</p>}
   </form>;
 }
