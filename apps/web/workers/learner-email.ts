@@ -88,7 +88,20 @@ export function learnerCouponVisible(env: EntryConfig & { PILOT_COUPONS_ENABLED?
   return origin === "https://app.certpath.uk" && learnerEntry(env) !== null;
 }
 
-// A separate explicit rehearsal switch; public release remains closed to mocks until reviewed.
-export function pilotMockAvailable(env: EntryConfig & { PILOT_MOCKS_ENABLED?:string; PILOT_PRACTICE_ENABLED?:string; PUBLIC_SITE_ORIGIN?:string }, origin:string) {
- return origin === "https://app.certpath.uk" && env.PUBLIC_SITE_ORIGIN === origin && env.PILOT_PRACTICE_ENABLED === "true" && env.PILOT_MOCKS_ENABLED === "true" && learnerEntry(env)?.kind === "rehearsal";
+// Route visibility is shared with the UI. The API checks Standard per certification.
+export function pilotMockAvailable(
+  env: EntryConfig & {
+    PILOT_MOCKS_ENABLED?: string;
+    PILOT_PRACTICE_ENABLED?: string;
+    PUBLIC_SITE_ORIGIN?: string;
+  },
+  origin: string,
+) {
+  return (
+    origin === "https://app.certpath.uk" &&
+    env.PUBLIC_SITE_ORIGIN === origin &&
+    env.PILOT_PRACTICE_ENABLED === "true" &&
+    env.PILOT_MOCKS_ENABLED === "true" &&
+    learnerEntry(env) !== null
+  );
 }
