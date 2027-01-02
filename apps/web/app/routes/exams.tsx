@@ -23,20 +23,22 @@ export function loader({ request, context }: Route.LoaderArgs) {
     canonicalOrigin: env.PUBLIC_SITE_ORIGIN,
     path: "/exams",
     title: isPublicReleaseSite ? "CISSP study plans and 30-day free Standard offer | CertPath" : "CISSP and CISM catalogue | CertPath",
-    description: isPublicReleaseSite ? "Compare Free, Standard and Pro CISSP practice. Discover the planned 30-day Standard offer, including timed mocks, explanations and saved progress." :
+    description: isPublicReleaseSite ? "Compare Free, Standard and Pro CISSP practice. Discover the 30-day Standard offer, including timed mocks, explanations and saved progress." :
       "Compare CISSP and CISM preparation. Each exam has its own Standard access and optional three-month Pro adaptive preparation.",
     indexingEnabled: isIndexingEnabled(env.INDEXING_ENABLED),
   });
 
-  return { seo };
+  const betaOpen = new URL(request.url).origin==="https://certpath.uk" &&
+    (env as { BETA_INTAKE?: string }).BETA_INTAKE==="cohort-25";
+  return { seo, betaOpen };
 }
 
 export function meta({ loaderData }: Route.MetaArgs) {
   return toMetaDescriptors(loaderData?.seo);
 }
 
-export default function Exams() {
-  if (isPublicReleaseSite) return <CisspSite plansOnly />;
+export default function Exams({loaderData}: Route.ComponentProps) {
+  if (isPublicReleaseSite) return <CisspSite betaOpen={loaderData.betaOpen} plansOnly />;
   return (
     <PublicLayout>
       <main id="main-content" className="public-main">

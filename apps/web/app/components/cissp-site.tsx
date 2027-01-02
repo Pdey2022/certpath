@@ -134,7 +134,7 @@ const topics = [
   "Permission testing", "Business impact analysis",
 ];
 
-function Results({answers, restart}:{answers:number[]; restart:()=>void}) {
+function Results({answers, restart,betaOpen}:{betaOpen:boolean;answers:number[]; restart:()=>void}) {
   const rows = questions.map((q,i)=>({
     ...q, i, topic:topics[i], choice:answers[i], right:answers[i]===q.correctIndex,
   }));
@@ -171,12 +171,12 @@ function Results({answers, restart}:{answers:number[]; restart:()=>void}) {
     </div>
     {next && next.i!==index && <button type="button" onClick={()=>setIndex(next.i)}>{missed.length===1?"Review missed question":"Next missed question"} →</button>}
     <button type="button" className="cp-retry" onClick={restart}>Try again</button>
-    <div className="cp-results-next"><strong>Ready for more CISSP practice?</strong><p>Build on these results with the full question bank, timed mocks and saved progress.</p><a className="cp-cta cp-results-offer" href="#founding">Explore 30 days of free Standard ↓</a><small>Registration currently closed</small></div>
+    <div className="cp-results-next"><strong>Ready for more CISSP practice?</strong><p>Build on these results with the full question bank, timed mocks and saved progress.</p><a className="cp-cta cp-results-offer" href="#founding">Explore 30 days of free Standard ↓</a><small>{betaOpen?"Free beta · 25 accounts in total":"Registration currently closed"}</small></div>
     <small>This score reflects these ten questions only. It cannot predict your CISSP exam result.</small>
   </section>;
 }
 
-function Walkthrough() {
+function Walkthrough({betaOpen}:{betaOpen:boolean}) {
   const [step,setStep]=useState(0);
   const [answers,setAnswers]=useState<number[]>([]);
   const [picked,setPicked]=useState<number|null>(null);
@@ -194,7 +194,7 @@ function Walkthrough() {
   useEffect(()=>{
     if(checked && answers.length<questions.length) feedback.current?.focus({preventScroll:true});
   },[checked,answers.length]);
-  if(answers.length===questions.length) return <Results answers={answers} restart={()=>{
+  if(answers.length===questions.length) return <Results betaOpen={betaOpen} answers={answers} restart={()=>{
     setAnswers([]); setPicked(null); setStep(0);
   }}/>;
   function advance(){
@@ -237,7 +237,7 @@ const plans=[
   ["Pro","Adaptive exam practice","Questions adapt to your performance","Reports on stronger and weaker areas","Requires Standard for the full three months"]
 ];
 
-export function CisspSite({plansOnly=false}:{plansOnly?:boolean}) {
+export function CisspSite({plansOnly=false,betaOpen=false}:{plansOnly?:boolean;betaOpen?:boolean}) {
   return <div className="cp-site">
     <a className="skip-link" href="#main-content">Skip to content</a>
     <header><div className="cp-wrap cp-row">
@@ -252,28 +252,31 @@ export function CisspSite({plansOnly=false}:{plansOnly?:boolean}) {
           <p>Practise exam-style security decisions, understand the reasoning behind each answer and spot topics to revisit before exam day.</p>
           <div className="cp-hero-actions"><a className="cp-cta" href="#practice">Start 10 free questions ↓</a>
           <small>No account needed · Immediate results</small></div>
-          <a className="cp-hero-offer" href="#founding"><span><b>30 days of Standard, free</b><small>Full practice bank, timed mocks and progress tracking. Registration currently closed.</small></span><span aria-hidden="true">→</span></a>
+          <a className="cp-hero-offer" href="#founding"><span><b>30 days of Standard, free</b><small>Full practice bank, timed mocks and progress tracking. {betaOpen?"Free beta · 25 accounts in total":"Registration currently closed"}.</small></span><span aria-hidden="true">→</span></a>
         </div>
-        <Walkthrough/>
+        <Walkthrough betaOpen={betaOpen}/>
       </div></div>}
       <div className="cp-wrap cp-section cp-main-section">
         {plansOnly && <><a href="/">Home</a> / CISSP<h1>CISSP study plans</h1><p>Preparing for the Certified Information Systems Security Professional exam? Start with <a href="/#practice">{questions.length} free sample questions</a>.</p></>}
-        <aside id="founding" className="cp-offer" aria-label="Planned founding offer">
-          <div><p className="cp-tag">Founding offer · Registration closed</p>
+        <aside id="founding" className="cp-offer" aria-label="Founding offer">
+          <div><p className="cp-tag">Founding offer · {betaOpen?"Free beta":"Registration closed"}</p>
           <h2>Get 30 days of CISSP Standard free</h2>
           <p>Move from a quick sample to structured exam practice. Use the full CISSP practice bank, timed mocks and saved study progress for 30 days.</p>
           <ul className="cp-offer-perks"><li>No payment card</li><li>No automatic renewal</li><li>Limited places</li></ul></div>
-          <div className="cp-code-panel"><small>Founding offer code</small><code>FOUNDING100</code><small>The redemption window runs for up to 30 days from campaign activation, while places last.</small></div>
+          <div className="cp-code-panel"><small>Founding offer code</small><code>FOUNDING100</code><small>{betaOpen?"Redeem before 30 January 2027 at 09:44 UTC, while places last.":"The redemption window runs for up to 30 days from campaign activation, while places last."}</small></div>
         </aside>
-        <section className="cp-steps" aria-label="How to use the offer when registration opens">
+        <section className="cp-steps" aria-label="How to use the offer">
           <h2>How to claim your free Standard access</h2>
           <ol>
-            <li><strong>Create a free account</strong>Register and verify your email when registration opens.</li>
+            <li><strong>Create a free account</strong>Register and verify your email while places are available.</li>
             <li><strong>Redeem your code</strong>Sign in, choose “Redeem a Standard code” on your dashboard and enter FOUNDING100.</li>
             <li><strong>Start practising</strong>Your 30 days start when you redeem the code. Practise at your own pace or take a timed mock.</li>
           </ol>
 
-          <div className="cp-closed-note"><span>Registration is currently closed.</span> <a href="/#practice">Try the free questions while you wait →</a></div>
+          {betaOpen ? <div className="cp-hero-actions">
+            <a className="cp-cta" href="https://beta.certpath.uk/sign-in?mode=register">Create a free account</a>
+            <a href="https://beta.certpath.uk/sign-in">Sign in</a>
+          </div> : <div className="cp-closed-note"><span>Registration is currently closed.</span> <a href="/#practice">Try the free questions while you wait →</a></div>}
         </section>
         {!plansOnly && <section className="cp-benefits" aria-labelledby="cp-benefit-title">
           <h2 id="cp-benefit-title">Study with a clear purpose</h2>
@@ -286,21 +289,21 @@ export function CisspSite({plansOnly=false}:{plansOnly?:boolean}) {
         </section>}
         <p className="cp-tag">Membership options</p>
         <h2>{plansOnly?"Compare planned access":"Choose how you want to study"}</h2>
-        <p>The founding offer gives eligible learners 30 days of Standard when registration opens. Pro is a separate upgrade.</p>
+        <p>The founding offer gives eligible learners 30 days of Standard after redemption. Pro is a separate upgrade.</p>
         <div className="cp-plans">{plans.map(([title,subtitle,...items])=><section key={title}>
-          <h3>{title}</h3>{title==="Standard" && <span className="cp-included">30 days free at launch</span>}<strong>{subtitle}</strong><ul>{items.map(item=><li key={item}>{item}</li>)}</ul>
+          <h3>{title}</h3>{title==="Standard" && <span className="cp-included">30 days free with a code</span>}<strong>{subtitle}</strong><ul>{items.map(item=><li key={item}>{item}</li>)}</ul>
         </section>)}</div>
       </div>
       <section className="cp-wrap cp-faq" id="faq">
         <div><p className="cp-tag">Before you start</p><h2>Common questions</h2></div>
         <div>{[
           ["How do I read my results?","After question 10, select a numbered answer to see the reasoning. Start with the questions marked ×. Refreshing the page clears your answers."],
-          ["Can I register today?",`Registration is closed. You can try all ${questions.length} sample questions and review your results without signing up.`],
-          ["How will the founding offer work?","Eligible learners can redeem FOUNDING100 once per account while places last, within 30 days of campaign activation. Your 30 days of CISSP Standard start when you redeem the code."],
+          ["Can I register today?",betaOpen?"The beta is limited to 25 accounts, including existing learners. Account registration and Standard code availability are separate.":`Registration is closed. You can try all ${questions.length} sample questions and review your results without signing up.`],
+          ["How does the founding offer work?","Eligible learners can redeem FOUNDING100 once per account while places last, within 30 days of campaign activation. Your 30 days of CISSP Standard start when you redeem the code."],
           ["Will I be charged after 30 days?","No. The founding offer requires no payment card and does not renew automatically. Standard access ends unless you have other active Standard access. Your free account and saved results remain available."],
           ["Are these actual CISSP exam questions?","CertPath uses independent practice scenarios. They are designed to help you understand security concepts and reasoning. They do not reproduce actual exam questions or predict whether you will pass."],
           ["Which certification is included?","The first CertPath release focuses on CISSP. Pro adaptive practice is separate from the founding offer."],
-          ["Do I need to register to try the free questions?","No. Complete all ten questions and review your answers on this page. You need an account to save progress and redeem Standard access when registration opens."]
+          ["Do I need to register to try the free questions?","No. Complete all ten questions and review your answers on this page. You need an account to save progress and redeem Standard access."]
         ].map(([title,answer])=><details key={title}><summary>{title}</summary><p>{answer}</p></details>)}</div>
       </section>
     </main>

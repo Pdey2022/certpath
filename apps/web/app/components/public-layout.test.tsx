@@ -125,3 +125,14 @@ test("public home and plans preserve the shared brand, policies and closed regis
     assert.doesNotMatch(html, /staff-beta|href="[^"]*(sign-in|register)/);
   }
 });
+
+test("only an open cohort advertises beta registration on both public pages", async () => {
+  const { renderToStaticMarkup } = await import("react-dom/server");
+  const { CisspSite } = await import("./cissp-site");
+  for (const plansOnly of [false,true]) {
+    const html=renderToStaticMarkup(createElement(CisspSite,{plansOnly,betaOpen:true}));
+    assert.ok(html.includes('href="https://beta.certpath.uk/sign-in?mode=register"'));
+    assert.match(html,/30 January 2027/);
+    assert.doesNotMatch(html,/registration (is )?(currently )?closed|when registration opens|checkout/i);
+  }
+});
