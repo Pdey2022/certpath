@@ -2,7 +2,7 @@
 
 ## Before admitting anyone
 
-The three public routes currently describe the closed preview. Draft beta text lives in apps/web/app/lib/beta-notices.ts. Do not use these drafts as a completed compliance assessment.
+The three public routes currently describe the closed preview. For the shared email learner release use [the controlled beta checklist](controlled-free-beta.md) and apps/web/app/lib/beta-notices.ts. The older isolated beta instructions below are separate.
 
 1. Confirm the legal operator, establishment, monitored rights and complaints channels, representative or DPO if applicable, intended age group, launch countries, accessibility and eligibility. Assess the service if children are likely to access it.
 2. Inventory actual public and beta cookies, storage, network requests, provider logs and transfers. Test with a clean browser before and after sign-in and withdrawal. Assess necessity separately for the browser cookie and Turnstile. Block non-essential storage until appropriate consent. Confirm processing agreements, regions, transfer safeguards, legitimate interests assessment and retention exceptions.
