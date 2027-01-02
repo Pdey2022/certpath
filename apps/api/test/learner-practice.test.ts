@@ -1326,6 +1326,7 @@ describe("protected learner practice Worker/D1 boundary", () => {
       expect(result.items).toHaveLength(10);
 
       vi.setSystemTime(expiresAt);
+      expect(await (await request(learner, "/scopes")).json()).toMatchObject({items:[]});
       const review = await request(learner, path);
       assertPrivate(review);
       expect(review.status).toBe(200);
@@ -1352,10 +1353,16 @@ describe("protected learner practice Worker/D1 boundary", () => {
       expect((await request(learner, path + "/submit", submit)).status).toBe(403);
 
       vi.setSystemTime(expiresAt + graceWindowMs - 1);
-      expect((await request(learner, history)).status).toBe(200);
+      // Returning two weeks later requires a fresh session and study lease.
+      expect((await request(learner, path)).status).toBe(409);
+      const returning = {...learner, ...await createTestSessionCredentials(database,learner.userId,{now:Date.now()})};
+      expect((await request(returning, "/devices", {method:"POST",body:{action:"claim"}})).status).toBe(200);
+      expect((await request(returning, path)).status).toBe(200);
+      expect((await request(returning, history)).status).toBe(200);
       vi.setSystemTime(expiresAt + graceWindowMs);
-      expect((await request(learner, history)).status).toBe(403);
-      expect(await (await request(learner, "/dashboard")).json()).toMatchObject({ groups: [] });
+      expect((await request(returning, path)).status).toBe(403);
+      expect((await request(returning, history)).status).toBe(403);
+      expect(await (await request(returning, "/dashboard")).json()).toMatchObject({ groups: [] });
     } finally {
       vi.useRealTimers();
     }

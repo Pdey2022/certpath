@@ -1177,7 +1177,13 @@ export function createStagingLearnerAuthApi(
           const signing=await crypto.subtle.importKey("raw",key,{name:"HMAC",hash:"SHA-256"},false,["sign"]);
           const mailbox=await recoveryMail(live.mail,email,signing,()=>{});
           await mailbox.accountCode(code,purpose==="register"?"bind":"rotate");
-        })().catch(()=>{ console.warn("Learner verification delivery failed"); }));
+        })().catch(async()=>{
+          // A delayed failure must never invalidate a newer request for this mailbox.
+          console.warn("Learner verification delivery failed");
+          await env.DB.prepare(`DELETE FROM learner_email_challenges
+            WHERE mailbox_mac=? AND purpose=? AND issued=? AND proof_mac=?`)
+            .bind(subject,purpose,time,mac).run();
+        }));
         return c.json({issued:time});
       }
       if (purpose==="register" ? !row : !!row) {
