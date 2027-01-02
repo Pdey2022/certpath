@@ -119,6 +119,9 @@ test("public home and plans preserve the shared brand, policies and closed regis
     assert.match(html, /class="cp-brand"/);
     assert.match(html, /Registration is currently closed/);
     assert.match(html, /Redeem a Standard code/);
+    assert.match(html, /up to 30 days from campaign activation, while places last/);
+    assert.match(html, /Your 30 days of CISSP Standard start when you redeem the code/);
+    assert.doesNotMatch(html, /45 days|45-day/);
     assert.doesNotMatch(html, /staff-beta|href="[^"]*(sign-in|register)/);
   }
 });

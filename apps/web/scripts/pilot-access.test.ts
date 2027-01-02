@@ -289,7 +289,7 @@ test("coupon entry matches approved release mode, origin and exact switch",()=>{
 });
 
 
-test("protected mock routes are exact, session-only and require an explicit rehearsal switch",()=>{
+test("protected mock routes are exact, session-only and require explicit switches",()=>{
  const origin="https://app.certpath.uk";
  const cfg={PUBLIC_SITE_ORIGIN:origin,PILOT_PRACTICE_ENABLED:"true",PILOT_MOCKS_ENABLED:"true",PILOT_ENTRY_MODE:"learner-email",PILOT_EMAIL_RECIPIENT:"owner@example.org",PILOT_ACCESS_AUD:"test-audience"};
  assert.equal(pilotMockAvailable(cfg,origin),true);
@@ -304,4 +304,45 @@ test("protected mock routes are exact, session-only and require an explicit rehe
  for(const [method,path] of [["POST","/app/mock/live"],["GET",attempt+"/submit"],["POST",attempt],["POST",attempt+"/answers/"],["GET",root+"/bad"],["POST",attempt+"%2fsubmit"],["DELETE",attempt],["GET","/app/exam/live"],["GET","/app/adaptive/live"]]) assert.equal(publicLearnerPath(method,path,{practice:true,mocks:true}),null);
  assert.equal(publicLearnerPath("GET","/api/practice/account"),"session");
  for(const method of ["POST","HEAD","PUT","DELETE"]) assert.equal(publicLearnerPath(method,"/api/practice/account"),null);
+});
+
+test("approved public mocks require a session and work independently of new registrations", () => {
+  const origin = "https://app.certpath.uk";
+  const config = {
+    PUBLIC_SITE_ORIGIN: origin,
+    PILOT_ENTRY_MODE: "learner-public",
+    PUBLIC_LEARNER_RELEASE: "approved",
+    PILOT_REGISTRATION_LIMIT: "25",
+    LEARNER_REGISTRATION: "false",
+    LEARNER_RECOVERY: "true",
+    PILOT_PRACTICE_ENABLED: "true",
+    PILOT_MOCKS_ENABLED: "true",
+  };
+  for (const registration of ["false", "true"]) {
+    const env = { ...config, LEARNER_REGISTRATION: registration };
+    const mocks = pilotMockAvailable(env, origin);
+    assert.equal(mocks, true);
+    const features = { practice: true, mocks };
+    assert.equal(publicLearnerPath("GET", "/app/mock/live", features), "session");
+    assert.equal(publicLearnerPath("POST", "/api/practice/mocks", features), "session");
+    assert.equal(publicLearnerPath("GET", "/app/adaptive/live", features), null);
+  }
+  for (const override of [
+    { PUBLIC_LEARNER_RELEASE: undefined },
+    { PILOT_ENTRY_MODE: "closed" },
+    { PILOT_REGISTRATION_LIMIT: "26" },
+    { PILOT_MOCKS_ENABLED: undefined },
+    { PILOT_MOCKS_ENABLED: "false" },
+    { PILOT_PRACTICE_ENABLED: "false" },
+    { PILOT_ACCESS_AUD: "private-audience" },
+    { PILOT_TEST_RECIPIENT: "test@example.org" },
+    { PILOT_EMAIL_RECIPIENT: "owner@example.org" },
+    { STAFF_OWNER: "staff@example.org" },
+    { PUBLIC_SITE_ORIGIN: "https://certpath.uk" },
+  ]) {
+    const mocks = pilotMockAvailable({ ...config, ...override }, origin);
+    assert.equal(mocks, false);
+    assert.equal(publicLearnerPath("POST", "/api/practice/mocks", { practice: true, mocks }), null);
+  }
+  assert.equal(pilotMockAvailable(config, "https://certpath.uk"), false);
 });

@@ -1271,6 +1271,26 @@ describe("protected learner practice Worker/D1 boundary", () => {
     }
   });
 
+  it("requires Standard for the requested certification even with a valid learner session", async () => {
+    const entitled = await createContentScope(database);
+    const other = await createContentScope(database);
+    await publishTimedMockQuestions(entitled);
+    await publishTimedMockQuestions(other);
+    const learner = await createLearner(entitled.certificationId);
+    const denied = await request(learner, "/mocks", {
+      method: "POST",
+      body: {
+        certificationId: other.certificationId,
+        examVersionId: other.examVersionId,
+        requestId: crypto.randomUUID(),
+      },
+    });
+    assertPrivate(denied);
+    expect(denied.status).toBe(403);
+    expect(await denied.json()).toMatchObject({ error: { code: "access_required" } });
+    expect((await createTimedMock(learner, entitled)).response.status).toBe(201);
+  });
+
   it("allows only completed mock review during Standard grace", async () => {
     const scope = await createContentScope(database);
     await publishTimedMockQuestions(scope);
