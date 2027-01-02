@@ -354,3 +354,44 @@ test("approved public mocks require a session and work independently of new regi
   }
   assert.equal(pilotMockAvailable(config, "https://certpath.uk"), false);
 });
+
+test("mail readiness stays read-only until one explicit test send",async()=>{
+  const {checkMail}=await import("./check-learner-mail.ts");
+  const input={account:"a".repeat(32),token:"fixture",recipient:"third@example.org",send:false};
+  let mode="verified_only", verified=false, over=false;
+  const posts:object[]=[];
+  let receipt:object={message_id:"fixture",queued:[input.recipient]};
+  const provider:typeof fetch=async(url,init)=>{
+    assert.equal(init?.redirect,"error");
+    const path=new URL(String(url)).pathname;
+    if(path.endsWith("/sending/limits"))return Response.json({success:true,result:{recipient_mode:mode,usage:{over_quota:over}}});
+    if(path.endsWith("/routing/addresses"))return Response.json({success:true,result:[
+      {email:input.recipient,verified:verified?"2026-01-01T00:00:00Z":null},
+    ]});
+    assert.ok(path.endsWith("/sending/send"));
+    assert.equal(init?.method,"POST");
+    posts.push(JSON.parse(String(init.body)));
+    return Response.json({success:true,result:receipt});
+  };
+  const send={...input,send:true};
+  assert.equal(await checkMail(send,provider),"verification-required");
+  verified=true;
+  assert.equal(await checkMail(input,provider),"verified-only-ready");
+  mode="arbitrary";
+  assert.equal(await checkMail(input,provider),"arbitrary-ready");
+  over=true;
+  assert.equal(await checkMail(send,provider),"quota-unconfirmed");
+  over=false;
+  await assert.rejects(checkMail({...send,recipient:"a@example.org,b@example.org"},provider));
+  await assert.rejects(checkMail(send,async()=>new Response(null,{status:403})));
+  assert.equal(posts.length,0);
+  assert.equal(await checkMail(send,provider),"queued");
+  assert.equal(posts.length,1);
+  assert.deepEqual(posts[0],{from:"recovery@certpath.uk",to:[input.recipient],
+    subject:"CertPath email delivery check",
+    text:"This is the requested CertPath delivery test. No account was created or changed. No action is required."});
+  receipt={message_id:"fixture",delivered:[input.recipient],suppressed_recipients:[input.recipient]};
+  assert.equal(await checkMail(send,provider),"delivery-unconfirmed");
+  receipt={message_id:"fixture",delivered:[input.recipient]};
+  assert.equal(await checkMail(send,provider),"provider-delivered");
+});

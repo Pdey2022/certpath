@@ -375,3 +375,7 @@ Migration 0035 passed isolated upgrade from 0034 with synthetic records, a simul
 On 2 January 2027 the protected active Standard learner reopened the submitted 3/10 result. An existing unanswered overdue mock was automatically finalized at 0/10. The dashboard then showed 17% readiness across two attempts, previously 33% across one. No new attempt was started. A single recovery request reached the approved Outlook mailbox. No verification code was submitted and the password was unchanged. Earlier registration mail was also present. Delivery to arbitrary public addresses remains unverified.
 
 There was no live expired account. The isolated API rehearsal covers history and answered-only result review during grace, no start or resubmission, an expired device lease, successful review with a new session just before the 15-day boundary and refusal at the boundary. The UI fixture checks a saved result without an active scope. A failed delivery now removes only its own challenge, preserving any newer request and the neutral response. Keep the pilot protected pending a signed-in grace check and wider mail readiness.
+
+## 15D29 - Email readiness
+
+PR #364 merged into the draft acceptance branch. The account operator details were provided privately. Keep them unpublished during this phase. The protected pilot remains restricted to two destinations. Run the independent delivery check described in the handover before any public release. Confirm actual inbox arrival separately from API acceptance and keep public registration closed.
