@@ -98,6 +98,8 @@ test("public policy pages remain read-only and exclude unapproved drafts",()=>{
     assert.match(notice(path)!,/registration is closed/);
     assert.doesNotMatch(notice(path)!,/\[|<script|<form/);
   }
+  assert.match(notice("/privacy")!, /ten CISSP sample questions/);
+  assert.doesNotMatch(notice("/cookies")!, /linked demo/);
   const terms = notice("/terms")!;
   assert.match(terms, /FOUNDING100 once per account within 30 days of campaign activation/);
   assert.match(terms, /CISSP Standard lasts 30 days from redemption/);

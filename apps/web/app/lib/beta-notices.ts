@@ -12,7 +12,7 @@ export const draftNotices={
   <h2>Retention</h2>
   <p>We keep study data while your account remains active. Deletion requests are reviewed. Optional event data and feedback normally expire after 12 months. Aggregated warning windows expire after seven days. Daily cleanup can add up to one day. [Confirm inactivity, legal and security record periods, backup expiry and provider schedules.]</p>
   <h2>Your choices</h2>
-  <p>Download a beta data summary or request deletion in Privacy and data. Contact us for access to other personal information, correction, restriction, objection, portability or erasure. Rights depend on the situation. We may need to verify your identity. You can complain to the <a href="https://ico.org.uk/make-a-complaint/">Information Commissioner’s Office</a>.</p>`,
+  <p>Download a beta data summary or request deletion in Privacy and data. Contact us for access to other personal information, correction, restriction, objection, portability or erasure. Rights depend on the situation. We may need to verify your identity. You can complain to the <a href="https://ico.org.uk/make-a-complaint/">Information Commissionerâ€™s Office</a>.</p>`,
   "/terms":`<h2>Joining the CISSP beta</h2>
   <p>Your agreement is with [legal operator and contact required]. [Confirm eligibility, territories and minimum age.] Use a verified account of your own. Keep sign-in details private. You can leave using Privacy and data. We will explain material changes before applying them.</p>
   <h2>Access and offers</h2>
@@ -34,9 +34,9 @@ export function notice(path:string):string|null {
   if(!Object.hasOwn(titles,path))return null;
   const key=path as keyof typeof titles;
   const summary={
-    "/privacy":"Use the three public examples without an account. The practice preview keeps your choices in page memory. The hosting service processes connection information to deliver the page. The optional beta analytics programme is closed.",
+    "/privacy":"You can try all ten CISSP sample questions without an account. Your selections and score stay in the open page and clear when you reload it. Cloudflare processes connection information to deliver and protect the site. For privacy questions, contact support@certpath.uk.",
     "/terms":"The public examples are for personal study. CertPath is independent of ISC2. These examples do not reproduce exam questions or guarantee an exam result. Public registration is closed. Eligible learners can redeem FOUNDING100 once per account within 30 days of campaign activation, while places last. CISSP Standard lasts 30 days from redemption.",
-    "/cookies":"The public practice preview does not need a learner sign-in cookie or store your answers in browser storage. Refreshing resets the exercise. The linked demo is a separate site that may save progress on your device."
+    "/cookies":"The public sample quiz works without a learner sign-in cookie. It keeps your answers in page memory and clears them when you reload. Cloudflare may use security cookies to protect the site."
   };
   return '<!doctype html><html lang="en-GB"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>'+titles[key]+' | CertPath</title><style>body{max-width:42rem;margin:6vh auto;padding:1rem;font:18px/1.6 system-ui;color:#103240}a{color:#086752;font-weight:600}nav{display:flex;gap:1rem;flex-wrap:wrap}h1{line-height:1.15}</style><main><a href="/">CertPath home</a><h1>'+titles[key]+'</h1><p>'+summary[key]+'</p><h2>Beta registration is closed</h2><p>The full beta notices are under review. You cannot create a beta account or make a purchase here.</p><nav><a href="/privacy">Privacy</a><a href="/cookies">Cookies</a><a href="/terms">Terms</a></nav></main></html>';
 }
