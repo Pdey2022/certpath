@@ -1,31 +1,168 @@
 name: CI
 on: workflow_dispatch
-permissions: {}
+permissions:
+  contents: read
+concurrency: certpath-closed-install
 jobs:
-  report:
-    if: github.ref == 'refs/heads/ops/15d25-founding-count' && github.run_attempt == 1
+  delivery:
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/ops/15d31-verify-retention' && github.run_attempt == 1
     runs-on: ubuntu-latest
-    timeout-minutes: 3
+    timeout-minutes: 15
+    env:
+      SOURCE_REVISION: cc4a2ef33cfd52c5652a68da0f5ae65ae509821f
+      WRANGLER_SEND_METRICS: 'false'
+      WRANGLER_HIDE_BANNER: 'true'
     steps:
-      - name: Read pilot campaign totals only
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          ref: cc4a2ef33cfd52c5652a68da0f5ae65ae509821f
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: |
+          test "$(git rev-parse HEAD)" = "$SOURCE_REVISION"
+      - name: Protected pilot verify-retention
+        working-directory: apps/web
         env:
-          CF_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-          CF_ACCOUNT: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          TURN_SITE: ${{ secrets.CERTPATH_PILOT_TURNSTILE_SITE }}
+          TURN_SECRET: ${{ secrets.CERTPATH_PILOT_TURNSTILE_SECRET }}
+          TEST_MAILBOX: ${{ secrets.CERTPATH_PILOT_TEST_RECIPIENT }}
+          MAILBOX: ${{ secrets.CERTPATH_STAGING_MAIL_DESTINATION }}
         run: |
-          python3 - <<'PY'
-          import os,json,urllib.request
-          account=os.environ['CF_ACCOUNT']
-          assert account=='ef67137c4d1556f7f51f1cb3f1f420f3'
-          url='https://api.cloudflare.com/client/v4/accounts/'+account+'/d1/database/e226fc3d-2277-4632-84e7-a7c795ed7131/query'
-          sql="""SELECT p.capacity, count(r.user_id) AS claimed, p.capacity-count(r.user_id) AS remaining,
-          datetime(p.starts_at/1000,'unixepoch') AS start_utc,
-          datetime(min(p.ends_at,p.starts_at+2592000000)/1000,'unixepoch') AS end_utc,
-          p.paused,p.action='expire' AS ended,datetime('now') AS checked_utc,
-          (SELECT count(*) FROM auth_identities WHERE issuer='https://app.certpath.uk/auth/email') AS registrations
-          FROM pilot_campaigns p LEFT JOIN pilot_redemptions r ON r.code=p.code
-          WHERE p.code='FOUNDING100' GROUP BY p.code"""
-          req=urllib.request.Request(url,json.dumps({'sql':sql}).encode(),{'Content-Type':'application/json','Authorization':'Bearer '+os.environ['CF_TOKEN']})
-          data=json.load(urllib.request.urlopen(req,timeout=20))
-          assert data['success'] and data['result'][0]['success']
-          print('Founding totals',data['result'][0]['results'])
-          PY
+          cat > scripts/first-install.mjs <<'SCRIPT'
+          import {readFileSync,readdirSync,writeFileSync} from 'node:fs';
+          import {spawnSync} from 'node:child_process';
+          import {checkFirstInstall,checkLedger,pilotId} from './lib/first-install.mjs';
+          import {closedPilotInputs} from './lib/closed-pilot.mjs';
+          import {assertPilotDeployConfig,readPilotGeneratedConfig} from './lib/pilot-deploy.mjs';
+          import assert from 'node:assert/strict';
+          
+          const env=process.env;
+          const account='ef67137c4d1556f7f51f1cb3f1f420f3';
+          const name='certpath-pilot';
+          const cfg='build/server/wrangler.json';
+          
+          const files=readdirSync('../../db/migrations').filter(x=>x.endsWith('.sql')).sort();
+          const token=env.CLOUDFLARE_API_TOKEN;
+          const temporary=token;
+          env.MAILBOX=(env.MAILBOX||'').trim().toLowerCase();
+          env.TURN_SITE=(env.TURN_SITE||'').trim();
+          env.TURN_SECRET=(env.TURN_SECRET||'').trim();
+          const expectedSite='0x4AAAAAAHJtwxCqSpKf-noW';
+          if(env.TURN_SITE!==expectedSite) throw Error('Pilot site key mismatch');
+          if(!/^0x[A-Za-z0-9_-]{24,}$/.test(env.TURN_SECRET)) throw Error('Pilot secret key format mismatch');
+          if(!env.MAILBOX) throw Error('No mailbox');
+          const second=(env.TEST_MAILBOX||'').trim().toLowerCase();
+          delete env.TEST_MAILBOX;
+          assert(/^[a-z0-9.]+@gmail[.]com$/.test(second) && second!==env.MAILBOX);
+          const inputs=closedPilotInputs({recipient:env.MAILBOX,site:env.TURN_SITE,secret:env.TURN_SECRET});
+          import {createHash} from 'node:crypto';
+          assert(createHash('sha256').update(env.MAILBOX).digest('hex')==='7f3fc56bf56270318a16b9a26b5976d6e45caf26cd68d73ef9f09252276f5155','Mailbox mismatch');
+          assert(env.CLOUDFLARE_ACCOUNT_ID===account && token);
+          assert(env.GITHUB_EVENT_NAME==='workflow_dispatch' && env.GITHUB_REF==='refs/heads/ops/15d31-verify-retention' && env.GITHUB_RUN_ATTEMPT==='1');
+          for(const key of ['D1_TEMP','TURN_SECRET','TURN_SITE','MAILBOX']) delete env[key];
+          async function get(path,key=token){
+            const r=await fetch('https://api.cloudflare.com/client/v4/accounts/'+account+path,
+              {headers:{Authorization:'Bearer '+key},redirect:'error'});
+            assert(r.ok,'Cloudflare read failed '+r.status);
+            const body=await r.json();
+            assert(body.success && (body.result_info?.total_pages??1)<=1);
+            return body.result;
+          }
+          function wrangler(args,key,input){
+            const result=spawnSync(process.execPath,['../../node_modules/wrangler/bin/wrangler.js',...args],
+              {env:{...env,CLOUDFLARE_API_TOKEN:key},input,encoding:'utf8',timeout:120000});
+            assert(result.status===0,'Wrangler failed at '+args[0]+' '+args[1]);
+            return result.stdout;
+          }
+          const target=['-c','wrangler.pilot.jsonc','--remote'];
+          const audience='74176a4dac426de50703333a77868858c5673201c50292e756b594acab6c934e';
+          
+          async function checkAccess(){
+            for(const path of ['/sign-in','/api/auth/learner/email','/app/home','/app/mock/live','/api/practice/mocks','/register']){
+              const res=await fetch('https://app.certpath.uk'+path,{redirect:'manual'});
+              assert([302,303,307].includes(res.status),'Access redirect missing');
+              const u=new URL(res.headers.get('location'));
+              assert(u.origin==='https://royal-wave-d584.cloudflareaccess.com' && u.pathname==='/cdn-cgi/access/login/app.certpath.uk' && u.searchParams.get('kid')===audience,'Access application mismatch');
+            }
+            console.log('Verified anonymous Access gate on sign-in, email, dashboard, registration and mock routes');
+          }
+          const checkState=async(mode,stamp)=>{
+            const base='/workers/scripts/'+name;
+            const exposure=await get(base+'/subdomain');
+            assert(!exposure.enabled && !exposure.previews_enabled);
+            const settings=await get(base+'/settings');
+            const val=k=>settings.bindings.find(b=>b.name===k)?.text;
+            assert(val('PILOT_ENTRY_MODE')===mode && val('DEPLOYED_COMMIT')===stamp,'Unexpected live pilot state');
+            assert(settings.bindings.some(b=>b.type==='d1' && b.name==='DB' && b.id===pilotId),'D1 mismatch');
+            assert(!settings.bindings.some(b=>['PUBLIC_LEARNER_RELEASE','LEARNER_RETENTION_ENABLED','LEARNER_NOTICE_RELEASE'].includes(b.name)));
+            assert(val('PUBLIC_SITE_ORIGIN')==='https://app.certpath.uk');
+            assert(val('PILOT_MOCKS_ENABLED')==='true','Mock switch mismatch');
+            const names=settings.bindings.filter(b=>b.type==='secret_text').map(b=>b.name);
+            assert(names.length===6 && Object.keys(inputs.secrets).every(k=>names.includes(k)));
+            {
+              assert(names.includes('PILOT_TEST_RECIPIENT'));
+              const mail=settings.bindings.find(b=>b.name==='PILOT_MAIL');
+              assert(mail && mail.allowed_destination_addresses?.length===2 && mail.allowed_destination_addresses.includes(second) && mail.allowed_destination_addresses.includes(inputs.send_email[0].destination_address),'Check recipient policy');
+              assert(mail.allowed_sender_addresses?.length===1 && mail.allowed_sender_addresses[0]==='recovery@certpath.uk');
+            }
+             assert(val('PILOT_REGISTRATION_LIMIT')==='25' && val('PILOT_EMAIL_MODE')==='public');
+            assert(val('PILOT_COUPONS_ENABLED')==='true' && val('PILOT_PRACTICE_ENABLED')==='true');
+            if(mode==='learner-email') assert(val('PILOT_ACCESS_AUD')===audience && val('LEARNER_REGISTRATION')==='true' && val('LEARNER_RECOVERY')==='true');
+            console.log('Verified two recipients, cap 25, coupons, practice, mock switch and protected mode at '+stamp+' '+mode);
+          };
+          const dbPath='/d1/database/'+pilotId;
+          async function query(sql){
+           const res=await fetch('https://api.cloudflare.com/client/v4/accounts/'+account+dbPath+'/query',{method:'POST',redirect:'error',headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},body:JSON.stringify({sql})});
+           assert(res.ok,'D1 query failed '+res.status);
+           const data=await res.json();
+           assert(data.success && data.result.length===1 && data.result[0].success);
+           return data.result[0].results;
+          }
+          async function inspect(count) {
+           const db=await get(dbPath);
+           assert(db.uuid===pilotId && db.name===name,'Pilot D1 identity');
+           const applied=(await query('SELECT name FROM d1_migrations ORDER BY id')).map(x=>x.name);
+           console.log('Evidence ledger length',applied.length,'expected',count);
+           checkLedger(files,applied,count);
+           const integrity=await query('PRAGMA quick_check');
+           assert(integrity.length===1 && integrity[0].quick_check==='ok','Integrity');
+           assert((await query('PRAGMA foreign_key_check')).length===0,'Foreign keys');
+           const [stats]=await query(`SELECT
+           (SELECT COUNT(*) FROM auth_identities WHERE issuer='https://app.certpath.uk/auth/email') AS registered,
+           (SELECT COUNT(*) FROM learner_password_credentials) AS credentials,
+           (SELECT COUNT(*) FROM practice_attempts) AS practice,
+           (SELECT COUNT(*) FROM timed_mock_attempts) AS mocks,
+           (SELECT COUNT(*) FROM readiness_snapshots) AS readiness,
+           (SELECT COUNT(*) FROM pilot_redemptions) AS claims,
+           (SELECT COUNT(*) FROM staff_roles) AS roles,
+           (SELECT COUNT(*) FROM sqlite_master WHERE name IN ('learner_activity','learner_expiry','expired_learners')) AS retention`);
+           console.log('Evidence intact FK and DB checks, totals',JSON.stringify(stats));
+           assert(stats.retention===(count===34?0:3));
+           if(count===35){
+           const [checks]=await query(`SELECT (SELECT COUNT(*) FROM learner_activity) AS tracked,
+           (SELECT COUNT(*) FROM expired_learners) AS due,
+           (SELECT COUNT(*) FROM learner_expiry) AS markers,
+           (SELECT COUNT(*) FROM sqlite_master WHERE type='trigger' AND (name LIKE 'learner_activity_%' OR name='learner_expiry_apply')) AS triggers,
+           (SELECT COUNT(*) FROM sqlite_master WHERE type='trigger' AND sql LIKE '%WHEN NOT EXISTS (SELECT 1 FROM learner_expiry%') AS guards`);
+           console.log('Evidence retention checks',JSON.stringify(checks));
+           assert(checks.tracked===stats.registered && checks.due===0 && checks.markers===0 && checks.triggers===5 && checks.guards===7);
+           }
+           delete stats.retention;
+           return stats;
+          }
+          async function bookmark(){
+           const when=new Date().toISOString();
+           const restore=await get(dbPath+'/time_travel/bookmark');
+           assert(typeof restore?.bookmark==='string' && restore.bookmark.length>0,'Recovery bookmark');
+           console.log('Evidence D1 recovery bookmark available at',when);
+          }
+          await checkAccess();
+          await checkState('learner-email','9a575e3');
+          await inspect(35);
+          await bookmark();
+          SCRIPT
+          node scripts/first-install.mjs
