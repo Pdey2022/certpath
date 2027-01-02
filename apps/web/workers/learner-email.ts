@@ -21,8 +21,13 @@ export function emailChallenge(secret:string, hostname:string) {
 }
 
 export function publicLearnerPath(method:string,path:string,
-  features: { coupons?: boolean; practice?: boolean } = {}) {
+  features: { coupons?: boolean; practice?: boolean; mocks?: boolean } = {}) {
   if (features.coupons === true && method === "POST" && path === "/api/practice/coupon") return "session";
+  if (features.practice === true && features.mocks === true) {
+    const attempt = /^\/api\/practice\/mocks\/[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
+    if (method === "GET" && (["/app/mock/live", "/app/mock/live.data", "/api/practice/mocks"].includes(path) || attempt.test(path))) return "session";
+    if (method === "POST" && (path === "/api/practice/mocks" || /^\/api\/practice\/mocks\/[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}\/(answers|position|submit)$/.test(path))) return "session";
+  }
   if (features.practice === true) {
     if ((method === "GET" || method === "POST") && path === "/api/practice/study-plan") return "session";
     if (method === "GET" && (path === "/app/practice/live" || path === "/app/practice/live.data" ||
@@ -34,7 +39,7 @@ export function publicLearnerPath(method:string,path:string,
     if (["/sign-in","/sign-in.data","/__manifest","/api/auth/learner/preflight",
       "/api/auth/learner/csrf","/api/auth/learner/email"].includes(path)) return "anonymous";
     if (["/app/home","/app/home.data","/api/auth/session/csrf","/api/practice/dashboard",
-      "/api/practice/devices","/api/practice/csrf","/api/practice/scopes"].includes(path)) return "session";
+      "/api/practice/devices","/api/practice/csrf","/api/practice/scopes","/api/practice/account"].includes(path)) return "session";
   }
   if (method==="POST") {
     if (["/api/auth/learner/sign-in","/api/auth/learner/email"].includes(path)) return "anonymous";
@@ -81,4 +86,22 @@ export function learnerCouponVisible(env: EntryConfig & { PILOT_COUPONS_ENABLED?
   if (env.PILOT_COUPONS_ENABLED !== "true" || env.PUBLIC_SITE_ORIGIN !== origin) return false;
   if (origin === "https://learner-auth-staging.certpath.workers.dev") return true;
   return origin === "https://app.certpath.uk" && learnerEntry(env) !== null;
+}
+
+// Route visibility is shared with the UI. The API checks Standard per certification.
+export function pilotMockAvailable(
+  env: EntryConfig & {
+    PILOT_MOCKS_ENABLED?: string;
+    PILOT_PRACTICE_ENABLED?: string;
+    PUBLIC_SITE_ORIGIN?: string;
+  },
+  origin: string,
+) {
+  return (
+    origin === "https://app.certpath.uk" &&
+    env.PUBLIC_SITE_ORIGIN === origin &&
+    env.PILOT_PRACTICE_ENABLED === "true" &&
+    env.PILOT_MOCKS_ENABLED === "true" &&
+    learnerEntry(env) !== null
+  );
 }

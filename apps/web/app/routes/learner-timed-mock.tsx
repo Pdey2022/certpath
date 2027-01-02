@@ -1,3 +1,5 @@
+import { pilotMockAvailable } from "../../workers/learner-email";
+import { cloudflareContext } from "../lib/cloudflare-context";
 import StudyDevices from "../components/study-devices";
 import { Link } from "react-router";
 import type { Route } from "./+types/learner-timed-mock";
@@ -25,14 +27,21 @@ const links = [
   { label: "Synthetic practice demo", to: "/app/practice" },
 ];
 
-export default function LearnerTimedMockRoute() {
+export function loader({request,context}: Route.LoaderArgs) {
+ const origin=new URL(request.url).origin;
+ return {limitedRelease:origin==="https://app.certpath.uk",mockAvailable:origin!=="https://app.certpath.uk" || pilotMockAvailable(context.get(cloudflareContext).env,origin)};
+}
+
+export default function LearnerTimedMockRoute({loaderData}:Route.ComponentProps) {
   return (
     <WorkspaceShell
-      title="Timed CertPath practice"
+      title={loaderData.limitedRelease ? "Mock exams" : "Timed CertPath practice"}
       mobileNavigation="learner"
       links={links}
+      limitedRelease={loaderData.limitedRelease}
+      mockAvailable={loaderData.mockAvailable}
     >
-      <StudyDevices><LearnerTimedMock /></StudyDevices>
+      <StudyDevices compactEntry={loaderData.limitedRelease}><LearnerTimedMock limitedRelease={loaderData.limitedRelease} /></StudyDevices>
       <p className="privacy-note">
         This protected mock uses server-saved answers and a server-enforced
         deadline. It is not an official certification exam.

@@ -105,7 +105,7 @@ function AttemptCard({
 
 type ExamGroup = LearnerDashboard["groups"][number];
 
-function StudyPlan({ group }: { group: ExamGroup }) {
+function StudyPlan({ group, limitedRelease = false, mockAvailable = !limitedRelease }: { group: ExamGroup; limitedRelease?: boolean; mockAvailable?: boolean }) {
   const current = group.readiness?.isCurrent ? group.readiness : null;
   const focus = current?.nextAction;
   const query = new URLSearchParams({
@@ -115,7 +115,7 @@ function StudyPlan({ group }: { group: ExamGroup }) {
   const mock = "/app/mock/live?" + query;
   if (focus) query.set("domain", focus.domainId);
   const pending =
-    group.resumable.find((a) => a.kind === "timed_mock") ?? group.resumable[0];
+    !mockAvailable ? group.resumable.find(a => a.kind === "practice") : group.resumable.find((a) => a.kind === "timed_mock") ?? group.resumable[0];
   return (
     <section className="study-plan">
       <p className="eyebrow">Your next step</p>
@@ -124,6 +124,8 @@ function StudyPlan({ group }: { group: ExamGroup }) {
           ? pending.kind === "timed_mock"
             ? "Check your saved mock"
             : "Finish your practice session"
+          : !mockAvailable
+            ? "Start your next practice set"
           : !group.readiness
             ? "Build your baseline"
             : !current
@@ -135,6 +137,8 @@ function StudyPlan({ group }: { group: ExamGroup }) {
       <p>
         {pending
           ? "Open your saved attempt before starting another session."
+          : !mockAvailable
+            ? "Choose a domain or practise a mix of questions. Review the explanations to build your understanding."
           : !group.readiness
             ? "Try a practice set, then take a timed mock to get your first readiness score."
             : !current
@@ -152,18 +156,18 @@ function StudyPlan({ group }: { group: ExamGroup }) {
             Open saved attempt
           </Link>
         )}
-        <Link className={!pending && (!group.readiness || focus) ? "button-primary" : "button-secondary"} to={"/app/practice/live?" + query}>
+        <Link className={!pending && (!mockAvailable || !group.readiness || focus) ? "button-primary" : "button-secondary"} to={"/app/practice/live?" + query}>
           {focus ? "Practise recommended domain" : "Set up practice"}
         </Link>
-        <Link className={!pending && group.readiness && !focus ? "button-primary" : "button-secondary"} to={mock}>
+        {mockAvailable && <Link className={!pending && group.readiness && !focus ? "button-primary" : "button-secondary"} to={mock}>
           Set up timed mock
-        </Link>
+        </Link>}
       </div>
     </section>
   );
 }
 
-function WeeklyPlan({ group }: { group: ExamGroup }) {
+function WeeklyPlan({ group, limitedRelease = false }: { group: ExamGroup; limitedRelease?: boolean }) {
   const { certificationId, examVersionId } = group;
   const [plan, setPlan] = useState<StudyPreferences>();
   const [retry, reload] = useState(0);
@@ -222,6 +226,11 @@ function WeeklyPlan({ group }: { group: ExamGroup }) {
       </Link>}
       <p>Short checks count as practice. Return after completing one to see your updated results. Readiness comes from timed mocks.</p>
     </>}
+    {limitedRelease && <section className="domain-progress" aria-label="Domain practice performance">
+      <h3>Practice by domain</h3>
+      <p>Accuracy in completed practice; unattempted domains have no score.</p>
+      <ul>{domains.map(d => <li key={d.id}><span>{d.title}</span><strong>{d.answered ? `${Math.round(d.correct / d.answered * 100)}% · ${d.correct}/${d.answered} correct` : "Not assessed"}</strong>{d.answered > 0 && <progress value={d.correct} max={d.answered} aria-label={`${d.title} practice accuracy`}/>}</li>)}</ul>
+    </section>}
     <details>
       <summary>{revision ? "Edit weekly goal and confidence" : "Personalise my plan"}</summary>
       <fieldset disabled={saving}>
@@ -372,9 +381,9 @@ function basisLine(basis: {
 }
 
 function ReadinessPanel({
-  group,
+  group, limitedRelease = false, mockAvailable = !limitedRelease,
 }: {
-  group: LearnerDashboard["groups"][number];
+  group: LearnerDashboard["groups"][number]; limitedRelease?: boolean; mockAvailable?: boolean;
 }) {
   const readiness = group.readiness;
 
@@ -383,8 +392,7 @@ function ReadinessPanel({
       <section className="card learner-dashboard-section">
         <h3>Readiness</h3>
         <p>
-          No timed mock yet. Readiness appears once you have completed one —
-          practice alone cannot raise it.
+          {!mockAvailable ? "Timed mock exams are not available in this release yet. Your practice accuracy is shown separately." : "No timed mock yet. Readiness appears once you have completed one — practice alone cannot raise it."}
         </p>
       </section>
     );
@@ -440,7 +448,7 @@ function ReadinessPanel({
           · {readiness.nextAction.blueprintWeight}% of the study blueprint
         </p>
       )}
-      {group.access.state === "active" &&
+      {!limitedRelease && group.access.state === "active" &&
         readiness.isReady &&
         readiness.proPrompt && (
           <p>
@@ -452,16 +460,19 @@ function ReadinessPanel({
   );
 }
 
-function StudySnapshot({ group }: { group: ExamGroup }) {
+function StudySnapshot({ group, limitedRelease = false }: { group: ExamGroup; limitedRelease?: boolean }) {
   const practice = group.completed.filter(a => a.kind === "practice").length;
   const mocks = group.completed.filter(a => a.kind === "timed_mock").length;
   const check = group.readiness;
+  const scored = group.completed.filter(a => a.kind === "practice" && a.correctCount !== undefined);
+  const answered = group.completed.filter(a => a.kind === "practice").reduce((sum, a) => sum + a.answeredCount, 0);
+  const total = scored.reduce((sum, a) => sum + a.questionCount, 0);
+  const correct = scored.reduce((sum, a) => sum + (a.correctCount ?? 0), 0);
   return (
     <section className="study-snapshot" aria-label="Your study snapshot">
       <dl>
         <div><dt>Recent practice sets</dt><dd>{practice}</dd></div>
-        <div><dt>Recent timed mocks</dt><dd>{mocks}</dd></div>
-        <div><dt>Readiness check</dt><dd>{!check ? "No result" : check.isCurrent ? "Current" : "Out of date"}</dd></div>
+        {limitedRelease ? <><div><dt>Questions answered</dt><dd>{answered}</dd></div><div><dt>Practice accuracy</dt><dd>{total ? `${Math.round(100 * correct / total)}%` : "Not assessed"}</dd></div></> : <><div><dt>Recent timed mocks</dt><dd>{mocks}</dd></div><div><dt>Readiness check</dt><dd>{!check ? "No result" : check.isCurrent ? "Current" : "Out of date"}</dd></div></>}
       </dl>
       <details>
         <summary>How to use these results</summary>
@@ -472,7 +483,7 @@ function StudySnapshot({ group }: { group: ExamGroup }) {
   );
 }
 
-export function LearnerDashboard({ coupons = false, shop = false, couponForm }: { coupons?: boolean; couponForm?: React.ReactNode; shop?: boolean }) {
+export function LearnerDashboard({ coupons = false, shop = false, couponForm, limitedRelease = false, mockAvailable = !limitedRelease }: { coupons?: boolean; couponForm?: React.ReactNode; shop?: boolean; limitedRelease?: boolean; mockAvailable?: boolean }) {
   const navigate = useNavigate();
   const [dashboard, setDashboard] = useState<LearnerDashboard | null>(null);
   const [loading, setLoading] = useState(true);
@@ -512,20 +523,18 @@ export function LearnerDashboard({ coupons = false, shop = false, couponForm }: 
 
   return (
     <section className="learner-dashboard" aria-busy={loading}>
-      <p className="eyebrow">Protected learner workspace</p>
-      <h1>Your learning dashboard</h1>
-      <p className="intro">
-        Resume saved attempts or review your recent results by certification and
-        exam version.
-      </p>
-      <button
+      <header className={limitedRelease ? "learner-welcome" : undefined}>
+      {!limitedRelease && <p className="eyebrow">Protected learner workspace</p>}
+      <div><h1>Your learning dashboard</h1>
+      <p className="intro">{limitedRelease ? "Pick up where you left off and build confidence one study session at a time." : "Resume saved attempts or review your recent results by certification and exam version."}</p></div>
+      {!limitedRelease && <button
         className="button-secondary"
         type="button"
         onClick={() => void signOut()}
         disabled={signingOut}
       >
         {signingOut ? "Signing out…" : "Sign out"}
-      </button>
+      </button>}</header>
       {signOutError && (
         <p className="form-errors" role="alert">
           {signOutError}
@@ -534,7 +543,7 @@ export function LearnerDashboard({ coupons = false, shop = false, couponForm }: 
 
       {loading && (
         <p className="card" role="status">
-          Loading your authorized progress…
+          Loading your study progress…
         </p>
       )}
 
@@ -551,21 +560,21 @@ export function LearnerDashboard({ coupons = false, shop = false, couponForm }: 
         </div>
       )}
 
-      {!loading && !error && dashboard && (
+      {!loading && !error && dashboard && (!limitedRelease || (coupons && dashboard.couponAvailable && dashboard.groups.length > 0) || shop) && (
         <nav className="study-actions" aria-label="Membership and help">
           {coupons && dashboard.couponAvailable && <a href="#pilot-coupon">Redeem a Standard code</a>}
           {shop && <a href="#pilot-shop">Compare test plans</a>}
-          <a href="mailto:support@certpath.uk">Get study support</a>
+          {!limitedRelease && <a href="mailto:support@certpath.uk">Get study support</a>}
         </nav>
       )}
 
       {!loading && !error && dashboard?.groups.length === 0 && (
         <section className="card learner-dashboard-empty">
-          <h2>No active exam access</h2>
+          <h2>{limitedRelease ? "Unlock your certification practice" : "No active exam access"}</h2>
           <p>
-            No certification currently has active Standard access. Protected
-            progress is retained, but is unavailable until access is restored.
+            {limitedRelease ? "You do not have an active Standard membership. Your saved study history stays with your account." : "No certification currently has active Standard access. Protected progress is retained, but is unavailable until access is restored."}
           </p>
+          {limitedRelease && coupons && dashboard.couponAvailable && <a className="button-primary" href="#pilot-coupon">Redeem your Standard code</a>}
         </section>
       )}
 
@@ -578,17 +587,15 @@ export function LearnerDashboard({ coupons = false, shop = false, couponForm }: 
               aria-labelledby={`dashboard-${group.certificationId}-${group.examVersionId}`}
             >
               <header className="learner-dashboard-group-heading">
-                <p className="eyebrow">Authorized exam</p>
+                {!limitedRelease && <p className="eyebrow">Authorized exam</p>}
                 <h2
                   id={`dashboard-${group.certificationId}-${group.examVersionId}`}
                 >
                   {group.certificationName}
                 </h2>
-                <p>
-                  {group.versionKey} · {group.examVersionTitle}
-                </p>
+                {limitedRelease ? <div className="learner-membership"><strong>Standard · {group.access.state === "active" ? "Active" : "Ended"}</strong>{group.access.state === "active" && group.access.endsAt != null && <span>Access until {new Intl.DateTimeFormat("en-GB", {dateStyle:"medium"}).format(group.access.endsAt)}</span>}</div> : <p>{group.versionKey} · {group.examVersionTitle}</p>}
               </header>
-              <StudySnapshot group={group} />
+              {!limitedRelease && <StudySnapshot group={group} />}
 
               {group.access.state !== "active" && (
                 <p className="card" role="status">
@@ -599,14 +606,16 @@ export function LearnerDashboard({ coupons = false, shop = false, couponForm }: 
                 </p>
               )}
 
-              {group.access.state === "active" && <><StudyPlan group={group} /><WeeklyPlan key={JSON.stringify([group.certificationId, group.examVersionId])} group={group} /></>}
-              <ReadinessPanel group={group} />
+              {group.access.state === "active" && <StudyPlan group={group} limitedRelease={limitedRelease} mockAvailable={mockAvailable} />}
+              {limitedRelease && <StudySnapshot group={group} limitedRelease />}
+              {group.access.state === "active" && <WeeklyPlan key={JSON.stringify([group.certificationId, group.examVersionId])} group={group} limitedRelease={limitedRelease} />}
+              <ReadinessPanel group={group} limitedRelease={limitedRelease} mockAvailable={mockAvailable} />
 
-              {group.resumable.length > 0 && (
+              {group.resumable.some(a => mockAvailable || a.kind === "practice") && (
                 <div className="learner-dashboard-section">
                   <h3>Continue where you left off</h3>
                   <div className="learner-dashboard-attempts">
-                    {group.resumable.map((attempt) => (
+                    {group.resumable.filter(a => mockAvailable || a.kind === "practice").map((attempt) => (
                       <AttemptCard
                         key={`${attempt.kind}:${attempt.id}`}
                         group={group}
@@ -617,7 +626,8 @@ export function LearnerDashboard({ coupons = false, shop = false, couponForm }: 
                 </div>
               )}
 
-              {group.completed.length > 0 && <RecentProgress group={group} />}
+              {!mockAvailable && [...group.resumable, ...group.completed].some(a => a.kind === "timed_mock") && <p>Your previous mock history is retained. Mock review will be available when timed mocks are enabled.</p>}
+              {group.completed.some(a => mockAvailable || a.kind === "practice") && <RecentProgress group={!mockAvailable ? {...group, completed: group.completed.filter(a => a.kind === "practice")} : group} />}
 
               {group.resumable.length === 0 && group.completed.length === 0 && (
                 <p className="card">

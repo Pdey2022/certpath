@@ -347,3 +347,23 @@ test("study devices require confirmation before a transfer and keep content hidd
  await screen.findByText("Protected study");
  assert.deepEqual(writes,[{action:"transfer",lease:"first"}]);
 });
+
+
+test("compact learner entry still requires an explicit acknowledged device claim", async () => {
+  const { default: StudyDevices } = await import("./study-devices");
+  const writes: unknown[] = [];
+  globalThis.fetch = async (input, init) => {
+    if (String(input).endsWith("/csrf")) return jsonResponse({csrfToken:"v1."+"A".repeat(43)});
+    if (init?.method === "POST") writes.push(JSON.parse(String(init.body)));
+    const mine = writes.length > 0;
+    return jsonResponse({ mine, fresh:false, lease:mine?"claimed":null, until:mine?Date.now()+1200000:null,
+      devices:[{id:"laptop",label:"Firefox",registered:1,last:1,current:true,owner:mine}] });
+  };
+  render(createElement(StudyDevices,{compactEntry:true},createElement("p",null,"Protected study")));
+  await screen.findByRole("button",{name:"Continue studying"});
+  assert.equal(screen.queryByText("Protected study"),null);
+  assert.deepEqual(writes,[]);
+  fireEvent.click(screen.getByRole("button",{name:"Continue studying"}));
+  await screen.findByText("Protected study");
+  assert.deepEqual(writes,[{action:"claim"}]);
+});

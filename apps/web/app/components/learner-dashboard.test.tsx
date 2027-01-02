@@ -45,7 +45,7 @@ function installDashboardFetch(response: Response, plan?: Response) {
   return paths;
 }
 
-function renderDashboard(options: { coupons?: boolean; shop?: boolean } = {}) {
+function renderDashboard(options: { coupons?: boolean; shop?: boolean; limitedRelease?: boolean } = {}) {
   const router = createMemoryRouter(
     [{ path: "*", element: createElement(LearnerDashboard, options) }],
     { initialEntries: ["/app/home"] },
@@ -450,4 +450,51 @@ test("confirmed coupon refreshes dashboard once, rejected coupon keeps the form"
   } finally {
     globalThis.FormData = original;
   }
+});
+
+ test("limited pilot shows actual membership and practice evidence without unavailable mock links", async () => {
+  installDashboardFetch(jsonResponse({groups:[{
+    certificationId:"cert-1",certificationName:"CISSP",examVersionId:"version-1",versionKey:"internal-v1",examVersionTitle:"Internal title",
+    access:{state:"active",endsAt:1798761600000,graceEndsAt:null,graceDaysRemaining:0},readiness:null,resumable:[],completed:[]
+  }]}),jsonResponse({certificationId:"cert-1",examVersionId:"version-1",revision:0,hours:3,ratings:[],domains:[{id:"risk",title:"Risk management",correct:1,answered:2,available:5},{id:"assets",title:"Asset security",correct:0,answered:0,available:5}]}));
+  renderDashboard({limitedRelease:true});
+  await screen.findByText("Standard · Active");
+  assert.ok(screen.getByText(/Access until/));
+  await screen.findByRole("region",{name:"Domain practice performance"});
+  assert.ok(screen.getByText("50% · 1/2 correct"));
+  assert.ok(screen.queryAllByText("Not assessed").length >= 1);
+  assert.equal(screen.queryByText("internal-v1"),null);
+  assert.equal(screen.queryByRole("link",{name:"Set up timed mock"}),null);
+  assert.ok(screen.getByText(/Timed mock exams are not available/));
+ });
+
+test("limited pilot navigation exposes only released learning destinations and account", async () => {
+  const { WorkspaceShell } = await import("./workspace-shell");
+  const router = createMemoryRouter([{path:"*",element:createElement(WorkspaceShell,{title:"Dashboard",mobileNavigation:"learner",links:[],limitedRelease:true,children:"Study content"})}],{initialEntries:["/app/home"]});
+  render(createElement(RouterProvider,{router}));
+  assert.equal(screen.getByRole("link",{name:"Practice questions"}).getAttribute("href"),"/app/practice/live");
+  assert.equal(screen.getByRole("link",{name:"My account & support"}).getAttribute("href"),"/app/home#my-account");
+  for (const label of ["Timed mock","Full exams","Adaptive · Pro","Practice demo"]) assert.equal(screen.queryByRole("link",{name:label}),null);
+});
+
+
+test("account menu shows the session email and keeps sign-out within the account control",async()=>{
+ const {WorkspaceShell}=await import("./workspace-shell");
+ const paths:string[]=[];
+ globalThis.fetch=async (input,init)=>{
+  const path=new URL(String(input),browser.location.href).pathname;paths.push(path);
+  if(path==="/api/practice/account")return jsonResponse({email:"learner@example.test"});
+  if(path==="/api/auth/session/csrf")return jsonResponse({csrfToken:"v1."+"x".repeat(43)});
+  if(path==="/api/auth/session/logout"){assert.equal(init?.method,"POST");assert.equal(new Headers(init?.headers).get("X-CSRF-Token"),"v1."+"x".repeat(43));return new Response(null,{status:204});}
+  throw Error("unexpected route");
+ };
+ const router=createMemoryRouter([{path:"/app/home",element:createElement(WorkspaceShell,{title:"Dashboard",mobileNavigation:"learner",limitedRelease:true,mockAvailable:true,links:[],children:"Study content"})},{path:"/sign-in",element:createElement("p",null,"Sign-in entry")}],{initialEntries:["/app/home"]});
+ render(createElement(RouterProvider,{router}));
+ const summary=await screen.findByLabelText("Account menu for learner@example.test");
+ assert.equal(screen.queryByText("Student"),null);
+ assert.equal(screen.getByRole("link",{name:"Mock exams"}).getAttribute("href"),"/app/mock/live");
+ fireEvent.click(summary);
+ fireEvent.click(screen.getByText("Sign out",{selector:"button"}));
+ await screen.findByText("Sign-in entry");
+ assert.deepEqual(paths,["/api/practice/account","/api/auth/session/csrf","/api/auth/session/logout"]);
 });

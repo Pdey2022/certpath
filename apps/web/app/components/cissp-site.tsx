@@ -263,7 +263,7 @@ export function CisspSite({plansOnly=false}:{plansOnly?:boolean}) {
           <h2>Get 30 days of CISSP Standard free</h2>
           <p>Move from a quick sample to structured exam practice. Use the full CISSP practice bank, timed mocks and saved study progress for 30 days.</p>
           <ul className="cp-offer-perks"><li>No payment card</li><li>No automatic renewal</li><li>Limited places</li></ul></div>
-          <div className="cp-code-panel"><small>Founding offer code</small><code>FOUNDING100</code><small>Redeem after creating a verified account when registration opens.</small></div>
+          <div className="cp-code-panel"><small>Founding offer code</small><code>FOUNDING100</code><small>The redemption window runs for up to 30 days from campaign activation, while places last.</small></div>
         </aside>
         <section className="cp-steps" aria-label="How to use the offer when registration opens">
           <h2>How to claim your free Standard access</h2>
@@ -296,7 +296,7 @@ export function CisspSite({plansOnly=false}:{plansOnly?:boolean}) {
         <div>{[
           ["How do I read my results?","After question 10, select a numbered answer to see the reasoning. Start with the questions marked ×. Refreshing the page clears your answers."],
           ["Can I register today?",`Registration is closed. You can try all ${questions.length} sample questions and review your results without signing up.`],
-          ["How will the founding offer work?","Eligible learners can redeem FOUNDING100 once while places remain and the campaign is open. The 30 days start at redemption."],
+          ["How will the founding offer work?","Eligible learners can redeem FOUNDING100 once per account while places last, within 30 days of campaign activation. Your 30 days of CISSP Standard start when you redeem the code."],
           ["Will I be charged after 30 days?","No. The founding offer requires no payment card and does not renew automatically. Standard access ends unless you have other active Standard access. Your free account and saved results remain available."],
           ["Are these actual CISSP exam questions?","CertPath uses independent practice scenarios. They are designed to help you understand security concepts and reasoning. They do not reproduce actual exam questions or predict whether you will pass."],
           ["Which certification is included?","The first CertPath release focuses on CISSP. Pro adaptive practice is separate from the founding offer."],
