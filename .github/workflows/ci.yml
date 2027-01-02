@@ -1,31 +1,65 @@
 name: CI
 on: workflow_dispatch
-permissions: {}
+permissions:
+  contents: read
+concurrency: deploy-certpath-site
 jobs:
-  report:
-    if: github.ref == 'refs/heads/ops/15d25-founding-count' && github.run_attempt == 1
+  site:
+    if: github.ref == 'refs/heads/ops/15d31-notice33' && github.run_attempt == 1
     runs-on: ubuntu-latest
-    timeout-minutes: 3
+    timeout-minutes: 10
     steps:
-      - name: Read pilot campaign totals only
+      - uses: actions/checkout@v4
+        with:
+          ref: cc4a2ef33cfd52c5652a68da0f5ae65ae509821f
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: |
+          test "$(git rev-parse HEAD)" = "cc4a2ef33cfd52c5652a68da0f5ae65ae509821f"
+          npm ci --include=optional
+          npm run build:site
+          node apps/web/scripts/stamp-deployed-commit.mjs apps/web/build/server/wrangler.json --commit cc4a2ef
+      - name: Deploy closed public preview only
         env:
-          CF_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-          CF_ACCOUNT: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          NOTICE_NAME: ${{ secrets.CERTPATH_NOTICE33_NAME }}
+          NOTICE_ADDRESS: ${{ secrets.CERTPATH_NOTICE33_ADDRESS }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
         run: |
-          python3 - <<'PY'
-          import os,json,urllib.request
-          account=os.environ['CF_ACCOUNT']
-          assert account=='ef67137c4d1556f7f51f1cb3f1f420f3'
-          url='https://api.cloudflare.com/client/v4/accounts/'+account+'/d1/database/e226fc3d-2277-4632-84e7-a7c795ed7131/query'
-          sql="""SELECT p.capacity, count(r.user_id) AS claimed, p.capacity-count(r.user_id) AS remaining,
-          datetime(p.starts_at/1000,'unixepoch') AS start_utc,
-          datetime(min(p.ends_at,p.starts_at+2592000000)/1000,'unixepoch') AS end_utc,
-          p.paused,p.action='expire' AS ended,datetime('now') AS checked_utc,
-          (SELECT count(*) FROM auth_identities WHERE issuer='https://app.certpath.uk/auth/email') AS registrations
-          FROM pilot_campaigns p LEFT JOIN pilot_redemptions r ON r.code=p.code
-          WHERE p.code='FOUNDING100' GROUP BY p.code"""
-          req=urllib.request.Request(url,json.dumps({'sql':sql}).encode(),{'Content-Type':'application/json','Authorization':'Bearer '+os.environ['CF_TOKEN']})
-          data=json.load(urllib.request.urlopen(req,timeout=20))
-          assert data['success'] and data['result'][0]['success']
-          print('Founding totals',data['result'][0]['results'])
-          PY
+          test "$CLOUDFLARE_ACCOUNT_ID" = "ef67137c4d1556f7f51f1cb3f1f420f3"
+          set -eu
+          umask 077
+          export NOTICE_FILE="$RUNNER_TEMP/notice.json"
+          trap 'rm -f "$NOTICE_FILE"' EXIT
+          node --input-type=module <<'JS'
+          import assert from 'node:assert/strict';
+          import fs from 'node:fs';
+          const env=process.env;
+          const url='https://api.cloudflare.com/client/v4/accounts/'+env.CLOUDFLARE_ACCOUNT_ID+'/workers/scripts/certpath-site/';
+          async function read(path){
+            const r=await fetch(url+path,{headers:{Authorization:'Bearer '+env.CLOUDFLARE_API_TOKEN},redirect:'error'});
+            assert(r.ok,'site read '+r.status);
+            const b=await r.json();assert(b.success);return b.result;
+          }
+          const info=await read('settings');
+          const stamp=info.bindings.find(b=>b.name==='DEPLOYED_COMMIT')?.text;
+          console.log('Evidence site baseline',stamp);
+          assert(stamp==='954636e' && !info.bindings.some(b=>['d1','send_email','secret_text'].includes(b.type)));
+          const history=await read('deployments');
+          console.log('Evidence previous site version',history.deployments[0].versions[0].version_id);
+          const check=await fetch('https://app.certpath.uk/sign-in',{redirect:'manual'});
+          assert(new URL(check.headers.get('location')).hostname.endsWith('.cloudflareaccess.com'));
+          assert((await fetch('https://certpath.uk/register',{redirect:'manual'})).status===404);
+          const n=env.NOTICE_NAME?.trim(),a=env.NOTICE_ADDRESS?.trim();
+          assert(n && a && !/[\r\n]/.test(a+n));
+          fs.writeFileSync(env.NOTICE_FILE,JSON.stringify({LEARNER_OPERATOR_NAME:n,LEARNER_OPERATOR_ADDRESS:a,LEARNER_NOTICE_RELEASE:'free-beta-v1'}),{mode:0o600});
+          const p='apps/web/scripts/site-command.mjs';
+          const src=fs.readFileSync(p,'utf8');
+          const old='[wranglerBin(), "deploy", "-c", "build/server/wrangler.json"]';
+          assert(src.includes(old));
+          fs.writeFileSync(p,src.replace(old,old.slice(0,-1)+', "--secrets-file", process.env.NOTICE_FILE]'));
+          JS
+          unset NOTICE_NAME NOTICE_ADDRESS
+          npm run deploy:site
