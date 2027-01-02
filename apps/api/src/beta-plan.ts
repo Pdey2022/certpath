@@ -5,7 +5,7 @@ const day=86400000;
 const iso=(time:number)=>new Date(time).toISOString().slice(0,10);
 const date=(value:string)=>new Date(value).toLocaleDateString("en-GB",{day:"numeric",month:"short",year:"numeric",timeZone:"UTC"});
 const levels=["New to security","Some practical experience","Experienced practitioner"];
-const domains=[
+export const domains=[
   ["Security and Risk Management","Explain who owns a risk and how to document acceptance."],
   ["Asset Security","Trace a customer record from collection to disposal."],
   ["Security Architecture and Engineering","Sketch a resilient design and identify shared failure points."],
