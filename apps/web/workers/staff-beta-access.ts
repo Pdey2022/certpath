@@ -4,7 +4,7 @@ const issuer="https://royal-wave-d584.cloudflareaccess.com";
 const keys=createRemoteJWKSet(new URL("/cdn-cgi/access/certs",issuer));
 const origin="https://staff-beta.certpath.uk";
 const reads=new Set([
-  "/", "/admin", "/admin/quality", "/admin/sign-in", "/admin/mfa/enrol", "/admin/mfa/verify",
+  "/", "/admin", "/admin/question-editor", "/admin/quality", "/admin/sign-in", "/admin/mfa/enrol", "/admin/mfa/verify",
   "/api/admin/auth/preflight", "/api/admin/auth/session", "/api/admin/capabilities",
   "/api/admin/csrf", "/api/admin/quality", "/api/auth/session/csrf", "/__manifest"
 ]);

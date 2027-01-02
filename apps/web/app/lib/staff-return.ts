@@ -47,6 +47,12 @@ export function staffRedirect(next: string, requested: string | null) {
     ? next
     : next + "?" + new URLSearchParams({ returnTo: target });
 }
-export function afterAuthentication(next: string, search: string) {
+export function afterAuthentication(
+  next: string,
+  search: string,
+  beta = import.meta.env?.VITE_CERTPATH_STAFF_BETA === "true",
+) {
+  // The isolated console has exactly one destination. Keep all MFA steps.
+  if (beta) return staffRedirect(next, "/admin/quality");
   return staffRedirect(next, new URLSearchParams(search).get("returnTo"));
 }

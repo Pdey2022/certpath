@@ -1,20 +1,175 @@
 # CertPath project handover
 
-Updated 24 December 2026 · CISSP only · Phase 11P in progress, 11O blocked
+Updated 26 December 2026 · CISSP only · Phase 11P.2 infrastructure deployed, beta admin provisioned, staff MFA verified, protected quality queue enabled, all items draft, 11O blocked
+
+## Phase 13E · Verified staff release · 26 December
+
+CI 51963829604 passed for fe1bf32072a728fbdf669e492c4a8d4a5d4cd2a0. Staff-only run 51964399687 verified bindings before and after deployment. Live version 273f2254-518f-4d6e-8f97-9e3a7bc7f236, previous 79d26949-2491-4636-b35f-27ac7a9d5212. After authentication, all 35 V1 drafts offered Compare proposed revision. Practice 1 displayed the revised warehouse scenario, four options, key and explanation. Zero published, zero pending reports. No live saves or review actions. Next conduct independent editorial review before requesting draft writes. No learner rollout or public registration changes.
+
+## Phase 13E · Staff integration · 26 December
+
+This branch consolidates the development stack through #296 for verification. Keep main unchanged to avoid unrelated deployments. The owner approved only a tested staff Worker release preserving existing protections. The new SQLite rehearsal exercises 25 practice and 10 mock revisions, stale review rejection, review before publication, shuffled choices, scoring and feedback timing. All writes in this rehearsal are disposable. Check CI and deployment records before assuming live parity. Inspect the protected queue read-only after release. Human review, live revision writes, publication and opening registration remain separate decisions.
+
+## 26 December · Global Admin MFA verified
+
+D1 confirmed one TOTP credential, one consumed ticket and one unrevoked TOTP-authenticated session for the owner. The staff UI showed Global Admin. The generic question editor displayed Unavailable. The dedicated /admin/quality page loaded but reported the queue unavailable. All 25 practice and 10 mock items were drafts. None published. Keep quality writes off until approved. Next check recovery code storage and fresh sign-in, then address landing route and quality review access. No need to enrol again.
+
+## 26 December · Pre-enrolment credential rotation
+
+Owner completed replacement setup. Beta D1 confirmed the replacement password verifier, one revoked ticket, one unused replacement expiring 27 December 2026 at 14:26:39 UTC, unchanged active Global Admin and separate learner. This supersedes the original deadline. Authenticator enrolment still pending.
+
+## Phase 13D · CISSP editorial proposals · 26 December
+
+The 35 replacements in apps/api/src/beta-candidates.ts on feature/13d-cissp-editorial are staff-only proposals. Live V1 drafts, immutable sample fixtures, positions, answer keys and reflection prompts are unchanged. No approval, release or publication occurred. This replaces the wording described in 13C. The existing review interface proposes changes only for a matching, unmodified V1 draft.
+
+### Review worksheet
+
+| Primary domain | Practice positions | Mock positions |
+| --- | --- | --- |
+| Security and Risk Management | 1, 2, 10, 11, 25 | 2, 3 |
+| Asset Security | 3, 4 | 8 |
+| Security Architecture and Engineering | 13, 15, 16 | 6 |
+| Communication and Network Security | 14 | 5 |
+| Identity and Access Management | 5–9 | 4 |
+| Security Assessment and Testing | 23 | 1, 10 |
+| Security Operations | 12, 17–20, 24 | 7 |
+| Software Development Security | 21, 22 | 9 |
+
+Practice uses the existing topic map. Mock labels are editorial judgements only. Confirm mock 8 covers protection of archived data as well as exception governance, and mock 5 assesses a network device rather than general operations. Neither set reflects official exam weightings. Expand coverage of network security and assessment in a future version without changing saved answer semantics.
+
+- Difficulty is an editorial estimate. Start with concept recognition (practice 8, 9, 15), compare related measures (10, 11, 25), then evaluate evidence and constraints (12, 20, mock 1, 2, 10). Collect actual response data before making difficulty claims.
+- Unique longest correct option fell from 13 to 4 in practice and 9 to 1 in mock versus V1. Unique shortest counts are 4 and 2. These checks detect wording cues, not validity. Explanations discuss alternatives without relying on displayed letters.
+- An independent reviewer should answer each item blind, then compare the proposed key, challenge the nearest alternative, check the rationale and reflection prompt, verify the domain and record an authoritative reference and decision per revision. Return ambiguous items for editing. Confirm the untouched V1 fallback, shuffle and delayed mock feedback on an isolated build.
+- Obtain separate approval for release and draft writes. Do not use the disabled bootstrap settings for a live rollout. Keep review and publication separate.
+
+## Phase 13C · Protected question review
+
+Owner approved enabling the live BETA_QUALITY_ADMIN switch for inspection only. Cloudflare showed the beta staff flag and quality flag true. The signed-in page at https://staff-beta.certpath.uk/admin/quality showed 25 practice and 10 mock V1 drafts, zero published and no pending reports. The switch permits authorised mutations. No draft, review state, publication, learner or registration change was made.
+
+The development branch feature/13c-quality-landing routes beta authentication through the normal MFA steps to quality. The old editor path is only a guarded GET redirect. No editor API is exposed. The live deployment still needs the direct quality URL. Preserve the live flags and secrets when deploying. The existing bootstrap workflow is pinned to a historical commit with disabled defaults.
+
+### Editorial triage, no approval implied
+
+- Compare the 35 proposals in apps/api/src/beta-candidates.ts with the current V1 drafts. The proposed correct option remains uniquely longest on practice 5, 7, 12, 17, 20 and 24 and mock 2, 8 and 10. Rebalance plausible alternatives where helpful.
+- Practice 5 should use a payment approver with conflicting duties unless database privilege is intentional. Practice 8 should explicitly contrast two possession factors with a possession and knowledge pair. Practice 25 computes £7,000 correctly but tests subtraction alone. Ask for a risk treatment decision with an annual budget constraint.
+- Mock 1 should define the denominator as all departing employees in the period. Mock 2 asks which evidence demonstrates recovery but gives actions. Use comparable evidence choices such as a timed exercise report and a contractual target. Mock 6 should distinguish independent failure zones from a requirement for another region.
+- Next obtain approval before any draft edits. Recheck keys, explanations, domains and reviewer decisions by revision before any separate publication decision. Keep registration closed.
+
+## Phase 13B · Staff sign-in enabled on 26 December 2026
+
+Cloudflare confirmed one exact owner email allow rule on the beta staff application, a 15-minute application session, five encrypted Worker settings, STAFF_BETA_ENABLED true and BETA_QUALITY_ADMIN false. The approved IPv6 matched the staff host trace. TOTP freshness is 900 seconds. Unauthenticated sign-in redirected to the dedicated Access challenge. No learner or publication flag changes.
+
+Next verify email PIN delivery, password and private TOTP enrolment before the ticket deadline, recovery code storage, fresh sign-in and logout. A changed IP requires an approved allowlist update. Preserve the MFA seal key. Do not redeploy disabled defaults accidentally. The quality feature remains off.
+
+## Phase 13A · 26 December 2026 · Database provisioning verified
+
+Owner approved the beta grant and catalogue. D1 readback confirmed one active Global Admin linked to admin@certpath.uk, one distinct learner, the CISSP root with the admin as creator, three audit events and one unused enrolment ticket expiring 27 December 2026 at 14:01:44 UTC. Do not repeat provisioning. Renew only the ticket if expired. No credentials belong in this repository.
+
+Next configure restricted staff Access, approved IPs, Worker secrets and enabled sign-in with quality writes still off. Verify actual email delivery, private MFA enrolment, logout and expiry. No public registration, publication or payment changes.
+
+## Phase 13A · Earlier staff preflight
+
+The owner approved a single beta Global Admin for admin@certpath.uk with temporary forwarding to the existing personal destination. Cloudflare showed the new rule active. Delivery and mailbox MFA remain unverified. The inbox also receives support mail. Move to independent recovery before commercial launch.
+
+Live beta D1 binding matched the staff Worker config. Preflight found one learner, zero active staff roles, zero staff credentials and no CISSP record. A recovery bookmark was obtained. No grants, secrets, policies or database records changed. A local offline credential preparation helper passed its self-test. Wait for private setup completion, recheck the target and recovery point, then provision only the approved operator with an audit record. Never commit verifiers or tickets. Keep registration and publication closed.
+
+## Phase 11P.3 · Staff setup plan for admin@certpath.uk
+
+The owner authorised planning only. Cloudflare routing inspection showed three active aliases (serve, privacy, support), no admin rule and a disabled catch-all. No email, grant or policy was changed.
+
+1. Confirm a separate owner-only inbox protected by MFA and documented recovery. Avoid forwarding to the same mailbox used by the learner and public support. An alias alone does not provide an independent recovery path. Confirm destination and obtain approval before sending verification or adding a rule. Test delivery with a non-sensitive message.
+2. Confirm the named operator and whether initial Global Admin authority is needed. Use an individual identity with a recorded owner, never shared credentials. Get explicit role approval. Keep the learner separate. Do not use the multi-user staging seed.
+3. Confirm beta database ID and recovery point. Use an audited bootstrap for the approved operator, then create the immutable CISSP root with the real creator and unique operation ID. Verify one record and retain the audit reference.
+4. Before enabling the Worker, configure separate secrets, the dedicated Access audience, approved IPs and a policy limited to the verified staff identity. Disable alternate ingress. Have the owner set credentials and enrol TOTP privately. Verify a fresh challenge, logout and session expiry. Check recovery through the separate operator process.
+5. Keep question writes disabled during negative tests. Verify a learner, an unassigned manager and an unauthenticated browser cannot reach the queue. Enable the quality feature only after approval, compare counts, review each item, then publish individually. On failure restore default deny, disable both flags and revoke affected sessions.
+
+## Phase 12A · Private diagnostic development
+
+The proposed diagnostic uses 24 separate original items, three per domain, with progress, resume and a suggested study task. No pass estimate. One saved V1 attempt per learner. No changes to the sample allowance, mock or paid access. The feature is off by default. Review the content, apply the separate beta migration 0009 after backup and test privately before setting BETA_DIAGNOSTIC to preview. Public registration stays closed. Browser acceptance and live migration are pending.
+
+## Phase 12B · Daily dashboard
+
+Branch feature/12b-daily-dashboard builds on the private diagnostic in PR #284. This is development work, with no live deployment. The dashboard uses the current plan, UTC study-day marks and practice answers. The seven-day calendar begins at the plan anchor, rolls over weekly and ends before the target exam. It distinguishes planned minutes from self-reported completion. A completed day prompts a preview of tomorrow. Compare the most recent five practice answers against the preceding five only after ten responses. These counts are not a pass forecast.
+
+For practice and mock, an unpublished next question replaces the action button with an explanation. Device claim and transfer for these modes recheck availability. Completed attempts can still be reviewed. Check the live learner dashboard after deployment at both phone and desktop widths. Regression cases include no plan, exam day, a partial final week, year boundary, completion, withheld content, first ten answers and a completed mock. The live 11O publication blocker remains open.
+
+Phase 12C follows in the next section. Staff setup remains planning only. Follow the 11P.3 checklist before making any privileged changes.
+
+## Phase 12C · Confidence, feedback and bookmarks
+
+Branch feature/12c-confidence builds on #285. This is development work only. Apply db/beta/0010_confidence.sql after 0009 to a backed-up private test database before deploying code that reads these columns. Do not deploy this branch to an unmigrated database. Historic answers retain null confidence. No public registration or publishing change.
+
+- Confidence is optional on practice and introductory mock answers. Practice shows feedback immediately. Mock feedback, bookmarks, counts and review remain hidden until the tenth answer is saved. The diagnostic is separate.
+- Review saved questions lists high-confidence errors first, then other errors, guesses, uncertain answers and manual bookmarks. Removing a bookmark does not remove a mistake from this list. Reveal answer uses the saved item revision and does not change scoring. The 35 management prompts are tied to original sample positions. Check each against its approved revision before publishing or changing topics.
+- Export includes confidence and bookmark state. Existing approved erasure removes the answer row. Test this alongside migration, device transfer, logout and return on the private beta before release.
+- Phase 12D adds scheduling on its own branch. Phase 11P.3 still requires separate approval before live actions.
+
+## Phase 12J · Pilot review
+
+[Read the readiness decision](phase-12j-readiness.md). Hold public intake. Branch feature/12j-pilot-readiness follows #292 and fixes keyboard focus in the public sample. No deployment or live configuration change. The next dependency is 11P.3 staff authorisation and moderated question publication, then completion of 11O in private. Do not treat development checks as launch approval.
+
+## Phase 12I · Public CISSP walkthrough
+
+Development branch feature/12i-public-walkthrough on #291. The public site reuses the three illustrative samples. An example dashboard switches to visitor results after the first check, with explanations, review guidance and reset. Answers stay in component memory. No-JavaScript visitors can read all three examples and reasoning. The site shows the planned joining steps, support and privacy contacts and Free, Standard and Premium comparison. Premium is a public preview label only. No entitlement rename.
+
+Registration, founding coupon, checkout and indexing remain closed. No deployment. The public release smoke test now checks the CISSP-only showcase instead of requiring CISM. Before release run the built Worker smoke test and check mobile, keyboard, resets, policy pages, offer dates and naming. Next is 12J, pilot readiness review.
+
+## Phase 12H · Conversion insights
+
+Development branch feature/12h-conversion-insights on #290. No deployment, migration, flag or checkout change. The existing protected beta insights JSON now includes funnel and interest. No new tracking identity or linkage between feedback and activity.
+
+- Include observed opt-in registrations after the signup UTC date and next six dates have ended. Count a saved study event as activation, including plan completion, diagnostic answers and retries. Count complimentary Standard redemptions separately. Both can happen in either order. No claim does not prove abandonment or even offer exposure. Exact day 7 and 30 returns use separate mature denominators. Empty rates are null. Consent withdrawal stops new collection and can reduce measured return rates.
+- Latest voluntary survey indicates interest separately. Optional fixed-choice decline reason is stored with the survey response. Staff and marked test accounts are excluded. Existing retention, export and erasure apply.
+- Paid conversion and checkout abandonment remain null until an approved paid flow has verified purchase and checkout events. Verify consent, cohort boundaries, feedback and flags before launch. Next is 12I, public walkthrough and sample explanations.
+
+## Phase 12G · Contextual plan comparison
+
+Development only, feature/12g-plan-comparison stacks on #289. No change to billing, access, registration, data collection or campaign state. Free learners get feedback-linked guidance after five practice answers or a completed diagnostic. The comparison links to the existing 30-day coupon form only when rendered. Redemption still checks availability. No paid checkout.
+
+The Premium label follows the beta UI. It does not rename Pro entitlements. Confirm public naming before sale. Only active Standard learners with two completed CISSP practice sessions of at least 10 questions each and a completed timed mock of at least 25 among the latest ten sessions get the adaptive suggestion. These are provisional exposure thresholds, unrelated to pass likelihood. Check campaign on/off, expiry and mobile navigation before release. Next is 12H, consent-aware funnel measurement.
+
+## Phase 12F · Domain insights
+
+Development branch feature/12f-domain-insights builds on #288. No new schema or release. Eight expandable domain cards combine distinct free practice positions with the completed 24-item diagnostic only when preview is enabled. Partial diagnostics, mocks, Standard history and retries do not contribute. Latest retry counts are separate.
+
+Four answers unlock a study suggestion. Below 60% suggests review, 80% or more without uncertain correct practice answers suggests an early strength. These are provisional product heuristics. Never infer pass probability from this sample. Focus prioritises missed items, uncertain correct answers and then limited coverage. Free learners can jump to the existing Standard comparison. Check responsive layout, live content mapping and keyboard navigation before release. Next is 12G, contextual upgrade offers.
+
+## Phase 12E · Study momentum
+
+Development only on feature/12e-study-momentum, stacked on #287. No new migration or tracking. Requires beta schema through 0011. No release, registration, staff or publishing change.
+
+- The dashboard derives private streaks, best run, four badges and a next milestone from distinct UTC dates with a plan completion, diagnostic or sample answer, or revision retry. Standard practice is outside this beta summary. The streak stays active through the day after the last session. A gap preserves the best run.
+- A rolling three-in-seven challenge is independent of the existing anchored plan week and optional dashboard reminder. The 28-day calendar expands into daily counts without answer keys or mock scores.
+- Before release check mobile layout, keyboard access, midnight rollover, accounts with and without a plan and erasure. Next is 12F, domain evidence and coverage with minimum sample thresholds.
+
+## Phase 12D · Smart revision
+
+Development branch feature/12d-smart-revision builds on #286. Apply beta 0011_smart_revision.sql after 0010 in an isolated test database before deploying this code. Review history belongs to the original answer and is included in exports and removed by cascade on erasure. No live change is included.
+
+- The first review falls on the next UTC date after a practice answer or mock completion. Only missed, uncertain or bookmarked items qualify. An incomplete mock never contributes. The next review screen prioritises overdue items, then mistakes on the same date. It suggests the practice domain and shuffles the options per retry.
+- One scored retry per due date per saved item. A miss resets the interval to one day. Consecutive correct retries schedule 3, 7, 14 and then 30 days. These are adjustable product defaults, not validated memory predictions. Removing a bookmark removes an otherwise confident, correct item from the queue. Prior attempts remain in the export.
+- Compare the latest retry result for each reviewed question with the first score. Do not change first-attempt analytics or mock allowance. Withdrawn or superseded questions can be read in history but cannot be retried.
+- Verify day boundaries, device transfer, incomplete mock suppression, privacy export and erasure, and retention after signing out in private before release. Next product phase is 12E, achievements and study consistency. The live publication and staff provisioning dependencies remain open.
 
 ## Resume here
 
 Read this file, AGENTS.md, docs/product-design.md, docs/build-plan.md, docs/beta-quality.md and docs/phase-11k-readiness.md. Compare with current main and live settings before acting. Update this handover with each milestone, including evidence, remaining risks and the next step.
 
-**First task** — plan the isolated beta staff deployment and obtain owner approval for the staff identity and infrastructure changes. Both live study modes stopped at the first question. Resolve the content issue before completing 11O and moving to 12A. The owner approved recording practice answers and using the sole introductory mock attempt on the private test account. No public launch, payment activation or blanket content approval was requested.
+**First task** — follow Phase 13A above. It supersedes the previous grant deferral. Both live study modes stopped at the first question. Resolve the content issue before completing 11O. The 12A–12J branches are development work only. The owner approved recording practice answers and using the sole introductory mock attempt on the private test account. No public launch, payment activation or blanket content approval was requested.
 
-## Phase 11P live inspection · 24 December 2026
+## Phase 11P.2 deployed state
+
+PRs #281 and #282 merged. [Deployment and verification](https://github.com/Pdey2022/certpath/actions/runs/51648212529) passed at beb5e11cec16aff3ece65b3963d935b604a7c092. The one-time staff deploy job does not run on ordinary merges. The disabled certpath-staff-beta Worker is connected to staff-beta.certpath.uk. Cloudflare Access application “CertPath beta staff” covers the whole host with a 15-minute session and no allow policy. A visit to /admin/quality redirected to the Cloudflare Access sign-in page. No authenticated staff session was tested. Cloudflare showed STAFF_BETA_ENABLED and BETA_QUALITY_ADMIN both false.
+
+The owner approved the hostname, protected deployment and CISSP record but explicitly deferred the privileged account. Aggregate beta D1 inspection showed one user, one learner, zero active staff roles and zero CISSP records. The immutable certification requires a creator referencing users. Do not assign authorship to the learner. No beta records were written. After approved staff setup, create the catalogue entry with the real creator and operation ID. Complete secrets, Access allow policy and scoped tests before enabling any staff writes. Do not publish automatically.
+
+## Phase 11P earlier inspection · 24 December 2026
 
 Read-only Cloudflare D1 checks on certpath-learner-beta returned 25 practice drafts and 10 mock drafts in beta_current, zero reviewed and zero published. No CISSP row exists in certifications for slug cissp. Active staff_roles count is zero. The account listed six Workers with no dedicated beta staff Worker. No live changes were made.
 
 ### Phase 11P.1 · Dedicated staff console preparation
 
-The owner authorised planning and code only for staff-beta.certpath.uk. DNS, Access changes, secrets, user creation, role grants, deployment and publication are pending. The staff Worker is disabled, with no custom route, preview URL, workers.dev fallback or cron. The quality API also remains disabled. Use the separate staff build only. The defaults cannot accept traffic.
+The console was initially prepared without a route. See the Phase 11P.2 update for current routing. The quality API also remains disabled. Use the separate staff build only. The defaults cannot accept traffic.
 
 Build from a clean checkout with npm ci --include=optional and npm run verify. In a separate build directory or clean checkout set VITE_CERTPATH_STAFF_BETA=true for npm run build --workspace @certpath/web. Clear other VITE_CERTPATH target flags. Inspect the generated config for certpath-staff-beta and DB bound only to certpath-learner-beta. Never deploy a default or staging artefact here.
 
@@ -24,8 +179,8 @@ Before activation, test wrong audience, unapproved IP, stale MFA, missing CSRF, 
 
 ### Pending operator steps
 
-1. Confirm the owner's dedicated staff identity and proposed staff hostname. Do not promote a learner. Get explicit approval before granting roles or connecting a new host.
-2. Prepare a separate staff deployment behind Cloudflare Access and application MFA with a beta-only D1 binding. Use separate secrets. Keep the learner surface private. The existing tester provisioning script creates multiple synthetic staff and is unsuitable for this operation.
+1. Confirm the owner’s dedicated staff identity. Do not promote a learner. Get explicit approval before granting roles or connecting a new host.
+2. Maintain the separate staff deployment behind Cloudflare Access and application MFA with a beta-only D1 binding. Use separate secrets. Keep the learner surface private. The existing tester provisioning script creates multiple synthetic staff and is unsuitable for this operation.
 3. Provision the CISSP catalogue row and an authorised staff identity using a reviewed, auditable setup. Confirm database identity, backup and rollback first. Keep quality administration disabled until unauthenticated access, wrong scope and missing MFA have been tested.
 4. Validate the staff queue against the live counts above, save proposed revisions selectively and review before publishing. Verify the count for each mode. Then finish the private journey.
 
@@ -34,7 +189,7 @@ Before activation, test wrong audience, unapproved IP, stale MFA, missing CSRF, 
 The feature branch feature/11p-question-review adds 35 proposed replacements in apps/api/src/beta-candidates.ts. No live records or V1 fixtures were changed. Existing protected Question quality requests carry proposals only for matching V1 drafts. Compare each candidate and save it as a new draft if appropriate. Changes use the existing scoped mutation handler. Review the resulting draft separately before publication. The published counter now distinguishes practice from mock.
 
 - The uniquely longest correct answer falls from 13/25 to 6/25 in practice and from 9/10 to 3/10 in mock proposals. This is a wording check only. Independent subject review remains outstanding.
-- Verify the staff host and its beta D1 binding before deploying. The checked staging and pilot configurations target different databases. No beta staff host is confirmed. Do not repoint staging, expose the learner Worker to admin traffic, or copy staff credentials.
+- Verify the staff host and its beta D1 binding before deploying. The checked staging and pilot configurations target different databases. The staff host was subsequently connected in Phase 11P.2. Do not repoint staging, expose the learner Worker to admin traffic, or copy staff credentials.
 - Validate that fresh MFA and CISSP scope are required for writes. Verify that answers cannot be submitted against drafts, superseded revisions retain their original scoring and anonymous requests cannot access the answer bank.
 - Resume Phase 11O after approval and publication. Do not infer any live publication count from repository fixtures.
 

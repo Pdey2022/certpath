@@ -6,9 +6,9 @@ import {tmpdir} from "node:os";
 import {join} from "node:path";
 import { begin,registered,record,respond,insights,pruneInsights } from "./beta-insights.ts";
 import {decide,qualityReport,qualitySchema} from "./beta-quality.ts";
-import {flag} from "./beta-membership.ts";
-import {domainSummary,schedule,topics} from "./beta-plan.ts";
-import { access, dashboard, membership, save, study } from "./beta-membership.ts";
+import {comparePlans,flag} from "./beta-membership.ts";
+import {activityCard,domainSummary,schedule,topics,studyWeek} from "./beta-plan.ts";
+import { access, dashboard, membership, save, study, bookmark, revisionPage, reflection, retry, nextReview } from "./beta-membership.ts";
 import { samples } from "./beta-samples.ts";
 import { changeCampaign, campaignReport, redeem } from "./promotions.ts";
 import assert from "node:assert/strict";
@@ -33,6 +33,9 @@ function setup(published=true) {
   db.exec(readFileSync(new URL("beta/0006_insights.sql",root),"utf8"));
   db.exec(readFileSync(new URL("beta/0007_safety.sql",root),"utf8"));
   db.exec(readFileSync(new URL("beta/0008_privacy.sql",root),"utf8"));
+  db.exec(readFileSync(new URL("beta/0009_diagnostic.sql",root),"utf8"));
+  db.exec(readFileSync(new URL("beta/0010_confidence.sql",root),"utf8"));
+  db.exec(readFileSync(new URL("beta/0011_smart_revision.sql",root),"utf8"));
   if(published)db.exec(`
     INSERT INTO users(id,status,created_at,updated_at) VALUES ('fixture-editor','active',1,1);
     UPDATE beta_items SET state='reviewed',actor='fixture-editor',reviewer='fixture-editor',changed=1;
@@ -180,12 +183,15 @@ test("managed sign-in, challenge, signed callback, replay protection and logout"
     assert.equal((await postPlan(plan)).status,409);
     const account=async()=> (await betaRequest(request("/account",session),env)).text();
     assert.match(await account(),/session is still open/);
+    assert.match(await account(),/0 of 7 sessions marked complete/);
     const mark="day="+new Date().toISOString().slice(0,10)+"&revision=1";
     assert.equal((await postPlan(mark,"/plan/done")).status,303);
     assert.equal((await postPlan(mark,"/plan/done")).status,409);
     assert.equal((await postPlan(plan.replace("revision=0","revision=1").replace("hours=5","hours=8"))).status,303);
     assert.match(await account(),/8 hours per week/);
     assert.match(await account(),/Study days completed · 1/);
+    assert.match(await account(),/1 of 7 sessions marked complete/);
+    assert.match(await account(),/Tomorrow ·/);
     const pathSample="/sample/practice";
     assert.equal((await betaRequest(request(pathSample),env)).status,403);
     assert.equal((await betaRequest(request(pathSample,session),env)).status,409);
@@ -199,7 +205,20 @@ test("managed sign-in, challenge, signed callback, replay protection and logout"
     assert.ok(JSON.stringify(alerts).includes("study_limit"));
     assert.ok(!JSON.stringify(alerts).includes("192.0.2.1"));
     assert.equal((await betaRequest(request(pathSample,session,"position=1"),env)).status,403);
-    assert.equal((await betaRequest(request(pathSample,session,"position=1&revision=1&choice=0"),env)).status,303);
+    const firstAnswer="position=1&revision=1&choice=0&confidence=guess";
+    assert.equal((await betaRequest(request(pathSample,session,firstAnswer+"&confidence=unsure"),env)).status,403);
+    assert.equal((await betaRequest(request(pathSample,session,firstAnswer),env)).status,303);
+    const feedback=await (await betaRequest(request(pathSample,session),env)).text();
+    assert.match(feedback,/Think like a security manager/);
+    assert.match(feedback,/Guessing/);
+    const pin="mode=practice&position=1&bookmark=1";
+    assert.equal((await betaRequest(request(pathSample,session,pin),env)).status,303);
+    const revision="/sample/revision";
+    const revisionHtml=async()=> (await betaRequest(request(revision,session),env)).text();
+    assert.match(await revisionHtml(),/Bookmarked/);
+    assert.equal((await betaRequest(request(revision,session,pin.replace("bookmark=1","bookmark=0")),env)).status,303);
+    assert.doesNotMatch(await revisionHtml(),/Bookmarked/);
+    assert.match(await revisionHtml(),/Reveal answer/);
     assert.equal((await betaRequest(request(pathSample,session,"position=1&revision=1&choice=1"),env)).status,409);
     const browserSession=async(n:number)=>{
       const raw=Buffer.alloc(32,n).toString("base64url");
@@ -339,6 +358,55 @@ test("coupons enforce global staff, expiry, access conflicts, one claim and capa
   db.close();
 });
 
+test("revision respects UTC due dates, immutable first scores, ownership and mock completion",async()=>{
+  const {env,db}=setup(),store=env.BETA_DB,now=Date.now(),day=86400000,digest="a".repeat(64);
+  const id=await enrol(env,"review","review@example.test","v1",now);
+  assert.ok(id);
+  db.prepare("INSERT INTO app_sessions(token_digest,user_id,created_at,expires_at) VALUES (?,?,?,?)")
+    .run(digest,id,now,now+100*day);
+  const a=await access(store,digest,now);
+  assert.ok(a);
+  const answer=samples.practice[0];
+  const wrong=(answer[5]+1)%4;
+  db.prepare("INSERT INTO beta_answers(user_id,mode,position,choice,correct,answered_at,revision,confidence) VALUES (?,'practice',1,?,0,?,1,'confident')").run(id,wrong,now);
+  assert.ok(await save(store,digest,a,"mock",1,1,now,1,"guess"));
+  const page=(n:number)=>revisionPage(store,id,now+n*day,"next");
+  assert.doesNotMatch(await page(0),/Check my recall/);
+  const first=await page(1);
+  assert.match(first,/Check my recall/);
+  assert.doesNotMatch(first,/Reveal answer|Original choice/);
+  const choices=[...first.matchAll(/name="choice" value="([0-3])"> ([^<]+)<\/label>/g)];
+  assert.equal(choices.length,4);
+  const right=choices.find(c=>c[2]===answer[answer[5]+1])![1];
+  const submit=(n:number,attempt:number,choice:string,mode="practice",token=digest)=>
+    retry(store,token,id,new URLSearchParams({mode,position:"1",attempt:String(attempt),choice}),now+n*day);
+  assert.equal(await submit(0,1,right),false);
+  assert.equal(await submit(1,1,right,"mock"),false);
+  assert.equal(await submit(1,1,right,"practice","b".repeat(64)),false);
+  assert.equal(await submit(1,2,right),false);
+  assert.ok(await submit(1,1,right));
+  assert.equal(await submit(1,1,right),false);
+  assert.equal(await submit(2,2,right),false);
+  assert.match(await page(2),/latest retry · 1 of 1/);
+  const again=await page(4);
+  const miss=[...again.matchAll(/name="choice" value="([0-3])"> ([^<]+)<\/label>/g)].find(c=>c[2]!==answer[answer[5]+1])![1];
+  assert.ok(await submit(4,2,miss));
+  assert.doesNotMatch(await page(4),/Check my recall/);
+  assert.match(await page(5),/Check my recall/);
+  assert.equal(db.prepare("SELECT correct FROM beta_answers WHERE mode='practice'").get()?.correct,0);
+  assert.equal(db.prepare("SELECT count(*) n FROM beta_reviews").get()?.n,2);
+  assert.deepEqual([0,1,2,3,4,5].map(n=>nextReview(Date.parse("2026-12-31T23:59:00Z"),n)),
+    ["2027-01-01","2027-01-03","2027-01-07","2027-01-14","2027-01-30","2027-01-30"]);
+  db.close();
+});
+
+test("confidence feedback distinguishes guesses and confident mistakes",()=>{
+  assert.match(reflection(1,"guess"),/Correct on a guess/);
+  assert.match(reflection(0,"confident"),/High-confidence mistake/);
+  assert.notEqual(reflection(0,"unsure"),reflection(1,"unsure"));
+  assert.doesNotMatch(reflection(1,null),/guess/i);
+});
+
 test("free study saves exactly 25 practice and 10 mock answers without granting Standard",async()=>{
   const {db,env}=setup(),now=Date.now(),digest="a".repeat(64);
   const id=await enrol(env,"test","free@example.test","v1",now);
@@ -359,7 +427,15 @@ test("free study saves exactly 25 practice and 10 mock answers without granting 
     for(let i=1;i<=count;i++){
       const html=await study(env.BETA_DB,id,mode);
       assert.equal(html.includes("Answer:"),mode==="practice" && i>1);
-      assert.ok(await save(env.BETA_DB,digest,member,mode,i,i%4,now,1));
+      assert.match(html,/How confident are you/);
+      if(i===1)assert.equal(await save(env.BETA_DB,digest,member,mode,i,i%4,now,1,"bad"),false);
+      assert.ok(await save(env.BETA_DB,digest,member,mode,i,i%4,now,1,"unsure"));
+      if(mode==="mock" && i===1){
+        const form=new URLSearchParams("mode=mock&position=1&bookmark=1");
+        assert.equal(await bookmark(env.BETA_DB,digest,form,now),false);
+        assert.doesNotMatch(await revisionPage(env.BETA_DB,id),/Mock · 1/);
+        assert.doesNotMatch(await study(env.BETA_DB,id,mode),/Bookmark question|Think like a security manager/);
+      }
       assert.equal(await save(env.BETA_DB,digest,member,mode,i,0,now,1),false);
     }
     const home=await dashboard(env.BETA_DB,member,now,"",domainSummary);
@@ -368,12 +444,32 @@ test("free study saves exactly 25 practice and 10 mock answers without granting 
     assert.match(home,/Review results/);
     const review=await study(env.BETA_DB,id,mode);
     assert.equal(review.split("Answer:").length-1,count);
+    assert.equal(review.split("Think like a security manager").length-1,count);
+    if(mode==="mock"){
+      assert.ok(await bookmark(env.BETA_DB,digest,new URLSearchParams("mode=mock&position=1&bookmark=1"),now));
+      assert.match(await revisionPage(env.BETA_DB,id),/Mock · 1 · Bookmarked/);
+    }
     assert.ok(!review.includes("Save answer"));
     assert.equal(await save(env.BETA_DB,digest,member,mode,count+1,0,now,1),false);
   }
   assert.equal(db.prepare("SELECT count(*) n FROM learner_access_grants").get()?.n,0);
   assert.ok(!await access(env.BETA_DB,digest,now+10000));
   db.close();
+});
+
+test("weekly goals roll over at UTC midnight and stop at the exam",()=>{
+  const p={hours:5,anchor:"2026-12-28",revision:1,confidence:"22222222",target:null,reminders:0,experience:1};
+  const done=new Set(["2026-12-29","2027-01-03"]);
+  assert.match(studyWeek(p,Date.parse("2027-01-03T23:59:59Z"),done),/2 of 7 sessions/);
+  assert.match(studyWeek(p,Date.parse("2027-01-04T00:00:00Z"),done),/0 of 7 sessions/);
+  const short={...p,target:"2026-12-30"};
+  const html=studyWeek(short,Date.parse("2026-12-29"),done);
+  assert.match(html,/1 of 2 sessions/);
+  assert.match(html,/85 minutes planned/);
+  assert.equal(studyWeek(short,Date.parse(short.target),done),"");
+  const rows=Array.from({length:10},(_,i)=>({position:i+1,correct:i<5?0:1}));
+  assert.match(domainSummary(rows),/Latest five · 5\/5.*Previous five · 0\/5/);
+  assert.doesNotMatch(domainSummary(rows.slice(1)),/Previous five/);
 });
 
 test("CISSP plan balances time, prioritises misses and stops before the exam",()=>{
@@ -393,6 +489,7 @@ test("staff candidates cover immutable V1 and require separate approval",async()
   const {env}=setup(false);
   const {items}=await qualityReport(env.BETA_DB);
   assert.equal(items.length,35);
+  const stems=new Set<string>();
   for(const mode of ["practice","mock"] as const){
     const rows=items.filter(row=>row.mode===mode);
     assert.equal(rows.length,samples[mode].length);
@@ -402,12 +499,18 @@ test("staff candidates cover immutable V1 and require separate approval",async()
       assert.ok(body);
       assert.ok(qualitySchema.safeParse({...row,action:"revise",body}).success);
       assert.equal(body[5],samples[mode][row.position-1][5]);
+      const stem=body[0].trim().toLowerCase();
+      assert.ok(!stems.has(stem));
+      stems.add(stem);
+      assert.notEqual(body[0],samples[mode][row.position-1][0]);
+      assert.doesNotMatch(body[6],/\b(?:option|answer|choice) [A-D]\b/);
+      assert.ok(body[6].length>=90);
       const sizes=body.slice(1,5).map(s=>String(s).length);
       const key=sizes.splice(body[5],1)[0];
       if(key>Math.max(...sizes))longest++;
       if(key<Math.min(...sizes))shortest++;
     }
-    assert.ok(Math.max(longest,shortest)<=rows.length*0.4);
+    assert.ok(Math.max(longest,shortest)<=rows.length*0.3);
   }
 });
 
@@ -432,6 +535,9 @@ test("CISSP quality gates drafts, scoped reviews, reports and historical answers
   for(const row of db.prepare("SELECT * FROM beta_items").all())
     assert.deepEqual(JSON.parse(String(row.body)),samples[row.mode as keyof typeof samples][Number(row.position)-1]);
   const submit=()=>save(store,digest,member,"practice",1,0,now,1);
+  const blocked=await dashboard(store,member,now);
+  assert.equal(blocked.split("Next question under review").length,3);
+  assert.doesNotMatch(blocked,/value="claim"/);
   assert.match(await study(store,id,"practice"),/under review/);
   assert.equal(await submit(),false);
   assert.equal(await act("publish"),false);
@@ -495,7 +601,20 @@ test("Beta insights limit activity to consent, deduplicate, mature cohorts and p
   assert.equal(first.counts?.mockDone,1);
   assert.equal(first.feedback.length,2);
   assert.ok(!JSON.stringify(first).includes(id));
-  assert.ok(!JSON.stringify(first).includes("Unsure"));
+  assert.ok(!JSON.stringify(first.feedback).includes("Unsure"));
+  assert.equal(first.funnel.activationPct,null);
+  assert.equal(first.funnel.paidConversionPct,null);
+  assert.equal(first.interest.find(r=>r.answer==="Yes")?.responses,1);
+  assert.equal(await feedback("kind=survey&rating=3&detail=No&reason=private"),false);
+  assert.ok(await feedback("kind=survey&rating=3&detail=No&reason=Free+is+enough"));
+  const week=await insights(store,t+7*day);
+  assert.equal(week.funnel.activationPct,100);
+  assert.equal(week.funnel.complimentaryClaimPct,100);
+  assert.equal(week.funnel.studiedAndClaimed,1);
+  assert.equal(week.funnel.studiedWithoutClaim,0);
+  assert.equal(week.funnel.day7ReturnPct,null);
+  assert.equal(week.interest.find(r=>r.answer==="No")?.responses,1);
+  assert.match(JSON.stringify(week.feedback),/Free is enough/);
   assert.equal((await insights(store,t+7*day)).counts?.weekly,0);
   await record(store,digest,"study",t+7*day);
   assert.equal((await insights(store,t+7*day)).counts?.eligible7,0);
@@ -509,6 +628,9 @@ test("Beta insights limit activity to consent, deduplicate, mature cohorts and p
   db.prepare("INSERT INTO beta_test_accounts VALUES (?)").run(id);
   const excluded=await insights(store,t+31*day);
   assert.equal(excluded.counts?.members,0);
+  assert.equal(excluded.funnel.registrations,0);
+  assert.equal(excluded.funnel.activationPct,null);
+  assert.equal(excluded.interest.reduce((n,r)=>n+r.responses,0),0);
   assert.equal(excluded.feedback.length,0);
   await pruneInsights(store,t+410*day);
   assert.equal(db.prepare("SELECT count(*) n FROM beta_activity").get()?.n,0);
@@ -553,9 +675,15 @@ test("Beta privacy requires policy approval, scoped exports and reviewed local e
   db.prepare("INSERT INTO beta_feedback VALUES (?,'feature','Mobile improvements','',?)").run(other,now);
   db.prepare("INSERT INTO beta_feedback VALUES (?,'feature','More questions','',?)").run(id,now);
   assert.ok(await respond(store,token,new URLSearchParams("kind=consent&value=1"),now));
+  db.prepare("INSERT INTO beta_diagnostic VALUES (?,1,3,0,?)").run(id,now);
+  db.prepare("INSERT INTO beta_diagnostic VALUES (?,1,1,1,?)").run(other,now);
+  db.prepare("INSERT INTO beta_answers(user_id,mode,position,choice,correct,answered_at,revision) VALUES (?,'practice',1,0,0,?,1)").run(id,now);
+  db.prepare("INSERT INTO beta_reviews VALUES (?,'practice',1,1,0,0,0,?,'2027-01-01')").run(id,now);
   const file=await act("action=export");
   assert.ok(file instanceof Response);
   const body=await file.text();
+  assert.equal(JSON.parse(body).reviews.length,1);
+  assert.deepEqual(JSON.parse(body).diagnosticV1,[{position:1,choice:3,correct:0,answered_at:now}]);
   assert.match(body,/More questions/);
   assert.doesNotMatch(body,/Mobile improvements/);
   assert.equal(await act("action=export",now+601000),false);
@@ -575,6 +703,9 @@ test("Beta privacy requires policy approval, scoped exports and reviewed local e
   assert.ok(await process("review"));
   assert.equal(await process("purged","wrong"),false);
   assert.ok(await process("purged","ERASE "+ticket.id));
+  assert.equal(db.prepare("SELECT count(*) n FROM beta_reviews WHERE user_id=?").get(id)?.n,0);
+  assert.equal(db.prepare("SELECT count(*) n FROM beta_diagnostic WHERE user_id=?").get(id)?.n,0);
+  assert.equal(db.prepare("SELECT count(*) n FROM beta_diagnostic WHERE user_id=?").get(other)?.n,1);
   assert.equal(await access(store,token,now),null);
   assert.equal(await act("action=export"),false);
   assert.equal(db.prepare("SELECT count(*) n FROM beta_feedback WHERE user_id=?").get(id)?.n,0);
@@ -644,11 +775,147 @@ test("private rehearsal binds the verified Cognito subject and closes public int
   assert.equal(result.status,303);
   const session=result.headers.getSetCookie().find(s=>s.startsWith("__Host-certpath_session="))!.split(";")[0];
   assert.equal((await betaRequest(request("/account",session),env)).status,200);
+  const path="/sample/diagnostic";
+  assert.equal((await betaRequest(request(path,session),env)).status,404);
+  const preview={...env,BETA_DIAGNOSTIC:"preview"};
+  const home=async()=> (await betaRequest(request("/account",session),preview)).text();
+  assert.match(await home(),/Start diagnostic/);
+  assert.equal((await betaRequest(request(path,session),preview)).status,409);
+  const claim=await betaRequest(request("/devices",session,"action=claim&next=diagnostic"),preview);
+  assert.equal(claim.headers.get("Location"),path);
+  const cookies=session+"; "+claim.headers.get("set-cookie")!.split(";")[0];
+  const sendAnswer=async(payload:string)=> (await betaRequest(request(path,cookies,payload),preview)).status;
+  assert.equal(await sendAnswer("position=2&choice=0"),409);
+  assert.equal(await sendAnswer("position=1&choice=0&choice=2"),409);
+  for(let pos=1;pos<=24;pos++){
+    const screen=await (await betaRequest(request(path,cookies),preview)).text();
+    assert.ok(screen.includes("Question "+pos+" of 24"));
+    assert.equal(screen.split('type="radio"').length,5);
+    assert.doesNotMatch(screen,/of 3 correct/);
+    const option=pos===1?screen.match(/value="([0-3])"> Transfer<\/label>/)?.[1]:"0";
+    assert.ok(option);
+    assert.equal(await sendAnswer("position="+pos+"&choice="+option),303);
+    if(pos===1){
+      assert.equal(await sendAnswer("position=1&choice=0"),409);
+      assert.equal(db.prepare("SELECT correct FROM beta_diagnostic WHERE position=1").get()?.correct,1);
+      assert.match(await home(),/Resume diagnostic/);
+    }
+  }
+  const summary=await (await betaRequest(request(path,session),preview)).text();
+  assert.equal(summary.split("of 3 correct").length,9);
+  assert.match(summary,/cannot predict a pass/);
+  assert.match(await home(),/View my results/);
+  assert.match(await home(),/8 of 8 domains attempted · 0 of 8 with enough/);
+  assert.match(await home(),/New answers · 24 · Retries · 0/);
+  assert.equal(db.prepare("SELECT count(*) n FROM beta_answers").get()?.n,0);
   assert.equal((await betaRequest(request("/account",session),{...env,BETA_TEST_SUBJECT:crypto.randomUUID()})).status,403);
   assert.equal((await betaRequest(request("/redeem",session,"code=FOUNDING100"),env)).status,403);
   assert.equal((await betaRequest(request("/logout",session,"logout"),env)).status,303);
   assert.equal((await betaRequest(request("/account",session),env)).status,403);
   assert.equal((await login()).status,303);
   assert.equal(db.prepare("SELECT count(*) n FROM beta_members").get()?.n,1);
+  db.close();
+});
+
+test("study momentum counts distinct UTC days and keeps earned milestones after a break",()=>{
+  const rows=["2026-12-30","2026-12-31","2027-01-01","2027-01-01","2027-02-01"].map(stamp=>({stamp,answers:3,reviews:1,planned:1}));
+  const render=(d:string)=>activityCard(rows,Date.parse(d));
+  const card=render("2027-01-02T23:59:59Z");
+  assert.match(card,/Current streak · 3 days/);
+  assert.match(card,/3 active · Goal reached/);
+  assert.match(card,/Study days · 3 · Next milestone · 5/);
+  assert.match(card,/My badges · 3 of 4 earned/);
+  assert.equal(card.split("<time ").length,29);
+  assert.equal(card.split("New answers").length,4);
+  assert.doesNotMatch(card,/2027-02-01/);
+  assert.match(render("2027-01-03"),/Current streak · 0 days.*Personal best · 3 days/);
+  assert.match(render("2027-01-08"),/0 active/);
+  assert.match(render("2027-01-30"),/Explore practice/);
+  assert.match(activityCard([],Date.parse("2027-01-01")),/0 of 4 earned/);
+});
+
+test("domain suggestions require distinct answers and separate confidence and retries",()=>{
+  const baseline=Array.from({length:24},(_,i)=>({position:i+1,correct:1}));
+  const one={position:1,correct:1};
+  assert.doesNotMatch(domainSummary([one],baseline.slice(1)),/Diagnostic ·/);
+  assert.doesNotMatch(domainSummary([one],baseline.map(r=>({...r,position:1}))),/Diagnostic ·/);
+  const card=domainSummary([one,one],baseline);
+  assert.match(card,/Early strength · 4\/4/);
+  assert.match(card,/1 of 8 with enough/);
+  assert.match(card,/Exam readiness · Insufficient evidence/);
+  assert.match(domainSummary([{...one,confidence:"guess"}],baseline),/Keep practising · 4\/4/);
+  const low=domainSummary([{position:3,correct:0,last_correct:1}],baseline.map(r=>({...r,correct:0})),false);
+  assert.match(low,/Suggested focus · Asset Security/);
+  assert.match(low,/Review first · 0\/4/);
+  assert.match(low,/Latest retries · 1 of 1 correct/);
+  assert.doesNotMatch(low,/href="#standard"/);
+  assert.match(domainSummary([],baseline),/More evidence needed · 3\/3/);
+});
+
+test("plan guidance follows evidence and preserves the coupon and Premium gates",()=>{
+  const rows=Array.from({length:5},(_,i)=>({position:i+1,correct:i===2?0:1}));
+  assert.doesNotMatch(domainSummary(rows.slice(1)),/#standard/);
+  assert.match(domainSummary(rows),/Review your missed answers in Asset Security first/);
+  assert.match(domainSummary(rows),/href="#standard"/);
+  assert.doesNotMatch(domainSummary(rows,[],false),/#standard/);
+  const practice={kind:"Practice",question_count:10},mock={kind:"Timed mock",question_count:25};
+  const history=[practice,practice,mock];
+  assert.match(comparePlans(false,[],true),/30 days.*No card or automatic renewal.*href="#coupon"/);
+  assert.doesNotMatch(comparePlans(false,history),/#coupon|consider an adaptive/);
+  assert.doesNotMatch(comparePlans(true,[practice,mock]),/consider an adaptive/);
+  assert.doesNotMatch(comparePlans(true,[practice,practice,{...mock,question_count:24}]),/consider an adaptive/);
+  assert.match(comparePlans(true,history),/Premium · Planned.*consider an adaptive/);
+  assert.doesNotMatch(comparePlans(true,history,true),/#coupon|<form/);
+});
+
+test("Phase 13E rehearses every revision and shuffled learner answer in isolation",async()=>{
+  const {db,env}=setup(false),now=Date.now(),store=env.BETA_DB;
+  const digest="a".repeat(64),editor="b".repeat(64);
+  const id=await enrol(env,"q","q@example.test","v1",now);
+  assert.ok(id);
+  db.exec(`
+    INSERT INTO users(id,status,created_at,updated_at) VALUES ('editor','active',1,1);
+    INSERT INTO staff_roles(user_id,role,active,changed_by_ref,operation_id,reason,changed_at)
+      VALUES('editor','global_admin',1,'fixture','role','test',1);
+    INSERT INTO certifications(id,slug,display_name,created_by_user_id,created_operation_id,created_at)
+      VALUES ('exam','cissp','CISSP','editor','exam-op',1);
+  `);
+  db.prepare("INSERT INTO app_sessions(token_digest,user_id,created_at,expires_at) VALUES (?,?,?,?)").run(digest,id,now,now+60000);
+  db.prepare("INSERT INTO app_sessions(token_digest,user_id,created_at,expires_at,mfa_method,mfa_verified_at) VALUES (?,'editor',?,?, 'totp',?)").run(editor,now,now+60000,now);
+  const member=await access(store,digest,now);
+  assert.ok(member);
+  const encode=(v:string)=>v.replaceAll("&","&amp;").replaceAll("<","&lt;").replaceAll(">","&gt;");
+  const {items}=await qualityReport(store);
+  for(const mode of ["practice","mock"] as const){
+    const rows=items.filter(r=>r.mode===mode).sort((a,b)=>a.position-b.position);
+    assert.equal(rows.length,samples[mode].length);
+    for(const {position,candidate:body} of rows){
+      assert.ok(body);
+      const act=(action:string,revision:number)=>decide(store,"editor",editor,"exam",
+        {allowedMethods:["totp"],maxAgeMs:60000},now,{mode,position,revision,action,...(action==="revise"?{body}:{})});
+      assert.ok(await act("revise",1));
+      assert.equal(await act("review",1),false);
+      assert.equal(await act("publish",2),false);
+      assert.ok(await act("review",2));
+      assert.ok(await act("publish",2));
+      const page=await study(store,id,mode);
+      assert.ok(page.includes(encode(body[0])));
+      const choices=Array.from(page.matchAll(/name="choice" value="([0-3])"> ([^<]+)<\/label>/g));
+      assert.equal(choices.length,4);
+      const correct=position%2;
+      const original=(body[5]+1-correct)%4;
+      const selected=choices.find(m=>m[2]===encode(String(body[original+1])));
+      assert.ok(selected);
+      assert.ok(await save(store,digest,member,mode,position,Number(selected[1]),now,2));
+      const saved=db.prepare("SELECT correct,revision,choice FROM beta_answers WHERE mode=? AND position=?").get(mode,position);
+      assert.deepEqual([saved?.correct,saved?.revision,saved?.choice],[correct,2,original]);
+      const result=await study(store,id,mode);
+      assert.equal(result.includes(encode(body[6])),mode==="practice" || position===rows.length);
+      if(position===rows.length){
+        assert.ok(result.includes(Math.ceil(rows.length/2)+" of "+rows.length+" correct"));
+        for(const r of rows)assert.ok(r.candidate && result.includes(encode(r.candidate[6])));
+      }
+    }
+  }
   db.close();
 });
