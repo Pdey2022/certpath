@@ -1,4 +1,4 @@
-import { learnerCouponVisible } from "../../workers/learner-email";
+import { learnerCouponVisible, pilotMockAvailable } from "../../workers/learner-email";
 import { PilotRecovery } from "../components/pilot-recovery";
 import StudyDevices from "../components/study-devices";
 import { shopSchema, trialResponse } from "@certpath/contracts";
@@ -45,8 +45,9 @@ export default function LearnerDashboardRoute({
       mobileNavigation="learner"
       links={links}
       limitedRelease={loaderData.limitedRelease}
+      mockAvailable={loaderData.mockAvailable}
     >
-      <LearnerDashboard limitedRelease={loaderData.limitedRelease} key={String(activated)} coupons={loaderData.coupons && !activated}
+      <LearnerDashboard limitedRelease={loaderData.limitedRelease} mockAvailable={loaderData.mockAvailable} key={String(activated)} coupons={loaderData.coupons && !activated}
         shop={"staging" in loaderData && loaderData.staging === true}
         couponForm={<div id="pilot-coupon" tabIndex={-1}><PilotCoupon onActivated={() => setActivated(true)} /></div>} />
       {activated && <p role="status">Standard access activated.</p>}
@@ -70,6 +71,8 @@ export default function LearnerDashboardRoute({
 export function loader({ request, context }: Route.LoaderArgs) {
   const env: {
     PILOT_COUPONS_ENABLED?: string;
+    PILOT_PRACTICE_ENABLED?: string;
+    PILOT_MOCKS_ENABLED?: string;
     PILOT_ENTRY_MODE?: string;
     PUBLIC_LEARNER_RELEASE?: string;
     PILOT_REGISTRATION_LIMIT?: string;
@@ -94,7 +97,7 @@ export function loader({ request, context }: Route.LoaderArgs) {
     env.PAYMENT_PROVIDER === "stripe-test" &&
     env.COMMERCE_ENABLED === "true";
   if (enabled && origin === "https://127.0.0.1:8787") {
-    return { sandboxExam: env.LOCAL_SANDBOX_EXAM ?? null, coupons: false, limitedRelease: false };
+    return { sandboxExam: env.LOCAL_SANDBOX_EXAM ?? null, coupons: false, limitedRelease: false, mockAvailable: true };
   }
   const staging =
     enabled &&
@@ -105,6 +108,7 @@ export function loader({ request, context }: Route.LoaderArgs) {
   return {
     staging,
     limitedRelease: origin === "https://app.certpath.uk",
+    mockAvailable: origin !== "https://app.certpath.uk" || pilotMockAvailable(env,origin),
     coupons: learnerCouponVisible(env, origin),
     sandboxExam: staging ? (env.STAGING_SANDBOX_EXAM ?? null) : null,
   };

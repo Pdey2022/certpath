@@ -1,5 +1,6 @@
 import {studyGuard} from "./study-lease.ts";
 import type { TimedMockAttemptResponse } from "@certpath/contracts";
+import { graceWindowMs } from "../entitlements.ts";
 import type { SecurityDatabase, D1PreparedStatement } from "./database.ts";
 import type { PracticeResult } from "./practice.ts";
 import { recordReadinessForAttempt } from "./readiness-snapshots.ts";
@@ -86,7 +87,7 @@ function activeSessionSql(alias: string): string {
   )`;
 }
 
-function activeGrantSql(alias: string): string {
+function activeGrantSql(alias: string, completedReview = false): string {
   return `EXISTS (
     SELECT 1 FROM learner_access_grants AS active_grant
     WHERE active_grant.user_id = ${alias}.user_id
@@ -94,7 +95,7 @@ function activeGrantSql(alias: string): string {
       AND active_grant.feature = 'standard'
       AND active_grant.revoked_at IS NULL
       AND active_grant.starts_at <= ?
-      AND active_grant.expires_at > ?
+      AND active_grant.expires_at > ${completedReview ? `CASE WHEN ${alias}.state = 'completed' THEN ? ELSE ? END` : "?"}
   )`;
 }
 
@@ -349,6 +350,7 @@ async function loadResponse(
   tokenDigest: string,
   attemptId: string,
   now: number,
+  allowGrace = false,
 ): Promise<TimedMockAttemptResponse | null> {
   await finishExpired(database, userId, tokenDigest, attemptId, now);
   const rows = await database
@@ -360,7 +362,8 @@ async function loadResponse(
               attempt.deadline_at, attempt.create_request_id,
               attempt.completion_request_id, attempt.created_at, attempt.updated_at,
               attempt.completed_at, item.position, item.question_revision_id,
-              item.snapshot_json, answer.selected_option_key, answer.is_correct
+              item.snapshot_json, answer.selected_option_key, answer.is_correct,
+              ${activeGrantSql("attempt")} AS has_active_standard
        FROM timed_mock_attempts AS attempt
        JOIN exam_versions AS exam_version
          ON exam_version.certification_id = attempt.certification_id
@@ -370,11 +373,11 @@ async function loadResponse(
          ON answer.attempt_id = item.attempt_id AND answer.position = item.position
        WHERE attempt.id = ? AND attempt.user_id = ?
          AND ${activeSessionSql("attempt")}
-         AND ${activeGrantSql("attempt")}
+         AND ${activeGrantSql("attempt", true)}
        ORDER BY item.position`,
     )
-    .bind(attemptId, userId, tokenDigest, now, now, now)
-    .all<MockItemRow>();
+    .bind(now, now, attemptId, userId, tokenDigest, now, now, allowGrace ? now - graceWindowMs : now, now)
+    .all<MockItemRow & { has_active_standard: number }>();
   const first = rows.results[0];
   if (!first) return null;
   const row: MockRow = {
@@ -399,10 +402,13 @@ async function loadResponse(
   };
   const isComplete = row.state === "completed";
   const answeredCount = rows.results.filter((item) => item.selected_option_key !== null).length;
+  const reviewItems = first.has_active_standard
+    ? rows.results
+    : rows.results.filter((item) => item.selected_option_key !== null);
   return {
     attempt: summarize(row, answeredCount),
     serverNow: now,
-    items: rows.results.map((item) => {
+    items: reviewItems.map((item) => {
       const snapshot = JSON.parse(item.snapshot_json) as MockSnapshot;
       const answered = item.selected_option_key !== null;
       return {
@@ -441,11 +447,11 @@ export async function listTimedMockAttempts(
        WHERE attempt.user_id = ? AND attempt.certification_id = ?
          AND attempt.exam_version_id = ?
          AND ${activeSessionSql("attempt")}
-         AND ${activeGrantSql("attempt")}
+         AND ${activeGrantSql("attempt", true)}
        ORDER BY attempt.created_at DESC, attempt.id DESC
        LIMIT 20`,
     )
-    .bind(userId, certificationId, examVersionId, tokenDigest, now, now, now)
+    .bind(userId, certificationId, examVersionId, tokenDigest, now, now, now - graceWindowMs, now)
     .all<{ id: string }>();
   if (attempts.results.length === 0) {
     const hasGrant = await database
@@ -463,13 +469,13 @@ export async function listTimedMockAttempts(
            )
          LIMIT 1`,
       )
-      .bind(userId, certificationId, now, now, tokenDigest, now)
+      .bind(userId, certificationId, now, now - graceWindowMs, tokenDigest, now)
       .first<{ 1: number }>();
     if (!hasGrant) return { ok: false, reason: "access-required" };
   }
   const summaries: ReturnType<typeof summarize>[] = [];
   for (const { id } of attempts.results) {
-    const response = await loadResponse(database, userId, tokenDigest, id, now);
+    const response = await loadResponse(database, userId, tokenDigest, id, now, true);
     if (response) summaries.push(response.attempt);
   }
   return { ok: true, value: { items: summaries } };
@@ -481,8 +487,9 @@ export async function getTimedMockAttempt(
   tokenDigest: string,
   attemptId: string,
   now: number,
+  allowGrace = false,
 ): Promise<MockResult<TimedMockAttemptResponse>> {
-  const response = await loadResponse(database, userId, tokenDigest, attemptId, now);
+  const response = await loadResponse(database, userId, tokenDigest, attemptId, now, allowGrace);
   if (response) return { ok: true, value: response };
   const owned = await database
     .prepare("SELECT certification_id FROM timed_mock_attempts WHERE id = ? AND user_id = ?")

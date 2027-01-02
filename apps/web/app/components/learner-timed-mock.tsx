@@ -74,7 +74,7 @@ function formatTime(seconds: number): string {
   return `${minutes}:${String(remainder).padStart(2, "0")}`;
 }
 
-export function LearnerTimedMock() {
+export function LearnerTimedMock({limitedRelease=false}:{limitedRelease?:boolean}={}) {
   const location = useLocation();
   const navigate = useNavigate();
   const [scopes, setScopes] = useState<PracticeScope[]>([]);
@@ -641,11 +641,10 @@ export function LearnerTimedMock() {
 
   return (
     <section className="learner-practice timed-mock">
-      <p className="eyebrow">CertPath practice · server-timed</p>
+      {!limitedRelease && <p className="eyebrow">CertPath practice · server-timed</p>}
       <h1>Timed mock exam</h1>
       <p className="intro">
-        A fixed 15-minute, 10-question practice mock. Your timer continues while
-        you are away. This is CertPath practice, not an official certification exam.
+        {limitedRelease ? "Test your knowledge under timed conditions. Your timer continues while you are away. This is a practice assessment, not an official certification exam." : "A fixed 15-minute, 10-question practice mock. Your timer continues while you are away. This is CertPath practice, not an official certification exam."}
       </p>
 
       {error && <p className="form-errors" role="alert">{error}</p>}
@@ -727,7 +726,7 @@ export function LearnerTimedMock() {
 
       {!attempt ? (
         <div className="card mock-setup">
-          <h2>Choose an authorized exam</h2>
+          <h2>{limitedRelease ? "Choose your certification" : "Choose an authorized exam"}</h2>
           {scopes.length === 0 ? (
             <p>
               No active Standard access or configured CertPath practice mock is
@@ -736,7 +735,7 @@ export function LearnerTimedMock() {
           ) : (
             <>
               <label>
-                Certification and exam version
+                {limitedRelease ? "Certification" : "Certification and exam version"}
                 <select
                   value={scopeKeyValue}
                   onChange={(event) => setScopeKeyValue(event.currentTarget.value)}
@@ -744,7 +743,7 @@ export function LearnerTimedMock() {
                   {!scopeKeyValue && <option value="">Choose an exam</option>}
                     {scopes.map((item) => (
                     <option key={scopeKey(item)} value={scopeKey(item)}>
-                      {item.certificationName} · {item.examVersionTitle}
+                      {item.certificationName}{!limitedRelease || scopes.filter(s=>s.certificationName===item.certificationName).length>1 ? ` · ${item.examVersionTitle}` : ""}
                     </option>
                   ))}
                 </select>
@@ -787,6 +786,7 @@ export function LearnerTimedMock() {
                     : "This result is finalized and cannot be changed."}
                 </p>
               </header>
+              {attempt.items.length === 0 && <p>There are no answered questions to review.</p>}
               {attempt.items.map((item) => (
                 <article className="card practice-question-card" key={item.position}>
                   <p className="eyebrow">Question {item.position + 1}</p>
