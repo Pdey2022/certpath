@@ -494,7 +494,13 @@ it("bounds public email signup at 25 under contention",async()=>{
   const {issued}=await res.json() as {issued:number};
   return (await call("email",{...start,action:"confirm",issued,code:messages.get(email)})).status;
  };
- for(let i=1;i<=24;i++)expect(await enroll(i)).toBe(201);
+ // Earlier recovery cases can already occupy places on the shared issuer.
+ const count=async()=> (await env.DB.prepare("SELECT count(*) AS n FROM auth_identities WHERE issuer=?")
+   .bind("https://app.certpath.uk/auth/email").first<{n:number}>())!.n;
+ const existing=await count();
+ expect(existing).toBeLessThanOrEqual(24);
+ for(let i=1;i<=24-existing;i++)expect(await enroll(i)).toBe(201);
+ expect(await count()).toBe(24);
  expect((await Promise.all([enroll(25),enroll(26)])).sort()).toEqual([201,409]);
- expect((await env.DB.prepare("SELECT count(*) AS n FROM learner_password_credentials").first<{n:number}>())?.n).toBe(25);
+ expect(await count()).toBe(25);
 },60000);
