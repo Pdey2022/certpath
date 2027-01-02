@@ -437,3 +437,28 @@ test("an unavailable linked mock never defaults to a different exam", async () =
   await screen.findByRole("option", { name: /Synthetic certification/ });
   assert.equal((screen.getByLabelText(/Certification and exam version/) as HTMLElement & {value:string}).value, "");
 });
+
+
+test("grace review restores only answered items without an active mock scope", async () => {
+  const result = makeAttempt({completed:true, selectedOptionKey:"A"});
+  const writes:string[]=[];
+  globalThis.fetch = async (input, init) => {
+    const path = new URL(String(input), browser.location.href).pathname;
+    if ((init?.method ?? "GET") !== "GET") writes.push(path);
+    if (path === "/api/practice/scopes") return jsonResponse({items:[]});
+    if (path === "/api/practice/mocks/mock-1") {
+      return jsonResponse({...result,items:result.items.slice(0,1)});
+    }
+    throw Error("Unexpected grace request " + path);
+  };
+  renderMock("?attemptId=mock-1");
+  await screen.findByRole("heading",{name:"Mock results"});
+  assert.ok(screen.getByText("1 / 10 correct"));
+  assert.ok(screen.getByText("Synthetic answer explanation."));
+  assert.equal(screen.queryByText("Synthetic mock question 2?"),null);
+  assert.equal(screen.queryByRole("button",{name:"Submit mock"}),null);
+  fireEvent.click(screen.getByRole("button",{name:"Back to timed mocks"}));
+  await screen.findByText(/No active Standard access/);
+  assert.equal(screen.queryByRole("button",{name:"Start timed mock"}),null);
+  assert.deepEqual(writes,[]);
+});
