@@ -3,8 +3,8 @@ import { staffSession } from "./staff-session";
 import { isAdminSurfacePath, provisionFirstPilotOwner } from "@certpath/api";
 import { verifyRehearsal, verifyPilotStaff, pilotStaffOrigin } from "./pilot-access";
 import { createRequestHandler, RouterContextProvider } from "react-router";
-import { emailChallenge, learnerEntry, publicLearnerPath, pilotMockAvailable } from "./learner-email";
-import { api, activeStudentPage, stagingTesterGate } from "@certpath/api";
+import { emailChallenge, learnerEntry, learnerRetentionDue, publicLearnerPath, pilotMockAvailable } from "./learner-email";
+import { api, activeStudentPage, expireInactiveLearners, stagingTesterGate } from "@certpath/api";
 import { cloudflareContext } from "../app/lib/cloudflare-context";
 import {
   pathMatchesPrefix,
@@ -30,7 +30,7 @@ function notFound(): Response {
   );
 }
 
-type PilotEnv = Env & { PUBLIC_LEARNER_RELEASE?:string; PILOT_REGISTRATION_LIMIT?:string; PILOT_ENTRY_MODE?: string; STAGING_TESTER_IPS?: string;
+type PilotEnv = Env & { LEARNER_RETENTION_ENABLED?:string; PUBLIC_LEARNER_RELEASE?:string; PILOT_REGISTRATION_LIMIT?:string; PILOT_ENTRY_MODE?: string; STAGING_TESTER_IPS?: string;
   PILOT_EMAIL_MODE?: string; LEARNER_REGISTRATION?: string; LEARNER_RECOVERY?:string;
   PILOT_COUPONS_ENABLED?:string; PILOT_PRACTICE_ENABLED?:string; PILOT_MOCKS_ENABLED?:string;
   PILOT_ACCESS_AUD?:string; PILOT_EMAIL_RECIPIENT?:string; PILOT_TEST_RECIPIENT?:string; PILOT_EMAIL_KEY?:string; PILOT_TURNSTILE_SECRET?:string; PILOT_TURNSTILE_SITE?:string;
@@ -41,6 +41,11 @@ type PilotEnv = Env & { PUBLIC_LEARNER_RELEASE?:string; PILOT_REGISTRATION_LIMIT
 
 // The rehearsal requires both signed Access identity and learner authentication for private pages.
 export default {
+  scheduled(controller, env: PilotEnv, ctx) {
+    if (learnerRetentionDue(env, controller.cron)) {
+      ctx.waitUntil(expireInactiveLearners(env.DB));
+    }
+  },
   async fetch(request, env: PilotEnv, ctx) {
     if (env.PILOT_ENTRY_MODE==="pilot-staff") {
       const url=new URL(request.url);
@@ -91,7 +96,7 @@ export default {
           !env.CSRF_HMAC_SECRET || env.CSRF_HMAC_SECRET.length<32 || env.CSRF_HMAC_SECRET===env.PILOT_EMAIL_KEY ||
           !env.PILOT_TURNSTILE_SECRET || !env.PILOT_TURNSTILE_SITE || !env.PILOT_MAIL || !env.DB) return notFound();
       if (entry.kind==="rehearsal" && !await verifyRehearsal(request,env.PILOT_ACCESS_AUD,entry.recipient)) return notFound();
-      if (access==="session" && !await activeStudentPage(env.DB,request.headers.get("Cookie"))) {
+      if (access==="session" && !await activeStudentPage(env.DB,request.headers.get("Cookie"),true)) {
         return new Response(null,{status:url.pathname.startsWith("/api/")?401:302,
           headers:{"Cache-Control":"private, no-store","X-Robots-Tag":"noindex, nofollow",Location:"/sign-in"}});
       }

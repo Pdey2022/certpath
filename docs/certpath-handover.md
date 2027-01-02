@@ -549,3 +549,7 @@ The Worker and learner UI reuse the same mock switch for protected rehearsal and
 ## 15D26 — Learner notices and registration acceptance
 
 Keep public registration closed and the protected pilot unchanged. The owner selected privacy@certpath.uk and 12 months from last account activity for learner account and study data. No postal address was supplied for this online service. Confirm the operator identity, contact requirements, mailbox monitoring, provider details and deletion behaviour before publication. The draft records versioned terms acceptance separately from email consent. Replace the draft version and publish reviewed notices together before enabling this flow. Verify delivery beyond the pilot recipients and rehearse grace-period result access before opening intake.
+
+## 15D27 - Free beta retention
+
+Use the existing learner session, email and study schema. Migration 0035 and the gated hourly cleanup implement the 12-month inactivity rule. See docs/beta-privacy.md for scope, rehearsal, exclusions and restore checks. Pending deployment and isolated rehearsal. The sole trader is arranging a business address. Leave registration closed, the owner pilot protected and the schedule off.

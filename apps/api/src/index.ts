@@ -233,18 +233,30 @@ export {
 export { studentMobility } from "./security/staging-gate.ts";
 import { sessionCookieName, sessionCookieToken, sessionDigest, STAGING_SESSION_COOKIE } from "./security/http-session.ts";
 
-export async function activeStudentPage(db: ApiBindings["DB"], cookie: string | null) {
+export async function activeStudentPage(db: ApiBindings["DB"], cookie: string | null, trackActivity = false) {
   const token = sessionCookieToken(cookie);
   if (!token || sessionCookieName(cookie) !== STAGING_SESSION_COOKIE) return false;
   const row = await db.withSession("first-primary").prepare(
-    `SELECT 1 FROM app_sessions s JOIN users u ON u.id=s.user_id
+    `SELECT s.user_id FROM app_sessions s JOIN users u ON u.id=s.user_id
      WHERE s.token_digest=? AND s.revoked_at IS NULL AND s.expires_at>?
        AND u.status='active' AND NOT EXISTS
        (SELECT 1 FROM staff_roles WHERE user_id=u.id AND active=1)`
-  ).bind(await sessionDigest(token), Date.now()).first();
+  ).bind(await sessionDigest(token), Date.now()).first<{user_id:string}>();
+  if (row && trackActivity) {
+    await db.prepare("UPDATE learner_activity SET last_at=max(last_at,?) WHERE user_id=?")
+      .bind(Date.now(),row.user_id).run();
+  }
   return Boolean(row);
 }
 
 export { pruneRecoveryChallenges } from "./security/pilot-recovery.ts";
 
 export { provisionFirstPilotOwner } from "./pilot-owner-provisioning.ts";
+
+
+// A single write selects and rechecks eligible rows under the same D1 lock.
+// The migration applies the cascade and rejects ineligible direct inserts.
+export async function expireInactiveLearners(db: ApiBindings["DB"]) {
+  await db.prepare(`INSERT INTO learner_expiry(user_id)
+    SELECT user_id FROM expired_learners ORDER BY last_at,user_id LIMIT 5`).run();
+}
