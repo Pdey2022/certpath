@@ -2,15 +2,15 @@
 // arrangements and publication version have been reviewed together.
 export const draftNotices={
   "/privacy":`<h2>Who handles your information</h2>
-  <p>[Legal operator, postal address and monitored privacy email required before publication.] Contact us there about your data, a correction or a complaint.</p>
+  <p>[Legal operator required before publication.] Email privacy@certpath.uk about your data, a correction or a complaint.</p>
   <h2>Information we use</h2>
   <p>To provide your account and study service under our agreement, we use your verified sign-in identity, a keyed reference to your email, agreement version, optional exam date, experience, confidence ratings, study plan, saved answers, results, reports and access grants. Without verified sign-in we cannot create an account. You may skip the plan.</p>
   <p>We propose to rely on legitimate interests in service security and reliability for abuse checks, browser recognition, support, incident investigation and access logs. We use network addresses for rate limiting. We use optional feedback to improve the service. You can object. [Confirm balancing assessments and basis for each purpose.]</p>
   <p>With your separate permission we record registration attempts, plan creation, practice and mock activity, completed study days and coupon use. Stop sharing in Privacy and data. This does not affect access or prior lawful processing. We do not use your results to make decisions about certification or employment.</p>
   <h2>Service providers</h2>
-  <p>Cloudflare provides hosting, storage and abuse checks. Amazon Cognito handles sign-in and recovery. If you choose Google sign-in, Google provides identity information through Cognito. Authorised staff handle support and question review. [Confirm the actual providers, regions, recipients, safeguards for overseas transfers and how to obtain copies.]</p>
+  <p>Cloudflare provides hosting, storage and abuse checks. We use email verification codes for registration and password recovery. Authorised staff handle support and question review. [Confirm the actual providers, regions, recipients, safeguards for overseas transfers and how to obtain copies.]</p>
   <h2>Retention</h2>
-  <p>We keep study data while your account remains active. Deletion requests are reviewed. Optional event data and feedback normally expire after 12 months. Aggregated warning windows expire after seven days. Daily cleanup can add up to one day. [Confirm inactivity, legal and security record periods, backup expiry and provider schedules.]</p>
+  <p>We keep learner account and study data for 12 months after your last account activity. Deletion requests are reviewed. Optional event data and feedback normally expire after 12 months. Aggregated warning windows expire after seven days. Daily cleanup can add up to one day. [Verify automatic deletion and confirm legal and security record periods, backup expiry and provider schedules.]</p>
   <h2>Your choices</h2>
   <p>Download a beta data summary or request deletion in Privacy and data. Contact us for access to other personal information, correction, restriction, objection, portability or erasure. Rights depend on the situation. We may need to verify your identity. You can complain to the <a href="https://ico.org.uk/make-a-complaint/">Information Commissionerâ€™s Office</a>.</p>`,
   "/terms":`<h2>Joining the CISSP beta</h2>
@@ -25,7 +25,7 @@ export const draftNotices={
   "/cookies":`<h2>Sign-in and study</h2>
   <p>The beta uses secure first-party cookies. The login binding lasts up to ten minutes. The session lasts up to one hour. A browser identifier lasts up to one year to recognise your registered study browser. Sign out to end your session. Remove registered browsers under Study devices. Clearing cookies may require a new sign-in or device replacement.</p>
   <h2>Other services</h2>
-  <p>Cloudflare Turnstile checks sign-in requests for automated abuse. Amazon Cognito and optional Google sign-in can use their own storage during authentication. [Verify the deployed cookie names, purposes, durations and any consent needed for providers before launch.]</p>
+  <p>Cloudflare Turnstile checks sign-in requests for automated abuse. [Verify the deployed cookie names, purposes, durations and any consent needed for providers before launch.]</p>
   <h2>Optional analytics</h2>
   <p>Beta usage measurement is server-side and off by default. Choose whether to share when registering or in Feedback and privacy. Stop sharing in Privacy and data. No advertising pixels are part of the beta.</p>`
 };

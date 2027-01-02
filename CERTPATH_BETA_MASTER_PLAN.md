@@ -359,3 +359,7 @@ The signed-in rehearsal passed on protected pilot revision `8205658`. See the [h
 ## 15D.24 - Standard timed mocks in approved public mode (candidate)
 
 The Worker and learner UI reuse the same mock switch for protected rehearsal and separately approved public entry. Both require the learner origin, practice and mock switches, and a valid entry configuration. Existing learners can study while intake is paused. The API checks the session, study device, CSRF for writes and Standard access for the requested certification. Grace permits completed result review with answered explanations only. The private pilot still requires signed Access. No deployment, registration change or migration. Disable PILOT_MOCKS_ENABLED to close mock routes.
+
+## 15D26 — Learner notices and registration acceptance
+
+Keep public registration closed and the protected pilot unchanged. The owner selected privacy@certpath.uk and 12 months from last account activity for learner account and study data. No postal address was supplied for this online service. Confirm the operator identity, contact requirements, mailbox monitoring, provider details and deletion behaviour before publication. The draft records versioned terms acceptance separately from email consent. Replace the draft version and publish reviewed notices together before enabling this flow. Verify delivery beyond the pilot recipients and rehearse grace-period result access before opening intake.

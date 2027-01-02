@@ -1,3 +1,4 @@
+import { learnerNoticeVersion } from "@certpath/contracts";
 import assert from "node:assert/strict";
 import test, { afterEach } from "node:test";
 import { createElement } from "react";
@@ -181,7 +182,7 @@ test("branded account views follow existing live release gates", async () => {
     assert.equal(screen.queryByLabelText("Password"),null);
     assert.ok(screen.getByRole("checkbox",{name:/Use my email/}));
     assert.ok((screen.getByRole("button",{name:"Continue with email"}) as HTMLButtonElement).disabled);
-    assert.equal(screen.getByRole("link",{name:"Privacy notice"}).getAttribute("href"),"https://certpath.uk/privacy");
+    assert.equal(screen.getByRole("link",{name:/privacy notice/i}).getAttribute("href"),"https://certpath.uk/privacy");
   } finally {
     cleanup();
     browser.happyDOM.setURL(pilotOrigin+"/sign-in");
@@ -217,15 +218,21 @@ test("branded registration and recovery retain consent, Turnstile and CSRF reque
       await waitFor(()=>assert.equal(send.disabled,false));
       fireEvent.submit(send.closest("form")!);
       assert.equal(bodyList.length,0);
-      fireEvent.click(screen.getByRole("checkbox"));
+      fireEvent.click(screen.getByRole("checkbox",{name:/Use my email|Replace my password/}));
+      if (view === "register") {
+        fireEvent.submit(send.closest("form")!);
+        assert.equal(bodyList.length,0);
+        fireEvent.click(screen.getByRole("checkbox",{name:/I agree to the learner terms/}));
+      }
       fireEvent.submit(send.closest("form")!);
       const code=await screen.findByLabelText("Email code");
       fireEvent.change(code,{target:{value:"123456"}});
       fireEvent.submit(screen.getByRole("button",{name:"Verify email"}).closest("form")!);
       await waitFor(()=>assert.deepEqual(ready,["learner@example.test","synthetic-password"]));
+      const acceptance = view === "register" ? {acceptedTerms:learnerNoticeVersion} : {};
       assert.deepEqual(bodyList,[
-        {action:"start",challenge:"synthetic-turnstile",email:"learner@example.test",purpose:view,consent:true},
-        {action:"confirm",issued:123,code:"123456",email:"learner@example.test",purpose:view,consent:true},
+        {action:"start",challenge:"synthetic-turnstile",email:"learner@example.test",purpose:view,consent:true,...acceptance},
+        {action:"confirm",issued:123,code:"123456",email:"learner@example.test",purpose:view,consent:true,...acceptance},
       ]);
       cleanup();
     }

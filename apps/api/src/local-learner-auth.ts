@@ -1,3 +1,4 @@
+import { learnerNoticeVersion } from "@certpath/contracts";
 import { recoveryMail, validMailbox } from "./security/recovery-mail.ts";
 import {holdUntil} from "./security/student-hold.ts";
 import { Hono, type Context } from "hono";
@@ -1100,9 +1101,10 @@ export function createStagingLearnerAuthApi(
         SELECT id,?,?,?,?,?,?,? FROM users WHERE id=?`).bind(email, email, subject, await pilotDigest(password),
           timestamp, timestamp, timestamp, id),
       env.DB.prepare(`INSERT INTO audit_events
-        (operation_id,actor_user_id,actor_ref,action,subject_type,subject_id,certification_id,reason,occurred_at)
-        SELECT ?,NULL,'learner-self-registration','learner_registered','user',id,NULL,?,?
-        FROM users WHERE id=?`).bind(crypto.randomUUID(), live ? "Learner email registration v1" : "Private pilot registration", timestamp, id),
+        (operation_id,actor_user_id,actor_ref,action,subject_type,subject_id,certification_id,reason,occurred_at,details_json)
+        SELECT ?,NULL,'learner-self-registration','learner_registered','user',id,NULL,?,?,?
+        FROM users WHERE id=?`).bind(crypto.randomUUID(), live ? "Learner email registration v1" : "Private pilot registration", timestamp,
+          live ? JSON.stringify({ acceptedTerms: learnerNoticeVersion }) : null, id),
     ]);
     if (created[0]?.meta.changes !== 1) return jsonResponseError(context, 409, "pilot_full");
     context.header("Set-Cookie", clearSignInCsrfCookie());
@@ -1136,6 +1138,9 @@ export function createStagingLearnerAuthApi(
       (live && live.recipient !== undefined && normalizeEmail(input.email) !== live.recipient && normalizeEmail(input.email) !== live.testRecipient) ||
       (!live && normalizeEmail(input.email) !== invited?.email) || input.consent !== true) return c.json({reason:"invite"},403);
     if (live && !(purpose==="register"?live.registration:live.recovery)) return c.body(null,404);
+    if (live && purpose === "register" && input.acceptedTerms !== learnerNoticeVersion) {
+      return c.json({ reason: "terms" }, 400);
+    }
     const time = now(), email = normalizeEmail(input.email), key = new TextEncoder().encode(cfg.key);
     if (live && (isSyntheticEmail(email) || !validMailbox(email))) return c.body(null,400);
     const subject = await mailboxSubject(email,live?learnerIssuer:invited!.subject,key);
