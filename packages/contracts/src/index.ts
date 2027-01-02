@@ -18,4 +18,4 @@ export * from "./engine";
 export * from "./exam-sales";
 
 // Update together with the approved learner terms and privacy notice.
-export const learnerNoticeVersion = "learner-v1-draft";
+export const learnerNoticeVersion = "free-beta-v1";

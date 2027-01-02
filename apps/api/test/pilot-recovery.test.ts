@@ -319,6 +319,7 @@ function publicMailFixture(address:string,ip:string) {
   const messages=new Map<string,string>();
   const service={
     recipient:undefined as string | undefined,
+    noticesReady:async()=>true,
     registration:true,recovery:true,key:crypto.randomUUID(),site:"test",
     check:async(token:string)=>token==="passed",
     defer:(task:Promise<void>)=>{pending.push(task);},
@@ -459,4 +460,27 @@ it("isolates public registration, enforces supersession and releases only the re
   expect((await call("sign-in",account)).status).toBe(401);
   await csrf();
   expect((await call("sign-in",await result.json())).status).toBe(200);
+});
+
+it("pauses public signup if notices disappear before send or confirmation",async()=>{
+  const {clock,service,pending,call,csrf,start,messages,email}=publicMailFixture("notice@example.org","198.51.100.109");
+  await csrf();
+  service.noticesReady=async()=>false;
+  expect((await call("email",start)).status).toBe(503);
+  expect(pending).toHaveLength(0);
+  service.noticesReady=async()=>true;
+  clock.time++;
+  expect((await call("email",start)).status).toBe(200);
+  await Promise.all(pending);
+  const confirm={...start,action:"confirm",issued:clock.time,code:messages.get(email)};
+  service.noticesReady=async()=>{throw Error("unavailable");};
+  expect((await call("email",confirm)).status).toBe(503);
+  expect(await env.DB.prepare("SELECT 1 FROM learner_password_credentials WHERE email=?").bind(email).first()).toBeNull();
+  service.noticesReady=async()=>true;
+  expect((await call("email",confirm)).status).toBe(201);
+  service.noticesReady=async()=>false;
+  clock.time++;
+  expect((await call("email",{...start,purpose:"reset"})).status).toBe(200);
+  await Promise.all(pending);
+  expect(pending).toHaveLength(2);
 });

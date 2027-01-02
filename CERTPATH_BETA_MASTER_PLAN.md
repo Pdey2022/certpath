@@ -379,3 +379,7 @@ There was no live expired account. The isolated API rehearsal covers history and
 ## 15D29 - Email readiness
 
 PR #364 merged into the draft acceptance branch. The account operator details were provided privately. Keep them unpublished during this phase. The protected pilot remains restricted to two destinations. Run the independent delivery check described in the handover before any public release. Confirm actual inbox arrival separately from API acceptance and keep public registration closed.
+
+## 15D30 - Controlled free beta preparation
+
+PR #365 merged to the draft acceptance branch. Reuse the shared learner terms audit, email flow and three public notice routes. Version free-beta-v1 covers the free service, 15-day read-only window and 12-calendar-month inactivity policy. Operator details stay outside git. See [controlled release checks](docs/controlled-free-beta.md) for sign-off, closed rehearsal and rollback. Public registration remains closed. No publication, live migration, billing or Access change.

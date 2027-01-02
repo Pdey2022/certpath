@@ -3,7 +3,7 @@ import { staffSession } from "./staff-session";
 import { isAdminSurfacePath, provisionFirstPilotOwner } from "@certpath/api";
 import { verifyRehearsal, verifyPilotStaff, pilotStaffOrigin } from "./pilot-access";
 import { createRequestHandler, RouterContextProvider } from "react-router";
-import { emailChallenge, learnerEntry, learnerRetentionDue, publicLearnerPath, pilotMockAvailable } from "./learner-email";
+import { registrationEnabled, publishedNoticesReady, emailChallenge, learnerEntry, learnerRetentionDue, publicLearnerPath, pilotMockAvailable } from "./learner-email";
 import { api, activeStudentPage, expireInactiveLearners, stagingTesterGate } from "@certpath/api";
 import { cloudflareContext } from "../app/lib/cloudflare-context";
 import {
@@ -106,7 +106,7 @@ export default {
         PILOT_COUPONS_ENABLED:env.PILOT_COUPONS_ENABLED==="true"?"true":"false",
         publicLearner:{
           ...(entry.kind==="rehearsal" ? {recipient:entry.recipient,...("testRecipient" in entry ? {testRecipient:entry.testRecipient} : {})} : {}),
-          registration:env.LEARNER_REGISTRATION==="true", recovery:env.LEARNER_RECOVERY==="true",
+          registration:registrationEnabled(env), noticesReady:publishedNoticesReady, recovery:env.LEARNER_RECOVERY==="true",
           key:env.PILOT_EMAIL_KEY,site:env.PILOT_TURNSTILE_SITE,mail:env.PILOT_MAIL,
           check:emailChallenge(env.PILOT_TURNSTILE_SECRET,url.hostname),
           defer:(task:Promise<void>)=>ctx.waitUntil(task),

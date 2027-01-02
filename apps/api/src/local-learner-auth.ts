@@ -59,6 +59,7 @@ type LocalAuthBindings = {
   publicLearner?: {
     recipient?: string;
     testRecipient?: string;
+    noticesReady?:()=>Promise<boolean>;
     key:string; site:string; registration:boolean; recovery:boolean;
     mail:Parameters<typeof recoveryMail>[0];
     check:NonNullable<LocalAuthBindings["emailPilot"]>["check"];
@@ -1156,6 +1157,8 @@ export function createStagingLearnerAuthApi(
       .bind(live?learnerIssuer:stagingPasswordIssuer,email,live?1:0,subject,time).first<{user_id:string;password_hash:string;subject:string}>();
     const proof = async (issued:number) => (await createCsrfToken("pilot-email-proof-v1",
       JSON.stringify([purpose,subject,nonce,issued,row?.password_hash ?? null]),key)).slice(3,27);
+    const noticesReady=async()=>!live || purpose!=="register" || !!live.recipient ||
+      (typeof live.noticesReady==="function" && await live.noticesReady().catch(()=>false));
     if (input.action === "start") {
       if (typeof input.challenge !== "string" || !input.challenge || input.challenge.length>2048)
         return c.json({reason:"challenge"},403);
@@ -1164,6 +1167,7 @@ export function createStagingLearnerAuthApi(
       if (!await consumeLocalRateLimit(env.DB,rate,purpose==="register"?"registration":"recovery",req,email,time,!!live))
         return c.body(null,429);
       if (live) {
+        if (!await noticesReady()) return c.json({reason:"notices"},503);
         const code=await proof(time);
         const mac=await createCsrfToken("public-code",code,key);
         await env.DB.batch([
@@ -1209,6 +1213,7 @@ export function createStagingLearnerAuthApi(
       issued>time || time-issued>=600000 || typeof input.code !== "string" || input.code.length!==24 ||
       !constantTimeEqual(input.code,await proof(issued))) return c.body(null,403);
     if (live) {
+      if (!await noticesReady()) return c.json({reason:"notices"},503);
       const used=await env.DB.prepare("DELETE FROM learner_email_challenges WHERE mailbox_mac=? AND purpose=? AND issued=? AND proof_mac=?")
         .bind(subject,purpose,issued,await createCsrfToken("public-code",input.code,key)).run();
       if (used.meta.changes!==1) return c.body(null,403);
