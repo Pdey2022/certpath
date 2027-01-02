@@ -2,7 +2,7 @@ import { recordProEnablement } from "../src/security/pro-enablement.ts";
 import { selectAdaptive } from "../src/adaptive.ts";
 import { env } from "cloudflare:workers";
 import { describe, expect, it, vi } from "vitest";
-import { api } from "../src/index.ts";
+import { api, expireInactiveLearners } from "../src/index.ts";
 import { graceWindowMs } from "../src/entitlements.ts";
 import type { SecurityDatabase } from "../src/security/database.ts";
 import {
@@ -2085,4 +2085,35 @@ it("keeps study plans private, rejects stale writes and counts completed answers
   await replaceGrantExpiry(database, learner.userId, Date.now() - 1);
   expect((await request(learner, path)).status).toBe(403);
   expect((await request(learner, path, { ...save, body: { ...body, revision: 1 } })).status).toBe(403);
+});
+
+it("purges only expired learner snapshots while ordinary attempt deletes remain blocked", async () => {
+  const scope = await createContentScope(database);
+  await publishTimedMockQuestions(scope);
+  const learner = await createLearner(scope.certificationId);
+  const other = await createLearner(scope.certificationId);
+  const mock = await createTimedMock(learner,scope);
+  const practice = await createPractice(learner,scope,1);
+  const keep = await createTimedMock(other,scope);
+  expect(mock.response.status).toBe(201);
+  expect(practice.response.status).toBe(201);
+  expect(keep.response.status).toBe(201);
+  const answer = await request(learner,"/mocks/"+mock.body.attempt.id+"/answers",{
+    method:"POST",body:{expectedVersion:1,requestId:crypto.randomUUID(),position:0,selectedOptionKey:"A"},
+  });
+  expect(answer.status).toBe(200);
+  const id = learner.userId;
+  await database.batch([
+    database.prepare("DELETE FROM app_sessions WHERE user_id=?").bind(id),
+    database.prepare("DELETE FROM auth_identities WHERE user_id=?").bind(id),
+    database.prepare("INSERT INTO auth_identities VALUES('https://app.certpath.uk/auth/email',?,?,1)").bind(id,id),
+    database.prepare(`INSERT INTO learner_password_credentials(user_id,email,email_normalized,subject,created_at,updated_at)
+      VALUES(?,'expiry@example.test','expiry@example.test',?,1,1)`).bind(id,id),
+  ]);
+  await expect(database.prepare("DELETE FROM timed_mock_items WHERE attempt_id=?").bind(mock.body.attempt.id).run()).rejects.toThrow();
+  await expireInactiveLearners(env.DB);
+  for (const table of ["practice_attempts","timed_mock_attempts"]) {
+    expect(await database.prepare("SELECT 1 FROM "+table+" WHERE user_id=?").bind(id).first()).toBeNull();
+  }
+  expect(await database.prepare("SELECT 1 FROM timed_mock_items WHERE attempt_id=?").bind(keep.body.attempt.id).first()).toBeTruthy();
 });

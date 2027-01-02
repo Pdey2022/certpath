@@ -1,11 +1,11 @@
 import { assertPilotDeployConfig } from "./pilot-deploy.mjs";
 
 export const pilotId = "e226fc3d-2277-4632-84e7-a7c795ed7131";
-export const lastMigration = "0034_learner_email_challenges.sql";
+export const lastMigration = "0035_learner_retention.sql";
 
 export function checkLedger(files, applied, count) {
-  if (![33,34].includes(count) || files.length !== 34 || files[33] !== lastMigration ||
-      new Set(files).size !== 34 || applied.length !== count ||
+  if (![34,35].includes(count) || files.length !== 35 || files[34] !== lastMigration ||
+      new Set(files).size !== 35 || applied.length !== count ||
       applied.some((name,i) => name !== files[i])) throw Error("Unexpected pilot migration history");
 }
 

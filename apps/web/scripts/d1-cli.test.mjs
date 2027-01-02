@@ -645,7 +645,7 @@ test("pilot rollback preserves legacy user access and restores a pre-upgrade sna
     before = objects(db);
     db.prepare("VACUUM INTO ?").run(snapshot);
     const upgrades = files.filter(name => name >= "0031");
-    assert.deepEqual(upgrades.map(name => name.slice(0,4)), ["0031","0032","0033","0034"]);
+    assert.deepEqual(upgrades.map(name => name.slice(0,4)), ["0031","0032","0033","0034","0035"]);
     upgrades.forEach(apply);
     assert.equal(db.prepare("PRAGMA integrity_check").get().integrity_check, "ok");
     assert.ok(objects(db).length > before.length);
@@ -665,5 +665,33 @@ test("pilot rollback preserves legacy user access and restores a pre-upgrade sna
     assert.deepEqual(restored.prepare("PRAGMA foreign_key_check").all(), []);
   } finally {
     restored.close();
+  }
+});
+
+test("retention starts safely on upgrade and expires at the UTC calendar anniversary", async () => {
+  const { DatabaseSync } = await import("node:sqlite");
+  const db = new DatabaseSync(":memory:");
+  try {
+    let now = Date.parse("2028-02-29T10:00:00Z");
+    db.function("unixepoch", () => Math.floor(now / 1000));
+    const files = readdirSync(migrationsDir).filter(name => /^\d{4}.*\.sql$/.test(name)).sort();
+    const apply = name => db.exec(readFileSync(path.join(migrationsDir, name), "utf8"));
+    files.filter(name => name < "0035").forEach(apply);
+    db.exec(`INSERT INTO users(id,status,created_at,updated_at) VALUES ('existing','active',1,1);
+      INSERT INTO auth_identities VALUES ('https://app.certpath.uk/auth/email','fixture','existing',1);
+      INSERT INTO learner_password_credentials(user_id,email,email_normalized,subject,created_at,updated_at)
+      VALUES ('existing','old@example.test','old@example.test','fixture',1,1);`);
+    files.filter(name => name >= "0035").forEach(apply);
+    const due = () => db.prepare("SELECT count(*) AS n FROM expired_learners").get().n;
+    assert.equal(due(),0);
+    now = Date.parse("2029-03-01T10:00:00Z");
+    assert.equal(due(),0);
+    now += 1000;
+    assert.equal(due(),1);
+    db.exec("INSERT INTO learner_expiry SELECT user_id FROM expired_learners");
+    assert.equal(due(),0);
+    assert.deepEqual(db.prepare("PRAGMA foreign_key_check").all(),[]);
+  } finally {
+    db.close();
   }
 });

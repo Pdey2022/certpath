@@ -105,3 +105,11 @@ export function pilotMockAvailable(
     learnerEntry(env) !== null
   );
 }
+
+export function learnerRetentionDue(env: EntryConfig & {
+  PUBLIC_SITE_ORIGIN?:string; PILOT_EMAIL_MODE?:string; LEARNER_RETENTION_ENABLED?:string;
+}, cron:string) {
+  return cron === "15 * * * *" && env.LEARNER_RETENTION_ENABLED === "true" &&
+    env.PUBLIC_SITE_ORIGIN === "https://app.certpath.uk" && env.PILOT_EMAIL_MODE === "public" &&
+    learnerEntry(env)?.kind === "public";
+}
